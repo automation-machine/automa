@@ -27,7 +27,7 @@ Example: in a team of three, an agent implements a change (worker), a colleague 
 | Step | One state of a workflow in which something is done: a task for a worker, a check or a wait for a judge. |
 | Transition | The move from one state of a flow to the next. Only the runtime authorizes and records it. |
 | Control point | A step where the flow waits for a judge. |
-| Decision request | What a judge decides from: a title, a question, the options with their effects, evidence, risks and a recommendation. |
+| Decision request | What a judge decides from: a title, a question, the options with their effects, evidence, risks and a recommendation, with the goals it concerns. |
 | Policy | The settings of a flow that a project chooses: who judges each control point, which checks are required, and the limits on attempts, time and cost. |
 
 ## Running a flow
@@ -40,7 +40,7 @@ Example: in a team of three, an agent implements a change (worker), a colleague 
 | Event | One recorded input to a run, such as a worker's result, a test result, a judge's answer or a timeout. |
 | Log | The ordered, append-only events of a run. The state of the run is rebuilt from it. |
 | Replay | Rebuilding the decisions of a run from its log, without calling a model or running a check again. |
-| Task | What the runtime hands a worker inside a step: a goal, inputs, permissions and the form of the result. |
+| Task | What the runtime hands a worker inside a step: an objective, inputs, permissions and the form of the result. |
 | Adapter | The code that connects the runtime to one agent harness. |
 
 ## Evidence
@@ -58,9 +58,10 @@ Example: in a team of three, an agent implements a change (worker), a colleague 
 
 | Term | Meaning |
 |---|---|
-| Durable documentation | What a project keeps: the vision, goals, decision records, specs and glossary, under `docs/` by default. |
+| Durable documentation | What a project keeps: the vision, goals, strategy, decision records, specs and glossary, under `docs/` by default. |
 | Vision | What the product is, whom it serves and what is in and out of scope. The owner states it. |
 | Goal | An outcome the owner wants, with who wants it, why, and what success looks like. |
+| Strategy | How a project gets from where it is to its vision: the order of the work and what is left out. A project may have none. |
 | Decision record | A choice that matters for the product, with its reasons. It is `proposed` until it is accepted. |
 | Change | One coherent result that can be understood and verified together, taken through a flow from intent to integration. |
 | Spec | The accepted behavior of one capability. |

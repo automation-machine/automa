@@ -10,7 +10,9 @@ A record has an identifier of the form `DR-0001`: the type prefix `DR` for decis
 
 A record is `proposed` until an Automa maintainer accepts it, and its front matter carries the status. An accepted record is changed by a dated amendment or superseded by a new record; it is not rewritten.
 
-Records DR-0001 to DR-0006 were agreed when this repository was started. Records DR-0007 to DR-0011 carry choices over from the predecessor, rewritten for a runtime that holds the control, and wait for acceptance.
+While Automa is in draft, before its first release, any record may be edited directly, including an accepted one. Git keeps the earlier text.
+
+Records DR-0001 to DR-0006 were agreed when this repository was started. Records DR-0007 to DR-0011 carry choices over from the predecessor, rewritten for a runtime that holds the control, and wait for acceptance. DR-0007 to DR-0010 are settled when the PR review trial closes ([the strategy](../strategy.md#order-of-the-work)).
 
 | Record | Status |
 |---|---|

@@ -18,10 +18,13 @@ When the reasons for a change live in a conversation or in a tool's private stat
 | Document | What it holds |
 |---|---|
 | Vision | What the product is, whom it serves and what is out of scope. The owner states it; an agent may ask, suggest and sharpen |
-| Goals | An outcome the owner wants, with who wants it, why, and what success looks like |
+| Goals | An outcome the owner wants, with who wants it, why, and what success looks like. One file for each goal |
+| Strategy | How the project gets from where it is to the vision: the order of the work and what is left out. Optional; a small project may have none |
 | Decision records | A project's choices that matter for the product, with their reasons |
 | Specs | The accepted behavior of each capability, with its acceptance criteria |
 | Glossary | The project's words, each defined once |
+
+**The runtime hands the documentation to those who use it.** A worker plans and implements from the vision, the goals and the strategy, and a judge decides from them. The runtime puts the parts that the work concerns into the task and into the decision request, as a bounded slice. It does not rely on a worker to look them up. The task and the decision request record the revision of the documents they were built from, so a later reader sees what a worker planned from and what a judge decided from. A later change to a document does not void a decision made from an earlier revision.
 
 **Each change updates the documents it affects.** A flow has the step where this happens, and what was agreed in a conversation is written down there: choices as decision records, understanding in the documentation, and work in the plan.
 
@@ -31,6 +34,7 @@ When the reasons for a change live in a conversation or in a tool's private stat
 
 ## Consequences
 
-- A project can remove Automa and keep its vision, goals, decisions and specs as they are.
+- A project can remove Automa and keep its vision, goals, strategy, decisions and specs as they are.
+- A document that nothing hands to a worker or a judge is not doing its job. How the runtime selects the slice for a task is designed with the change flow.
 - An existing project adopts Automa by having the missing documents established. Inferred content is marked for a judge to confirm.
 - Decision records hold a project's choices. Steps of Automa's own process are not written as decision records in a user's project.

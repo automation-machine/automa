@@ -19,7 +19,7 @@ A judge is whoever decides at a control point: a person, a judge agent or a poli
 
 **A control point is a state of the flow in which the runtime waits.** The runtime creates a decision request and takes no further step until an answer arrives as an event.
 
-**A decision request holds** a title a reader understands without knowing an identifier, the question, the options with the effect of each, the evidence, the risks, and a recommendation with its reason.
+**A decision request holds** a title a reader understands without knowing an identifier, the question, the options with the effect of each, the evidence, the risks, and a recommendation with its reason. It names the goals the decision concerns and carries the parts of the vision and the strategy that bear on it, with the revision they were read from ([DR-0011: Durable documentation in known places](DR-0011-durable-documentation-in-known-places.md)).
 
 **The answer is an event in the run's log.** It records the chosen option, who answered, whether that was a person, an agent or a policy, through what, and why. The identity is declared, not verified.
 

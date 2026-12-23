@@ -9,7 +9,9 @@ Automa runs software development as flows. A flow is a program-controlled route 
 | Document | What it tells you |
 |---|---|
 | [Vision](docs/vision.md) | What Automa is, whom it serves and what is out of scope |
+| [Goals](docs/goals/README.md) | The outcomes Automa is built for, each with who wants it and what success looks like |
 | [Strategy](docs/strategy.md) | The order of the work and what comes from the predecessors |
+| [The kernel and its first trial](docs/kernel-trial.md) | The plan for the first code: what is built, the cases it must pass and the order |
 | [Decisions](docs/decisions/README.md) | The choices behind the design, each with its reasons |
 | [Glossary](docs/glossary.md) | The words Automa uses, each defined once |
 

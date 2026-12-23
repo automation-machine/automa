@@ -1,6 +1,6 @@
 # Vision
 
-**Status: draft.** Written on December 23, 2026 from the vision of the predecessor repository and from what the owner said when this repository was started. Only the owner states the vision; this text stands as a proposal until the owner confirms it.
+**Status: confirmed.** The owner confirmed this vision on December 23, 2026. It was written from the vision of the predecessor repository and from what the owner said when this repository was started.
 
 ## What the product is
 
@@ -35,6 +35,7 @@ Agents are expected to take over more of the judge role over time, and they need
 - **Everything is a flow.** Work that Automa supports is described as a flow, never as loose guidance that an agent is expected to follow.
 - **The program holds the control.** Given the same version of a flow and its policy, the same recorded state and the same ordered events, the runtime makes the same decision about the next allowed transition. What a model answers, what a test returns and when something times out are inputs. A decision can be replayed without calling a model again.
 - **Agents are framed, not trusted.** An agent may propose, ask and plan its own work inside a step. It cannot authorize a transition or record one as done.
+- **Intent reaches the work.** The vision, the goals and the strategy are inputs. The runtime hands the relevant parts to a worker with its task and to a judge with a decision request, so neither has to go looking.
 - **Everything is tracked.** The trace links intent and decisions to acceptance criteria, code, tests and the documented result. A project can see why a change happened and how.
 - **Evidence decides.** What must be shown is agreed before the code is written. Evidence is bound to the exact candidate it was produced from, so a later edit does not inherit an earlier approval.
 - **A judge is a person, an agent or a policy.** The project decides who may judge at each control point, and the record is the same in each case.

@@ -18,8 +18,8 @@ flowchart TB
   D --> E["5. Extract a framework when two flows show what is generic"]
 ```
 
-1. **Foundation.** The owner confirms the vision, and the decisions that are still `proposed` are accepted, amended or dropped.
-2. **Kernel, proven by one trial.** The smallest runtime that can run one flow: a statechart, an append-only event log and a step runner ([DR-0004: Build a thin kernel on XState](decisions/DR-0004-build-a-thin-kernel-on-xstate.md)). Its first flow is a read-only PR review with a simulated agent, so the control rules are tested without model access. The cases below are its acceptance test.
+1. **Foundation.** The owner confirmed the vision on December 23, 2026. A `proposed` decision that describes a mechanism stays `proposed` until a trial has run it against hard cases: DR-0007 to DR-0010 are settled when the PR review trial closes. [DR-0011: Durable documentation in known places](decisions/DR-0011-durable-documentation-in-known-places.md) describes no mechanism and is accepted, amended or dropped now.
+2. **Kernel, proven by one trial.** The smallest runtime that can run one flow: a statechart, an append-only event log and a step runner ([DR-0004: Build a thin kernel on XState](decisions/DR-0004-build-a-thin-kernel-on-xstate.md)). Its first flow is a read-only PR review with a simulated agent, so the control rules are tested without model access. The cases below are its acceptance test, and [the kernel and its first trial](kernel-trial.md) plans the work.
 3. **The change flow.** From intent to an accepted and integrated change, with plan approval and acceptance as control points. This is where Automa covers Cliewen.
 4. **More flows.** Discovery that ends without a delivery, release, and a flow that a project writes itself.
 5. **A framework, if earned.** The kernel stays a module inside Automa until a second and third flow show which parts are generic. Only then is it extracted under its own name.
@@ -60,7 +60,7 @@ Each becomes a step, a check or a record in a flow, at the stage where its flow 
 | Evidence with fingerprinted inputs; test reports assessed against the tests committed at a revision | Kernel and change flow |
 | Intent review bound to proposal and base revisions | PR review trial, then change flow |
 | Merge history checks in CI | Where a refusal is enforced ([DR-0009: A refusal is enforced where work is integrated](decisions/DR-0009-a-refusal-is-enforced-where-work-is-integrated.md)) |
-| Vision, goal and use-case chain | Durable documentation, read at intake |
+| Vision, goal and use-case chain | Durable documentation, handed to workers and judges by the runtime ([DR-0011: Durable documentation in known places](decisions/DR-0011-durable-documentation-in-known-places.md)) |
 | Plans with milestone state and a next-work command | An outer flow that selects the next change |
 | Learnings and the inbox | Steps at closure and intake |
 | A bounded context slice for a change | Input to a worker's task |

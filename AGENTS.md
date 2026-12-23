@@ -1,6 +1,6 @@
 # Repository conventions
 
-Automa runs software development as flows that a runtime in code controls. Read [the vision](docs/vision.md), [the strategy](docs/strategy.md) and [the decisions](docs/decisions/README.md) before proposing work.
+Automa runs software development as flows that a runtime in code controls. Read [the vision](docs/vision.md), [the goals](docs/goals/README.md), [the strategy](docs/strategy.md) and [the decisions](docs/decisions/README.md) before proposing work.
 
 ## What governs the work
 
@@ -18,6 +18,10 @@ The people who develop Automa are Automa maintainers. "Owner" means the owner of
 ## Decisions
 
 Write what is agreed in conversation into the repository. A significant choice becomes a decision record named `DR-0001-title.md` with the next free number, `proposed` until an Automa maintainer accepts it. Refer to a record by identifier and title. See [the decisions index](docs/decisions/README.md).
+
+## Draft mode
+
+Automa is in draft until its first release. In draft, work is committed directly to `main`, and any document may be edited directly, including an accepted decision record. The one maintainer takes part in every decision, so no change waits for a second approval.
 
 ## Writing
 
