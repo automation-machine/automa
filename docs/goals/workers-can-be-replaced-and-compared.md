@@ -1,6 +1,6 @@
 # A project can replace and compare its workers
 
-**Status: draft.** Written on December 23, 2026 as a proposal. Only the owner states a goal; this text stands until the owner confirms or changes it.
+**Status: confirmed.** The owner confirmed this goal on December 24, 2026.
 
 **Who wants it:** Teams that use agents, and operators of a software factory who choose which agent does which work.
 

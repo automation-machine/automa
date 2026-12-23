@@ -1,9 +1,9 @@
 ---
-status: proposed
+status: accepted
 ---
 # DR-0011: Durable documentation in known places
 
-Proposed on December 23, 2026. It carries over the predecessor's Decision 066 and its goals that the documentation is the source of truth and that knowledge outlives the tool.
+Accepted by an Automa maintainer on December 24, 2026 ("Jeg bekræfter de fem goals og accepterer DR-0011"). It carries over the predecessor's Decision 066 and its goals that the documentation is the source of truth and that knowledge outlives the tool.
 
 ## Context
 

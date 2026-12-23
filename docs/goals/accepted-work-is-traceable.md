@@ -1,6 +1,6 @@
 # A reviewer can trace accepted behavior to intent and evidence
 
-**Status: draft.** Written on December 23, 2026 as a proposal. Only the owner states a goal; this text stands until the owner confirms or changes it.
+**Status: confirmed.** The owner confirmed this goal on December 24, 2026.
 
 **Who wants it:** Reviewers, judges and anyone who later has to explain why something was accepted.
 

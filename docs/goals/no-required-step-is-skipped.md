@@ -1,6 +1,6 @@
 # No required step of a flow is skipped
 
-**Status: draft.** Written on December 23, 2026 as a proposal. Only the owner states a goal; this text stands until the owner confirms or changes it.
+**Status: confirmed.** The owner confirmed this goal on December 24, 2026.
 
 **Who wants it:** Developers and judges who accept work they did not watch being done, and a software factory that runs changes without a person present.
 
