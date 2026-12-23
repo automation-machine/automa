@@ -15,7 +15,11 @@ The predecessor stayed ignorant of the actor: it saw only what its commands reco
 
 **The runtime talks to a worker through one contract.** A task states its goal, its inputs, the permissions it has and the form of the result. The result comes back as data that the runtime validates, including its references to the input it was given.
 
-**A flow names a role, not a product.** A step asks for a reviewer or an implementer. Configuration maps the role to a harness and a model, such as Claude Code, Codex CLI or a person. Changing the mapping does not change the flow or its policy.
+**A flow names a role, not a product.** A step asks for a reviewer or an implementer. Configuration maps the role to a harness and a model, such as Claude Code, Codex CLI or a person. Changing the mapping does not change the flow or its policy. The run's log records which worker performed each task, including the harness and model of an agent.
+
+**A project can compare workers.** A suite of workers does the same work in separate runs of the same flow version, from the same base and inputs, with a different role mapping in each. The runs are compared on their check results, their judges' decisions, time and cost. At most one of the candidates is integrated.
+
+**A judge in a comparison does not see who did the work.** The decision requests of the compared runs leave out the worker, its harness and its model, so a judge cannot favor a known name. The log of each run still records the worker, and the comparison joins the two after the judges have answered.
 
 **Harness adapters are thin and outside the kernel.** An adapter starts a harness or serves it a task and returns the result. No flow, check or decision depends on a feature that only one harness has.
 
@@ -27,5 +31,6 @@ The predecessor stayed ignorant of the actor: it saw only what its commands reco
 
 - A project can change its agent or model and keep its flows, policies and records.
 - Automa must maintain an adapter for each harness it supports. The first one is chosen after the PR review trial has passed with a simulated worker.
+- Comparing workers needs no mechanism of its own in the kernel beyond a decision request that can leave out the worker, but each run adds cost. A candidate can still reveal its worker through its style, so the blinding reduces bias without removing it. Agents vary from run to run, so one run per worker does not show which is better.
 - A person can take any worker role, so a flow runs before any agent is connected.
 - Whether the runtime starts a worker or a worker fetches a task from a queue is left to the adapter.

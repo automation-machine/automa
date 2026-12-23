@@ -8,11 +8,11 @@ Automa runs software development as flows. A flow defines the steps of a piece o
 
 ```mermaid
 flowchart TB
-  S["Runtime reads the flow and the recorded events"] --> N["Runtime selects the next allowed step"]
-  N --> W["Agent or person does the bounded task"]
-  W --> C["Runtime runs the checks and binds the evidence to the candidate"]
-  C --> J{{"Judge decides from a decision request"}}
-  J --> R["Runtime records the transition"]
+  S["Runtime: reads the flow and the recorded events"] --> N["Runtime: selects the next allowed step"]
+  N --> W["Worker (agent, person or program): does the bounded task"]
+  W --> C["Runtime: runs the checks and binds the evidence to the candidate"]
+  C --> J{{"Judge (person, agent or policy): decides from a decision request"}}
+  J --> R["Runtime: records the transition"]
   R --> S
   classDef runtime fill:#bfdbfe,color:#000
   classDef worker fill:#fde68a,color:#000
@@ -22,11 +22,13 @@ flowchart TB
   class J judge
 ```
 
-Blue steps are performed by Automa's runtime, yellow by a worker, red by a judge. Not every step has a judge; the diagram shows where one sits when a flow has a control point.
+Not every step has a judge; the diagram shows where one sits when a flow has a control point.
 
 The heart of Automa is the answer to two questions about any change: was the flow run, and was our intent followed? Automa answers the first by construction, because only the runtime can take a step. It supports the second with evidence that a judge can read.
 
 The long-term goal is a software factory in which agents carry out the whole development phase, ending in a dark factory that runs without people in the loop. People settle what is really uncertain; routine coordination is automated.
+
+Agents are expected to take over more of the judge role over time, and they need a good basis for it. Every decision is therefore recorded with what the judge decided from, what was chosen and why, so a judge agent can learn from the decisions that people have made.
 
 ## What sets Automa apart
 
@@ -82,5 +84,6 @@ The runtime can enforce the first two. The third needs a judge and can still be 
 
 - Where is a refusal enforced when an agent has the same file permissions as the runtime? [DR-0009: A refusal is enforced where work is integrated](decisions/DR-0009-a-refusal-is-enforced-where-work-is-integrated.md) proposes an answer.
 - How can a project assess whether an automated reviewer is sufficiently independent of the agent that produced the work?
+- When is a judge agent good enough to take over a control point, and how is that measured? Agreement with the decisions people made is a start, but it is dominated by easy cases and by a recommendation that both judges read.
 - How far may a project change a shipped flow before it is a flow of its own?
 - As a repository grows, how can agents find enough context to avoid missing an important dependency?
