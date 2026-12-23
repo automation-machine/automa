@@ -1,0 +1,31 @@
+---
+status: proposed
+---
+# DR-0010: Agents are replaceable workers
+
+Proposed on December 23, 2026. It rewrites the predecessor's Decision 060, under which Automa did not know who did the work.
+
+## Context
+
+The predecessor stayed ignorant of the actor: it saw only what its commands recorded and what was left in the repository, and the user's agent host drove the work. With [DR-0001: A runtime in code controls every flow](DR-0001-a-runtime-in-code-controls-every-flow.md), the runtime hands out the tasks, so it must be able to reach a worker. The aim behind the old record still holds: agents and models are replaced often, and the rules of a flow must not change when they are.
+
+## Decision
+
+**A worker is whoever performs the task inside a step:** a person, an agent in any harness, or a program.
+
+**The runtime talks to a worker through one contract.** A task states its goal, its inputs, the permissions it has and the form of the result. The result comes back as data that the runtime validates, including its references to the input it was given.
+
+**A flow names a role, not a product.** A step asks for a reviewer or an implementer. Configuration maps the role to a harness and a model, such as Claude Code, Codex CLI or a person. Changing the mapping does not change the flow or its policy.
+
+**Harness adapters are thin and outside the kernel.** An adapter starts a harness or serves it a task and returns the result. No flow, check or decision depends on a feature that only one harness has.
+
+**A simulated worker is a first-class worker.** Flows are tested with scripted workers, so the control rules are proven without model access.
+
+**A check never assumes that a worker followed its instructions.** The runtime looks at the result and at the evidence it produced itself.
+
+## Consequences
+
+- A project can change its agent or model and keep its flows, policies and records.
+- Automa must maintain an adapter for each harness it supports. The first one is chosen after the PR review trial has passed with a simulated worker.
+- A person can take any worker role, so a flow runs before any agent is connected.
+- Whether the runtime starts a worker or a worker fetches a task from a queue is left to the adapter.

@@ -1,0 +1,25 @@
+# Automa
+
+Automa runs software development as flows. A flow is a program-controlled route through a piece of work: a runtime decides which step is allowed next, calls an agent or a person for the work inside the step, runs the required checks itself, and records each transition. Agents and models can be replaced without changing the rules of the flow.
+
+**Status.** This repository starts from scratch on December 23, 2026. It holds the foundation documents only; there is no code and no release yet.
+
+## Where to start
+
+| Document | What it tells you |
+|---|---|
+| [Vision](docs/vision.md) | What Automa is, whom it serves and what is out of scope |
+| [Strategy](docs/strategy.md) | The order of the work and what comes from the predecessors |
+| [Decisions](docs/decisions/README.md) | The choices behind the design, each with its reasons |
+| [Glossary](docs/glossary.md) | The words Automa uses, each defined once |
+
+## Predecessors
+
+Automa replaces two earlier attempts. Both stay available as sources of behavior and lessons; nothing is copied from them unchanged ([DR-0006: Start from scratch and cover what Cliewen does](docs/decisions/DR-0006-start-from-scratch-and-cover-cliewen.md)).
+
+- [automation-machine/openspec-schemas](https://github.com/automation-machine/openspec-schemas): Automa as custom schemas and a CLI on top of OpenSpec.
+- [cliewen/cliewen](https://github.com/cliewen/cliewen): the Go tool that came first.
+
+## License
+
+MIT. See [LICENSE](LICENSE).

@@ -1,0 +1,67 @@
+# Glossary
+
+The words Automa uses, each defined once. Other documents link here instead of defining a term again. Add a term here before using a new one.
+
+## Who is who
+
+These are roles. One person can hold several of them, and a text still says which role it means.
+
+| Term | Meaning |
+|---|---|
+| Owner | The product owner: someone who owns the product that a project builds, and states its vision and goals. |
+| User | A developer who uses Automa, alone or in a team. |
+| Judge | Whoever decides at a control point: a person, a judge agent or a policy. |
+| Worker | Whoever performs the task inside a step: a person, an agent in any harness, or a program. |
+| Automa maintainer | Someone who develops Automa itself. |
+
+Example: in a team of three, an agent implements a change (worker), a colleague accepts the result (judge), and the person who set the product's goals is its owner. A solo developer can be user, judge and owner of the same work.
+
+## Flows
+
+| Term | Meaning |
+|---|---|
+| Flow | A lifecycle or a workflow, defined once in its own file as a statechart. |
+| Lifecycle | A fixed state diagram of one thing, such as a change or a decision request. |
+| Workflow | What workers and judges do. A workflow moves things through their lifecycles. |
+| Subflow | A step of a flow that is a flow of its own. |
+| Step | One state of a workflow in which something is done: a task for a worker, a check or a wait for a judge. |
+| Transition | The move from one state of a flow to the next. Only the runtime authorizes and records it. |
+| Control point | A step where the flow waits for a judge. |
+| Decision request | What a judge decides from: a title, a question, the options with their effects, evidence, risks and a recommendation. |
+| Policy | The settings of a flow that a project chooses: who judges each control point, which checks are required, and the limits on attempts, time and cost. |
+
+## Running a flow
+
+| Term | Meaning |
+|---|---|
+| Runtime | The program that runs a flow: it selects the next allowed step, calls workers, runs checks and records transitions. |
+| Kernel | The smallest part of the runtime: the statechart, the event log and the step runner. |
+| Run | One piece of work going through one version of one flow. |
+| Event | One recorded input to a run, such as a worker's result, a test result, a judge's answer or a timeout. |
+| Log | The ordered, append-only events of a run. The state of the run is rebuilt from it. |
+| Replay | Rebuilding the decisions of a run from its log, without calling a model or running a check again. |
+| Task | What the runtime hands a worker inside a step: a goal, inputs, permissions and the form of the result. |
+| Adapter | The code that connects the runtime to one agent harness. |
+
+## Evidence
+
+| Term | Meaning |
+|---|---|
+| Candidate | The exact revision or snapshot that a check, a review or a decision is about. |
+| Base | The revision that a candidate is compared with and integrated into. |
+| Evidence | What shows that an acceptance criterion holds for a candidate, produced by the runtime and recorded with its inputs. |
+| Test basis | The test commands, the tests and their configuration that a result was produced with. |
+| Acceptance criterion | One checkable behavior stated in a spec. Its acceptance ID links it to tests and evidence. |
+| Bookkeeping | What Automa writes about a run: its log, its evidence and its decisions. Bookkeeping is not part of the candidate. |
+
+## Projects and documentation
+
+| Term | Meaning |
+|---|---|
+| Durable documentation | What a project keeps: the vision, goals, decision records, specs and glossary, under `docs/` by default. |
+| Vision | What the product is, whom it serves and what is in and out of scope. The owner states it. |
+| Goal | An outcome the owner wants, with who wants it, why, and what success looks like. |
+| Decision record | A choice that matters for the product, with its reasons. It is `proposed` until it is accepted. |
+| Change | One coherent result that can be understood and verified together, taken through a flow from intent to integration. |
+| Spec | The accepted behavior of one capability. |
+| Software factory | A setup where agents carry out development and a judge may be an agent. In a dark factory no person is in the loop. |

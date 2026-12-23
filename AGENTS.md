@@ -1,0 +1,34 @@
+# Repository conventions
+
+Automa runs software development as flows that a runtime in code controls. Read [the vision](docs/vision.md), [the strategy](docs/strategy.md) and [the decisions](docs/decisions/README.md) before proposing work.
+
+## What governs the work
+
+- **Flows are the backbone.** A change to how Automa works starts as a change to a flow ([DR-0003: Flows are the backbone](docs/decisions/DR-0003-flows-are-the-backbone.md)).
+- **The runtime holds the control.** Do not solve a problem by adding an instruction that an agent is expected to follow ([DR-0001: A runtime in code controls every flow](docs/decisions/DR-0001-a-runtime-in-code-controls-every-flow.md)).
+- **Nothing is copied unchanged from a predecessor.** Read openspec-schemas and Cliewen for behavior and lessons, and write what is kept again ([DR-0006: Start from scratch and cover what Cliewen does](docs/decisions/DR-0006-start-from-scratch-and-cover-cliewen.md)).
+- **Design as simply as possible.** When a problem appears, first ask whether Automa created it with a special rule or duplicated state. Prefer removing the cause over adding an exception.
+- **Prove a mechanism before locking it.** Try it against hard cases before a decision record is accepted.
+- **Everything must work on a user's machine.** Nothing may depend on setup in each clone, on access to the user's host, or on this repository.
+
+## Roles and words
+
+The people who develop Automa are Automa maintainers. "Owner" means the owner of the product a project builds. Only the owner states a vision; an agent asks, suggests and sharpens. Use the terms in [the glossary](docs/glossary.md), and add a term there before using a new one.
+
+## Decisions
+
+Write what is agreed in conversation into the repository. A significant choice becomes a decision record named `DR-0001-title.md` with the next free number, `proposed` until an Automa maintainer accepts it. Refer to a record by identifier and title. See [the decisions index](docs/decisions/README.md).
+
+## Writing
+
+Write all repository content in US English. Conversation may use the user's language; keep technical terms and identifiers in English.
+
+Write for a reader who has not seen the conversation. Lead with the problem, the resulting behavior and the practical impact. Use plain language and concrete examples, state each fact once and link to supporting detail. Remove filler.
+
+Prefer an embedded Mermaid diagram when it makes relationships or behavior easier to understand. Draw flows from top to bottom (`flowchart TB`) and color steps by who performs them: the runtime, a worker or a judge. Show the current state and the target, not intermediate drafts.
+
+Never rename, move or renumber an existing document; other systems may link to its path.
+
+## Code
+
+TypeScript that Node runs directly, Node 24.12 or newer, with erasable syntax only ([DR-0005: Native TypeScript on Node](docs/decisions/DR-0005-native-typescript-on-node.md)). Update the affected documentation, decisions and tests with the implementation.

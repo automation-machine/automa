@@ -1,0 +1,27 @@
+# Decisions
+
+Each record holds one choice that matters for Automa, with its reasons.
+
+## How records are named
+
+A record has an identifier of the form `DR-0001`: the type prefix `DR` for decision record and a four-digit number, given in the order the records are written. The file is named after the identifier and the title, such as `DR-0001-a-runtime-in-code-controls-every-flow.md`. Text refers to a record by identifier and title, for example "DR-0001: A runtime in code controls every flow". A file name and a number never change once the record is merged.
+
+## Status
+
+A record is `proposed` until an Automa maintainer accepts it, and its front matter carries the status. An accepted record is changed by a dated amendment or superseded by a new record; it is not rewritten.
+
+Records DR-0001 to DR-0006 were agreed when this repository was started. Records DR-0007 to DR-0011 carry choices over from the predecessor, rewritten for a runtime that holds the control, and wait for acceptance.
+
+| Record | Status |
+|---|---|
+| [DR-0001: A runtime in code controls every flow](DR-0001-a-runtime-in-code-controls-every-flow.md) | accepted |
+| [DR-0002: Automa owns changes and specs, without a change engine](DR-0002-automa-owns-changes-and-specs-without-a-change-engine.md) | accepted |
+| [DR-0003: Flows are the backbone](DR-0003-flows-are-the-backbone.md) | accepted |
+| [DR-0004: Build a thin kernel on XState](DR-0004-build-a-thin-kernel-on-xstate.md) | accepted |
+| [DR-0005: Native TypeScript on Node](DR-0005-native-typescript-on-node.md) | accepted |
+| [DR-0006: Start from scratch and cover what Cliewen does](DR-0006-start-from-scratch-and-cover-cliewen.md) | accepted |
+| [DR-0007: A judge decides from a decision request](DR-0007-a-judge-decides-from-a-decision-request.md) | proposed |
+| [DR-0008: Evidence is bound to what it was produced from](DR-0008-evidence-is-bound-to-what-it-was-produced-from.md) | proposed |
+| [DR-0009: A refusal is enforced where work is integrated](DR-0009-a-refusal-is-enforced-where-work-is-integrated.md) | proposed |
+| [DR-0010: Agents are replaceable workers](DR-0010-agents-are-replaceable-workers.md) | proposed |
+| [DR-0011: Durable documentation in known places](DR-0011-durable-documentation-in-known-places.md) | proposed |
