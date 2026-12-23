@@ -6,6 +6,10 @@ Each record holds one choice that matters for Automa, with its reasons.
 
 A record has an identifier of the form `DR-0001`: the type prefix `DR` for decision record and a four-digit number, given in the order the records are written. The file is named after the identifier and the title, such as `DR-0001-a-runtime-in-code-controls-every-flow.md`. Text refers to a record by identifier and title, for example "DR-0001: A runtime in code controls every flow". A file name and a number never change once the record is merged.
 
+## What a record holds
+
+A record holds a choice and what makes it understandable later: the problem, the options that were considered, what was chosen and why, and what follows from it. It does not hold the design. A format, a schema, a list of fields or a description of how the code works lives in its own document under `docs/`, and the record links to it. The test: if a detail can change while the choice stands, it does not belong in the record.
+
 ## Status
 
 A record is `proposed` until an Automa maintainer accepts it, and its front matter carries the status. An accepted record is changed by a dated amendment or superseded by a new record; it is not rewritten.
@@ -27,3 +31,4 @@ Records DR-0001 to DR-0006 were agreed when this repository was started. Records
 | [DR-0009: A refusal is enforced where work is integrated](DR-0009-a-refusal-is-enforced-where-work-is-integrated.md) | proposed |
 | [DR-0010: Agents are replaceable workers](DR-0010-agents-are-replaceable-workers.md) | proposed |
 | [DR-0011: Durable documentation in known places](DR-0011-durable-documentation-in-known-places.md) | accepted |
+| [DR-0012: A run's log is a file of JSON lines](DR-0012-a-runs-log-is-a-file-of-json-lines.md) | accepted |

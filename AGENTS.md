@@ -37,4 +37,4 @@ Never rename, move or renumber an existing document; other systems may link to i
 
 TypeScript that Node runs directly, Node 24.12 or newer, with erasable syntax only ([DR-0005: Native TypeScript on Node](docs/decisions/DR-0005-native-typescript-on-node.md)). Update the affected documentation, decisions and tests with the implementation.
 
-Run `npm run check` before a commit: it runs the type check and the tests. Tests live in `test/` as `*.test.ts` files and use Node's own test runner.
+Run `npm run check` before a commit: it runs the type check and the tests. A file format that Automa writes is described under `docs/formats/` with a JSON Schema beside it, and a test keeps the two and the code in agreement. A decision record gives the choice and its reasons and links to the format; it does not hold the design. Tests live in `test/` as `*.test.ts` files and use Node's own test runner.

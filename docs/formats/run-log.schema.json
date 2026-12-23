@@ -1,0 +1,116 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "One line of a run's log",
+  "description": "Format 1. See run-log.md for the rules a schema cannot state.",
+  "type": "object",
+  "required": [
+    "seq",
+    "at",
+    "event"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "seq": {
+      "description": "The place of the event in the order of the run, counted from 0.",
+      "type": "integer",
+      "minimum": 0
+    },
+    "at": {
+      "description": "When the event was recorded, in UTC with milliseconds.",
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$"
+    },
+    "event": {
+      "description": "The event. Its other fields depend on its type.",
+      "type": "object",
+      "required": [
+        "type"
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "description": "The first line starts the run, and no other line does.",
+      "if": {
+        "type": "object",
+        "required": [
+          "seq"
+        ],
+        "properties": {
+          "seq": {
+            "const": 0
+          }
+        }
+      },
+      "then": {
+        "type": "object",
+        "properties": {
+          "event": {
+            "$ref": "#/$defs/runStarted"
+          }
+        }
+      },
+      "else": {
+        "type": "object",
+        "properties": {
+          "event": {
+            "not": {
+              "type": "object",
+              "required": [
+                "type"
+              ],
+              "properties": {
+                "type": {
+                  "const": "run.started"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "runStarted": {
+      "type": "object",
+      "required": [
+        "type",
+        "format",
+        "flow",
+        "version",
+        "input"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "run.started"
+        },
+        "format": {
+          "description": "The version of this log format.",
+          "const": 1
+        },
+        "flow": {
+          "description": "The identifier of the flow the run follows.",
+          "type": "string",
+          "minLength": 1
+        },
+        "version": {
+          "description": "The version of that flow, or null when the flow states none.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "input": {
+          "description": "What the run is about, as the flow defines it, or null."
+        }
+      }
+    }
+  }
+}
