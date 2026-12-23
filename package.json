@@ -1,0 +1,23 @@
+{
+  "name": "@automation-machine/automa",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Runs software development as flows that a runtime in code controls",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=24.12"
+  },
+  "scripts": {
+    "test": "node --test \"test/**/*.test.ts\"",
+    "typecheck": "tsc --noEmit",
+    "check": "npm run typecheck && npm test"
+  },
+  "dependencies": {
+    "xstate": "^5.33.5"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "typescript": "^7.1.2"
+  }
+}

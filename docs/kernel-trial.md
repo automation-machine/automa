@@ -69,7 +69,7 @@ Each case in [the strategy](strategy.md#the-first-trial) becomes one test, named
 
 ## Order of the work
 
-1. **Project setup.** `package.json`, `tsconfig.json` with `erasableSyntaxOnly` and `verbatimModuleSyntax`, XState as the only runtime dependency, and tests on Node's own test runner ([DR-0005: Native TypeScript on Node](decisions/DR-0005-native-typescript-on-node.md)).
+1. **Project setup.** Done on December 24, 2026. `package.json`, `tsconfig.json` with `erasableSyntaxOnly` and `verbatimModuleSyntax`, XState as the only runtime dependency, and tests on Node's own test runner ([DR-0005: Native TypeScript on Node](decisions/DR-0005-native-typescript-on-node.md)). A first test shows that XState's transition function returns the next state and its actions as data. GitHub Actions runs the type check and the tests on Windows, macOS and Linux.
 2. **Log and replay.** Append an event, rebuild the state with XState's pure transition function, and show that a replay calls nothing.
 3. **Step runner and task.** The task contract, the simulated worker, validation of a result, and the limits on attempts.
 4. **The flow with its checks.** The flow file, the test run by the runtime, and evidence that names its inputs. The tests create small Git repositories to act as candidate and base.

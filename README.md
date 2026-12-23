@@ -2,7 +2,18 @@
 
 Automa runs software development as flows. A flow is a program-controlled route through a piece of work: a runtime decides which step is allowed next, calls an agent or a person for the work inside the step, runs the required checks itself, and records each transition. Agents and models can be replaced without changing the rules of the flow.
 
-**Status.** This repository starts from scratch on December 23, 2026. It holds the foundation documents only; there is no code and no release yet.
+**Status.** This repository starts from scratch on December 23, 2026. It holds the foundation documents and the project setup for the kernel; there is no runtime and no release yet.
+
+## Working on Automa
+
+Automa needs Node 24.12 or newer and has no build step.
+
+```sh
+npm install
+npm run check
+```
+
+`npm run check` runs the type check and the tests. `npm test` runs the tests alone.
 
 ## Where to start
 

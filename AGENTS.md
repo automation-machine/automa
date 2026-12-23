@@ -36,3 +36,5 @@ Never rename, move or renumber an existing document; other systems may link to i
 ## Code
 
 TypeScript that Node runs directly, Node 24.12 or newer, with erasable syntax only ([DR-0005: Native TypeScript on Node](docs/decisions/DR-0005-native-typescript-on-node.md)). Update the affected documentation, decisions and tests with the implementation.
+
+Run `npm run check` before a commit: it runs the type check and the tests. Tests live in `test/` as `*.test.ts` files and use Node's own test runner.
