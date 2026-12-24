@@ -1,86 +1,142 @@
-// The integration check: before a candidate is integrated, the log of its run
-// is checked against the flow, the candidate and the policy of the base.
+// The integration check: before a candidate is integrated, the logs of runs
+// that its commit holds are checked against the flow, the content of the
+// candidate and the policy of the base.
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
-import { POLICY_PATH, prReview } from '../src/flows/pr-review.ts';
+import { flows } from '../src/flows/index.ts';
 import { answerDecision } from '../src/kernel/run.ts';
 import { checkIntegration } from '../src/runtime/integration.ts';
 import { defaultPolicy, POLICY_FILE } from './helpers/repository.ts';
 import { broken, eventsIn, feature, person, scene } from './helpers/scene.ts';
 import type { Scene } from './helpers/scene.ts';
 
-/** A scene whose run a person has approved. */
-async function approved(change = feature, policy: Record<string, unknown> = {}, names = { candidate: 'change', base: 'main' }): Promise<Scene> {
-  const made = scene(change, policy, names);
+type Names = { candidate: string; base: string };
+const names: Names = { candidate: 'change', base: 'main' };
+
+/** A scene whose run has gone as far as it can with a person who approves, and whose log is committed. */
+async function recorded(change = feature, policy: Record<string, unknown> = {}, runNames = names): Promise<Scene> {
+  const made = scene(change, policy, runNames);
   if ((await made.steps()) === 'waiting') {
     answerDecision(made.run, person);
     await made.steps();
   }
+  made.repository.commit('Record the run');
   return made;
 }
 
-function check({ repository, file }: Scene, names = { candidate: 'change', base: 'main' }) {
-  return checkIntegration({ repository: repository.directory, flow: prReview, log: file, policy: POLICY_PATH, ...names });
+function check({ repository }: Scene, checked = names) {
+  return checkIntegration({ repository: repository.directory, flows, ...checked });
 }
 
-/** Rewrites one line of a log, as someone with access to the file could. */
-function rewrite(file: string, seq: number, change: (event: Record<string, unknown>) => void): void {
-  const lines = readFileSync(file, 'utf8').trimEnd().split('\n');
+function logPath({ run }: Scene): string {
+  return `.automa/runs/${run.id}.jsonl`;
+}
+
+/** Rewrites one line of a committed log, as someone with access to the branch could. */
+function rewrite(made: Scene, seq: number, change: (event: Record<string, unknown>) => void): void {
+  const lines = readFileSync(made.file, 'utf8').trimEnd().split('\n');
   const entry = JSON.parse(lines[seq] ?? '');
   change(entry.event);
   lines[seq] = JSON.stringify(entry);
-  writeFileSync(file, lines.join('\n') + '\n');
+  writeFileSync(made.file, lines.join('\n') + '\n');
+  made.repository.commit('Rewrite the log');
 }
 
 test('a run that was approved for the candidate lets it be integrated', async () => {
-  const made = await approved();
+  const made = await recorded();
 
   const result = check(made);
 
   assert.deepEqual(result.problems, []);
-  assert.equal(result.state, 'approved');
-  assert.deepEqual(result.binding, { candidate: made.candidate, policyVersion: eventsIn(made.file)[1]?.policyVersion });
+  const { content, policyVersion } = eventsIn(made.file)[1]!;
+  assert.deepEqual(result.accepted, { log: logPath(made), run: made.run.id, binding: { content, policyVersion } });
 });
 
-test('a run that still waits for the judge does not', async () => {
+test('a candidate without a recorded run may not be integrated', async () => {
+  const made = scene(feature);
+  const [problem, ...more] = check(made).problems;
+
+  assert.match(problem ?? '', /^No run in \.automa\/runs\/ of [0-9a-f]{40} was accepted for this candidate$/);
+  assert.deepEqual(more, []);
+});
+
+test('a log in the working tree that is not committed does not count', async () => {
   const made = scene(feature);
   await made.steps();
+  answerDecision(made.run, person);
+  await made.steps();
+  assert.equal(made.run.snapshot().value, 'approved');
 
-  assert.deepEqual(check(made).problems, ['The run has not ended. It is in state "deciding"']);
+  assert.equal(check(made).accepted, null);
 });
 
-test('a run that ended as rejected or stopped does not', async () => {
-  const rejected = await approved(broken);
+test('a run that still waits, or ended as rejected or stopped, does not count', async () => {
+  const waiting = scene(feature);
+  await waiting.steps();
+  waiting.repository.commit('Record the run');
+  const rejected = await recorded(broken);
   const stopped = scene(feature);
   await stopped.steps(() => 'done');
+  stopped.repository.commit('Record the run');
 
-  assert.deepEqual(check(rejected).problems, ['The run ended as "rejected", not as "approved"']);
-  assert.deepEqual(check(stopped).problems, ['The run ended as "stopped", not as "approved"']);
+  assert.deepEqual(check(waiting).logs, [{ path: logPath(waiting), problems: ['The run has not ended. It is in state "deciding"'] }]);
+  assert.deepEqual(check(rejected).logs[0]?.problems, ['The run ended as "rejected", not as "approved"']);
+  assert.deepEqual(check(stopped).logs[0]?.problems, ['The run ended as "stopped", not as "approved"']);
+  for (const made of [waiting, rejected, stopped]) assert.equal(check(made).problems.length, 1);
 });
 
-test('a candidate that changed after the run was approved is not the one that was approved', async () => {
-  const made = await approved();
+test('a candidate whose content changed after the approval is not what was approved', async () => {
+  const made = await recorded();
   made.repository.write('src/feature.txt', 'newer\n');
-  const later = made.repository.commit('Later change');
+  made.repository.commit('Later change');
 
-  assert.deepEqual(check(made).problems, [`candidate: the run was accepted for "${made.candidate}", and what is integrated is "${later}"`]);
+  const result = check(made);
+
+  assert.equal(result.accepted, null);
+  assert.match(result.logs[0]?.problems[0] ?? '', /^content: the run was accepted for ".+", and what is integrated is ".+"$/);
+});
+
+test('more commits that hold only logs do not change what was approved', async () => {
+  const made = await recorded();
+  made.repository.write('.automa/runs/00000000-0000-4000-8000-000000000000.jsonl', readFileSync(made.file, 'utf8'));
+  made.repository.commit('Copy the log');
+
+  assert.deepEqual(check(made).problems, []);
+});
+
+test('an earlier run for an earlier candidate stays as history beside the run that counts', async () => {
+  const made = await recorded();
+  made.repository.write('src/feature.txt', 'newer\n');
+  made.repository.commit('Later change');
+  const second = made.rerun();
+  await second.steps();
+  answerDecision(second.run, person);
+  await second.steps();
+  made.repository.commit('Record the second run');
+
+  const result = check(made);
+
+  assert.deepEqual(result.problems, []);
+  assert.equal(result.accepted?.run, second.run.id);
+  assert.equal(result.logs.length, 2);
+  assert.match(result.logs.find((log) => log.path === logPath(made))?.problems[0] ?? '', /^content: the run was accepted for /);
 });
 
 test('a policy that changed on the base since the run voids the approval', async () => {
-  const made = await approved();
+  const made = await recorded();
   made.repository.git('switch', '--quiet', 'main');
   made.repository.write(POLICY_FILE, JSON.stringify({ ...defaultPolicy, attempts: 5 }));
   made.repository.commit('Change the policy');
 
-  const [problem, ...more] = check(made).problems;
-
-  assert.match(problem ?? '', /^policyVersion: the run was accepted for ".+", and what is integrated is ".+"$/);
-  assert.deepEqual(more, []);
+  assert.match(check(made).logs[0]?.problems[0] ?? '', /^policyVersion: the run was accepted for ".+", and what is integrated is ".+"$/);
+  assert.equal(check(made).accepted, null);
 });
 
 test('a base that moved without a change to the policy does not void the approval', async () => {
-  const made = await approved();
+  const made = await recorded();
   made.repository.git('switch', '--quiet', 'main');
   made.repository.write('docs/unrelated.txt', 'text\n');
   made.repository.commit('Unrelated change on the base');
@@ -91,60 +147,110 @@ test('a base that moved without a change to the policy does not void the approva
 test('a run that a worker made against a base of its own is not accepted for the real base', async () => {
   // The worker makes a base with a policy that asks nobody and checks nothing,
   // and runs the flow against it. The run ends as approved.
-  const made = scene((repository) => {
-    repository.git('switch', '--quiet', '--create', 'own-base', 'main');
-    repository.write(POLICY_FILE, JSON.stringify({ ...defaultPolicy, checks: [], approval: { mode: 'auto', judges: [] } }));
-    repository.commit('Loosen the policy');
-    repository.git('switch', '--quiet', 'change');
-    repository.write('value.txt', 'broken\n');
-  }, {}, { candidate: 'change', base: 'own-base' });
-  assert.equal(await made.steps(), 'done');
+  const made = await recorded(
+    (repository) => {
+      repository.git('switch', '--quiet', '--create', 'own-base', 'main');
+      repository.write(POLICY_FILE, JSON.stringify({ ...defaultPolicy, checks: [], approval: { mode: 'auto', judges: [] } }));
+      repository.commit('Loosen the policy');
+      repository.git('switch', '--quiet', 'change');
+      repository.write('value.txt', 'broken\n');
+    },
+    {},
+    { candidate: 'change', base: 'own-base' },
+  );
   assert.equal(made.run.snapshot().value, 'approved');
 
-  const [problem] = check(made).problems;
+  const result = check(made);
 
-  assert.match(problem ?? '', /^policyVersion: the run was accepted for /);
+  assert.equal(result.accepted, null);
+  assert.match(result.logs[0]?.problems[0] ?? '', /^policyVersion: the run was accepted for /);
 });
 
 test('a log that says something else about the repository than the repository does is found', async () => {
-  const policy = await approved();
-  rewrite(policy.file, 1, (event) => ((event.policy as { attempts: number }).attempts = 9));
-  const files = await approved();
-  rewrite(files.file, 1, (event) => (event.files = []));
-  const version = await approved();
-  rewrite(version.file, 1, (event) => (event.policyVersion = '0000000000000000000000000000000000000000'));
+  const policy = await recorded();
+  rewrite(policy, 1, (event) => ((event.policy as { attempts: number }).attempts = 9));
+  const files = await recorded();
+  rewrite(files, 1, (event) => (event.files = []));
 
-  assert.deepEqual(check(policy).problems, ['Entry 1: the policy is not what the recorded base holds']);
-  // The judge's answer holds the files and the policy version it was given for, so these two no longer replay.
-  assert.match(check(files).problems[0] ?? '', /The log does not replay. Entry 4: the answer is not for the decision request/);
-  assert.match(check(version).problems[0] ?? '', /The log does not replay. Entry 4: the answer is not for the decision request/);
+  assert.deepEqual(check(policy).logs[0]?.problems, ['Entry 1: the policy is not what the recorded base holds']);
+  // The judge's answer holds the files it was given for, so this log no longer replays.
+  assert.match(check(files).logs[0]?.problems[0] ?? '', /The log does not replay. Entry 4: the answer is not for the decision request/);
+  assert.equal(check(policy).accepted, null);
 });
 
 test('a log with a step removed, an answer changed or a failed check turned into a pass is found', async () => {
-  const removed = await approved();
+  const removed = await recorded();
   const lines = readFileSync(removed.file, 'utf8').trimEnd().split('\n');
   writeFileSync(removed.file, [...lines.slice(0, 3), ...lines.slice(4)].join('\n') + '\n');
+  removed.repository.commit('Remove a step');
 
-  const answer = await approved();
-  rewrite(answer.file, 4, (event) => (event.by = { kind: 'agent', name: 'reviewer-2' }));
+  const answer = await recorded();
+  rewrite(answer, 4, (event) => (event.by = { kind: 'agent', name: 'reviewer-2' }));
 
-  const failed = await approved(broken);
-  rewrite(failed.file, 3, (event) => ((event.results as { exitCode: number }[])[0]!.exitCode = 0));
+  const failed = await recorded(broken);
+  rewrite(failed, 3, (event) => ((event.results as { exitCode: number }[])[0]!.exitCode = 0));
 
-  assert.match(check(removed).problems[0] ?? '', /^.*line 4: expected seq 3, found 4/);
-  assert.match(check(answer).problems[0] ?? '', /The log does not replay.*does not let an agent answer/);
+  assert.match(check(removed).problems[0] ?? '', /line 4: expected seq 3, found 4/);
+  assert.match(check(answer).logs[0]?.problems[0] ?? '', /The log does not replay.*does not let an agent answer/);
   // The check then passed in the log, so the run needs a judge's answer that the log does not hold.
-  assert.deepEqual(check(failed).problems, ['The run has not ended. It is in state "deciding"']);
+  assert.deepEqual(check(failed).logs[0]?.problems, ['The run has not ended. It is in state "deciding"']);
+  for (const made of [removed, answer, failed]) assert.equal(check(made).accepted, null);
 });
 
-test('a missing log, an unknown name or a base without a policy is a problem, not a pass', async () => {
-  const made = await approved();
+test('anything in the directory of the logs that is not a log is a problem, also beside an accepted run', async () => {
+  const made = await recorded();
+  made.repository.write('.automa/runs/helper.mjs', 'export const hidden = true;\n');
+  made.repository.write('.automa/runs/nested/run.jsonl', readFileSync(made.file, 'utf8'));
+  made.repository.commit('Hide files among the logs');
 
-  assert.match(check({ ...made, file: `${made.file}.missing` }).problems[0] ?? '', /The log does not replay.*the log is empty/);
+  const result = check(made);
+
+  assert.notEqual(result.accepted, null);
+  assert.deepEqual(result.problems, [
+    '.automa/runs/helper.mjs is not a log. Only the logs of runs are kept in .automa/runs/',
+    '.automa/runs/nested/run.jsonl is not a log. Only the logs of runs are kept in .automa/runs/',
+  ]);
+});
+
+test('a run of a flow the check does not know does not count', async () => {
+  const made = await recorded();
+
+  const result = checkIntegration({ repository: made.repository.directory, flows: {}, ...names });
+
+  assert.deepEqual(result.logs[0]?.problems, ['The run follows the flow "pr-review", which is not one this check knows']);
+  assert.equal(result.accepted, null);
+});
+
+test('an unknown name or a base without a policy is a problem, not a pass', async () => {
+  const made = await recorded();
+
   assert.deepEqual(check(made, { candidate: 'no-such-branch', base: 'main' }).problems, [`"no-such-branch" names no commit in ${made.repository.directory}`]);
   made.repository.git('switch', '--quiet', '--orphan', 'empty');
   made.repository.write('readme.txt', 'empty\n');
   made.repository.git('add', 'readme.txt');
   made.repository.git('commit', '--quiet', '--message', 'Empty base');
-  assert.match(check(made, { candidate: 'change', base: 'empty' }).problems[0] ?? '', /holds no policy at \.automa\/policies\/pr-review\.json/);
+  const result = check(made, { candidate: 'change', base: 'empty' });
+  assert.match(result.logs[0]?.problems[0] ?? '', /holds no policy at \.automa\/policies\/pr-review\.json/);
+  assert.equal(result.accepted, null);
+});
+
+test('the command exits with 0 for a candidate that may be integrated and with 1 for one that may not', async () => {
+  const cli = fileURLToPath(new URL('../src/cli.ts', import.meta.url));
+  const command = (made: Scene, ...args: string[]) =>
+    spawnSync(process.execPath, [cli, ...args], { cwd: made.repository.directory, encoding: 'utf8' });
+  const made = await recorded();
+
+  const passing = command(made, 'check', '--base', 'main');
+  assert.equal(passing.status, 0, passing.stderr);
+  assert.match(passing.stdout, new RegExp(`Accepted by run ${made.run.id}, recorded in ${logPath(made).replaceAll('.', '\\.')}\\.\nThe candidate may be integrated\\.`));
+
+  made.repository.write('src/feature.txt', 'newer\n');
+  made.repository.commit('Later change');
+  const failing = command(made, 'check', '--base', 'main', '--candidate', 'change');
+  assert.equal(failing.status, 1);
+  assert.match(failing.stdout, /content: the run was accepted for /);
+  assert.match(failing.stderr, /No run in \.automa\/runs\/ .* was accepted for this candidate\nThe candidate may not be integrated\./);
+
+  assert.equal(command(made, 'check').status, 2);
+  assert.equal(command(made, 'merge').status, 2);
 });

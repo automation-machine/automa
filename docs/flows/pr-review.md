@@ -9,7 +9,7 @@ flowchart TB
   reviewing["Worker: reviews the changes of the candidate, read-only"]
   testing["Runtime: runs the required checks on the candidate and records the evidence"]
   deciding{{"Judge: approves or rejects from a decision request"}}
-  confirming["Runtime: confirms that the candidate, the base and the policy are what was approved"]
+  confirming["Runtime: confirms that the content of the candidate and the policy are what was approved"]
   publishing["Runtime: publishes the approval to the host, once"]
   approved(["approved"])
   rejected(["rejected"])

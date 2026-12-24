@@ -1,0 +1,47 @@
+// Where the logs of runs are kept: one file for each run under .automa/runs/
+// on the branch the run is about. The logs are bookkeeping and not part of the
+// candidate, so the candidate is identified by its content without them, and
+// committing a log does not change what was reviewed and approved.
+import { randomUUID } from 'node:crypto';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { git } from './git.ts';
+
+/** The directory of the logs, from the root of the repository. */
+export const RUNS_DIRECTORY = '.automa/runs';
+
+/** The identifier and the log file of a new run in a repository. */
+export function newRunLog(repository: string): { id: string; file: string } {
+  const id = randomUUID();
+  mkdirSync(join(repository, RUNS_DIRECTORY), { recursive: true });
+  return { id, file: join(repository, RUNS_DIRECTORY, `${id}.jsonl`) };
+}
+
+/**
+ * The identifier of the content of a commit: its files without the logs of
+ * runs. Two commits that differ only in their logs have the same content.
+ */
+export function contentOf(repository: string, commit: string): string {
+  const root = mkdtempSync(join(tmpdir(), 'automa-content-'));
+  try {
+    const index = { GIT_INDEX_FILE: join(root, 'index') };
+    git(repository, ['read-tree', commit], index);
+    git(repository, ['rm', '-r', '--cached', '--force', '--quiet', '--ignore-unmatch', '--', RUNS_DIRECTORY], index);
+    return git(repository, ['write-tree'], index).trim();
+  } finally {
+    rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+}
+
+/** The files a commit holds under the directory of the logs, with their text. */
+export function logFilesAt(repository: string, commit: string): { path: string; text: string }[] {
+  const paths = git(repository, ['ls-tree', '-r', '-z', '--name-only', commit, '--', `${RUNS_DIRECTORY}/`]).split('\0').filter(Boolean);
+  return paths.map((path) => ({ path, text: git(repository, ['cat-file', 'blob', `${commit}:${path}`]) }));
+}
+
+/** The files a candidate changes since it left its base. The logs of runs are not among them. */
+export function changedFiles(repository: string, base: string, candidate: string): string[] {
+  const range = `${base}...${candidate}`;
+  return git(repository, ['diff', '--name-only', '-z', range, '--', '.', `:(exclude)${RUNS_DIRECTORY}`]).split('\0').filter(Boolean);
+}

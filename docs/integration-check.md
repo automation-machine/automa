@@ -1,0 +1,78 @@
+# The integration check
+
+A project runs this check before a candidate is integrated. It answers one question: was this exact candidate accepted by a run of a flow, under the policy the base holds? The project makes the check required for its integration branch; that rule belongs to the project and its host ([DR-0009: A refusal is enforced where work is integrated](decisions/DR-0009-a-refusal-is-enforced-where-work-is-integrated.md)).
+
+[How the kernel runs a flow](kernel.md#the-integration-check) describes what the check compares and what it does not show.
+
+## The command
+
+```sh
+automa check --base <name> [--candidate <name>] [--repository <directory>]
+```
+
+| Option | Meaning |
+|---|---|
+| `--base` | The branch or commit the candidate is integrated into |
+| `--candidate` | The branch or commit that is integrated. Default: `HEAD` |
+| `--repository` | The repository. Default: the current directory |
+
+The command reads the logs in `.automa/runs/` of the candidate's commit and prints, for each log that does not count, why. It exits with 0 when the candidate may be integrated, with 1 when it may not, and with 2 when it was called wrongly.
+
+```text
+$ automa check --base main
+Accepted by run 5f0c2a8e-1c0b-4c57-9d53-2f4a1c7e9b10, recorded in .automa/runs/5f0c2a8e-1c0b-4c57-9d53-2f4a1c7e9b10.jsonl.
+The candidate may be integrated.
+```
+
+Automa is not published yet. In a clone of Automa, the command is `node src/cli.ts check`.
+
+## What the check needs
+
+- **Git and the history.** The check reads the base and the commits a run recorded. A shallow clone that lacks them fails the check.
+- **The candidate as it is, not merged.** The approval is bound to the content of the candidate. A merge commit that a host builds for a pull request has other content.
+- **The logs committed.** A log that lies in the working tree and is not part of the candidate's commit does not count.
+- **A policy on the base** for each flow that a run follows.
+
+## An example for GitHub Actions
+
+The example has not been run, because it needs a published Automa.
+
+```yaml
+name: Integration check
+
+on:
+  pull_request_target:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npx @automation-machine/automa check --base "origin/${{ github.base_ref }}"
+```
+
+Three choices in it matter:
+
+- **`pull_request_target` takes the workflow from the base.** With `pull_request`, the workflow file comes from the pull request, and a candidate could change the check that judges it.
+- **The head commit is checked out**, not the merge commit GitHub builds, with the full history.
+- **Nothing from the candidate is run.** The check reads files and Git objects. It does not install the project or run its tests, which is what makes it safe to run on a workflow that comes from the base.
+
+A project then makes the job `check` a required status check for its integration branch.
+
+## Keeping the logs out of the way
+
+The logs appear in the diff of a pull request. A project can mark them as generated, and GitHub then collapses them:
+
+```gitattributes
+.automa/runs/** linguist-generated
+```

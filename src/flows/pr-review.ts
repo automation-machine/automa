@@ -71,8 +71,8 @@ const recordCandidate = {
 
 function takeCandidate(event: EventOf<typeof events>): Partial<Context> {
   if (event.type !== 'candidate.recorded') return {};
-  const { candidate, base, files, policy, policyVersion } = event;
-  return { candidate, base, files, policy, policyVersion, review: null, checks: null, approval: null, failed: 0 };
+  const { candidate, base, content, files, policy, policyVersion } = event;
+  return { candidate, base, content, files, policy, policyVersion, review: null, checks: null, approval: null, failed: 0 };
 }
 
 /** What the judge should know could be wrong with trusting the review and the checks. */
@@ -112,7 +112,7 @@ function approvalRequest(context: Context): DecisionRequest {
       findings > 0
         ? { option: 'reject', reason: 'The review reports findings that are not resolved.' }
         : { option: 'approve', reason: 'The review reports no findings, and every required check passed.' },
-    binding: { candidate: context.candidate, base: context.base, policyVersion: context.policyVersion },
+    binding: { content: context.content, policyVersion: context.policyVersion },
     mode: context.policy.approval.mode,
     judges: context.policy.approval.judges,
   };
@@ -129,10 +129,7 @@ const machine = setup({
       event.results.every((result) => result.exitCode === 0),
     approved: ({ event }) => event.type === 'decision.answered' && event.option === 'approve',
     unchanged: ({ context, event }) =>
-      event.type === 'candidate.recorded' &&
-      event.candidate === context.candidate &&
-      event.base === context.base &&
-      event.policyVersion === context.policyVersion,
+      event.type === 'candidate.recorded' && event.content === context.content && event.policyVersion === context.policyVersion,
   },
 }).createMachine({
   id: 'pr-review',
@@ -142,6 +139,7 @@ const machine = setup({
     input,
     candidate: '',
     base: '',
+    content: '',
     files: [],
     policy: unread,
     policyVersion: '',
@@ -232,7 +230,7 @@ const machine = setup({
       },
     },
     confirming: {
-      description: 'confirms that the candidate, the base and the policy are what was approved',
+      description: 'confirms that the content of the candidate and the policy are what was approved',
       entry: recordCandidate,
       on: {
         'candidate.recorded': [
@@ -276,6 +274,6 @@ export const prReview = defineFlow({
   events,
   accepted: {
     state: 'approved',
-    binding: (context: Context) => ({ candidate: context.candidate, policyVersion: context.policyVersion }),
+    binding: (context: Context) => ({ content: context.content, policyVersion: context.policyVersion }),
   },
 });

@@ -1,3 +1,7 @@
 # Every text file is UTF-8 with LF line endings, in the repository and when it
 # is checked out on any operating system. A test enforces it.
 * text=auto eol=lf
+
+# The logs of runs are written by Automa. A host that reads this collapses
+# them in the diff of a pull request.
+.automa/runs/** linguist-generated

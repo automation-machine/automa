@@ -5,6 +5,7 @@
 import { z } from 'zod';
 import type { Performer } from '../kernel/runner.ts';
 import { git, resolveCommit } from './git.ts';
+import { changedFiles, contentOf } from './runs.ts';
 
 const Params = z.strictObject({
   candidate: z.string().min(1),
@@ -22,6 +23,8 @@ export function candidateRecorded<Policy extends z.ZodType>(policy: Policy) {
     /** The commits they stood for when the run recorded them. */
     candidate: z.string(),
     base: z.string(),
+    /** The identifier of the candidate's content: its files without the logs of runs. An approval is bound to it. */
+    content: z.string(),
     /** The files the candidate changes since it left the base. */
     files: z.array(z.string()),
     /** The policy as the base holds it, and the identifier Git gives that content. */
@@ -40,9 +43,10 @@ export function recordCandidate(repository: string): Performer {
     const names = Params.parse(params);
     const candidate = resolveCommit(repository, names.candidate);
     const base = resolveCommit(repository, names.base);
-    const files = git(repository, ['diff', '--name-only', '-z', `${base}...${candidate}`]).split('\0').filter(Boolean);
+    const files = changedFiles(repository, base, candidate);
     const { policy, policyVersion } = readPolicy(repository, base, names.policy);
-    return { type: 'candidate.recorded', candidateName: names.candidate, baseName: names.base, candidate, base, files, policy, policyVersion };
+    const content = contentOf(repository, candidate);
+    return { type: 'candidate.recorded', candidateName: names.candidate, baseName: names.base, candidate, base, content, files, policy, policyVersion };
   };
 }
 

@@ -33,12 +33,12 @@ export class EventRefused extends Error {
   override name = 'EventRefused';
 }
 
-/** Starts a run in an empty log. */
-export function startRun(flow: Flow, log: Log, input?: unknown): Run {
+/** Starts a run in an empty log. `id` identifies the run; one is made when none is given. */
+export function startRun(flow: Flow, log: Log, input?: unknown, id?: string): Run {
   if (log.entries().length > 0) throw new Error('The log already holds a run');
   const checked = checkInput(flow, input ?? null);
   if (!checked.ok) throw new EventRefused(`The input is not valid: ${checked.issues.join('; ')}`);
-  const entry = log.append(runStarted(flow, input));
+  const entry = log.append(runStarted(flow, input, id));
   const { snapshot, decision } = begin(flow, entry);
   return open(String(entry.event.run), flow, log, snapshot, [decision]);
 }

@@ -31,10 +31,15 @@ export class LogError extends Error {
  */
 export function readLog(file: string): { entries: LogEntry[]; incomplete: number } {
   if (!existsSync(file)) return { entries: [], incomplete: 0 };
-  const bytes = readFileSync(file);
+  return parseLog(readFileSync(file), file);
+}
+
+/** Reads the content of a log file. `name` says where it came from, for the errors. */
+export function parseLog(content: Buffer | string, name: string): { entries: LogEntry[]; incomplete: number } {
+  const bytes = Buffer.from(content);
   const end = bytes.lastIndexOf(0x0a) + 1;
   const lines = bytes.subarray(0, end).toString('utf8').split('\n').slice(0, -1);
-  const entries = lines.map((line, index) => parseEntry(file, line, index));
+  const entries = lines.map((line, index) => parseEntry(name, line, index));
   return { entries, incomplete: bytes.length - end };
 }
 

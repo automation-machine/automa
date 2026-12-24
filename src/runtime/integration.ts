@@ -1,53 +1,108 @@
-// The integration check in a repository: a run's log is checked against the
-// flow, against the commit that is about to be integrated and against the
-// policy of the base it is integrated into. What the log says about the
-// repository is compared with the repository.
+// The integration check in a repository. The logs of runs are read from the
+// commit that is about to be integrated. The candidate may be integrated when
+// one of them is a run that was accepted for exactly this content, under the
+// policy the base holds, and when what that log says about the repository is
+// what the repository says.
 import { isDeepStrictEqual } from 'node:util';
 import type { Flow } from '../kernel/flow.ts';
 import { checkRun } from '../kernel/integration.ts';
-import type { RunCheck } from '../kernel/integration.ts';
-import { readLog } from '../kernel/log.ts';
+import { parseLog } from '../kernel/log.ts';
 import type { FlowEvent, LogEntry } from '../kernel/log.ts';
 import { git, resolveCommit } from './git.ts';
+import { changedFiles, contentOf, logFilesAt, RUNS_DIRECTORY } from './runs.ts';
 
 export type IntegrationOptions = {
   repository: string;
-  flow: Flow;
-  /** The file that holds the log of the run. */
-  log: string;
+  /** The flows a run may follow, by identifier, each with the path of its policy. */
+  flows: Record<string, { flow: Flow; policy: string }>;
   /** The names of what is integrated and of what it is integrated into. */
   candidate: string;
   base: string;
-  /** The path of the flow's policy in the repository. */
-  policy: string;
 };
 
-export function checkIntegration(options: IntegrationOptions): RunCheck {
-  const { repository, flow, policy } = options;
-  let entries: LogEntry[];
-  let integrated: Record<string, string>;
+export type IntegrationCheck = {
+  /** What stands in the way. The candidate may be integrated only when this is empty. */
+  problems: string[];
+  /** The run that was accepted for this candidate, when there is one. */
+  accepted: { log: string; run: string; binding: Record<string, string> } | null;
+  /** Every log that was read, with why its run does not count. */
+  logs: { path: string; problems: string[] }[];
+};
+
+export function checkIntegration(options: IntegrationOptions): IntegrationCheck {
+  const { repository, flows } = options;
+  let candidate: string;
+  let base: string;
+  let content: string;
+  let files: { path: string; text: string }[];
   try {
-    entries = readLog(options.log).entries;
-    const base = resolveCommit(repository, options.base);
-    integrated = { candidate: resolveCommit(repository, options.candidate), policyVersion: blobAt(repository, base, policy) };
+    candidate = resolveCommit(repository, options.candidate);
+    base = resolveCommit(repository, options.base);
+    content = contentOf(repository, candidate);
+    files = logFilesAt(repository, candidate);
   } catch (error) {
-    return { problems: [error instanceof Error ? error.message : String(error)], state: null, binding: null };
+    return { problems: [messageOf(error)], accepted: null, logs: [] };
   }
-  const check = checkRun(flow, entries, integrated);
-  if (check.state === null) return check;
-  const recorded = entries.flatMap((entry) =>
-    entry.event.type === 'candidate.recorded' ? verifyCandidate(repository, policy, entry.event).map((problem) => `Entry ${entry.seq}: ${problem}`) : [],
-  );
-  return { ...check, problems: [...check.problems, ...recorded] };
+
+  const problems: string[] = [];
+  const logs: IntegrationCheck['logs'] = [];
+  let accepted: IntegrationCheck['accepted'] = null;
+  for (const { path, text } of files) {
+    // The directory is not part of the candidate, so nothing but logs may be kept there.
+    if (!/^[^/]+\.jsonl$/.test(path.slice(RUNS_DIRECTORY.length + 1))) {
+      problems.push(`${path} is not a log. Only the logs of runs are kept in ${RUNS_DIRECTORY}/`);
+      continue;
+    }
+    let entries: LogEntry[];
+    try {
+      entries = parseLog(text, path).entries;
+    } catch (error) {
+      problems.push(messageOf(error));
+      continue;
+    }
+    const check = checkLog(repository, flows, entries, { content, base });
+    logs.push({ path, problems: check.problems });
+    if (check.problems.length === 0 && accepted === null && check.binding !== null) {
+      accepted = { log: path, run: String(entries[0]?.event.run), binding: check.binding };
+    }
+  }
+  if (accepted === null) {
+    problems.push(`No run in ${RUNS_DIRECTORY}/ of ${candidate} was accepted for this candidate`);
+  }
+  return { problems, accepted, logs };
+}
+
+function checkLog(
+  repository: string,
+  flows: IntegrationOptions['flows'],
+  entries: LogEntry[],
+  integrated: { content: string; base: string },
+): { problems: string[]; binding: Record<string, string> | null } {
+  const id = String(entries[0]?.event.flow);
+  const known = Object.hasOwn(flows, id) ? flows[id] : undefined;
+  if (known === undefined) return { problems: [`The run follows the flow "${id}", which is not one this check knows`], binding: null };
+  try {
+    const facts = { content: integrated.content, policyVersion: blobAt(repository, integrated.base, known.policy) };
+    const check = checkRun(known.flow, entries, facts);
+    if (check.state === null) return check;
+    const recorded = entries.flatMap((entry) =>
+      entry.event.type === 'candidate.recorded'
+        ? verifyCandidate(repository, known.policy, entry.event).map((problem) => `Entry ${entry.seq}: ${problem}`)
+        : [],
+    );
+    return { problems: [...check.problems, ...recorded], binding: check.binding };
+  } catch (error) {
+    return { problems: [messageOf(error)], binding: null };
+  }
 }
 
 /** Compares what a `candidate.recorded` event says about the repository with the repository. */
 function verifyCandidate(repository: string, policyPath: string, event: FlowEvent): string[] {
-  const { candidate, base, files, policy, policyVersion } = event;
+  const { candidate, base, content, files, policy, policyVersion } = event;
   try {
     const problems: string[] = [];
-    const changed = git(repository, ['diff', '--name-only', '-z', `${String(base)}...${String(candidate)}`]).split('\0').filter(Boolean);
-    if (!isDeepStrictEqual(files, changed)) problems.push('the files are not the ones the candidate changes');
+    if (contentOf(repository, String(candidate)) !== content) problems.push('the content is not that of the recorded candidate');
+    if (!isDeepStrictEqual(files, changedFiles(repository, String(base), String(candidate)))) problems.push('the files are not the ones the candidate changes');
     if (blobAt(repository, String(base), policyPath) !== policyVersion) {
       problems.push('the policy version is not the one the recorded base holds');
     } else if (!isDeepStrictEqual(policy, JSON.parse(git(repository, ['cat-file', 'blob', String(policyVersion)])))) {
@@ -65,4 +120,8 @@ function blobAt(repository: string, commit: string, path: string): string {
   } catch {
     throw new Error(`The commit ${commit} holds no policy at ${path}`);
   }
+}
+
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }

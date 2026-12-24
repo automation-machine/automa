@@ -53,7 +53,8 @@ Example: in a team of three, an agent implements a change (worker), a colleague 
 | Evidence | What shows that an acceptance criterion holds for a candidate, produced by the runtime and recorded with its inputs. |
 | Test basis | The test commands, the tests and their configuration that a result was produced with. |
 | Acceptance criterion | One checkable behavior stated in a spec. Its acceptance ID links it to tests and evidence. |
-| Bookkeeping | What Automa writes about a run: its log, its evidence and its decisions. Bookkeeping is not part of the candidate. |
+| Bookkeeping | What Automa writes about a run: its log, with the evidence and the decisions in it. Bookkeeping is kept on the branch the run is about and is not part of the candidate. |
+| Content | The files of a candidate without the bookkeeping. An approval is bound to the content, so recording a run does not change what was approved. |
 
 ## Projects and documentation
 

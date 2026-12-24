@@ -36,3 +36,4 @@ Records DR-0001 to DR-0006 were agreed when this repository was started. Records
 | [DR-0014: Automa's own flows define their events with Zod](DR-0014-automas-own-flows-define-their-events-with-zod.md) | accepted |
 | [DR-0015: A policy is a JSON file read from the base](DR-0015-a-policy-is-a-json-file-read-from-the-base.md) | accepted |
 | [DR-0016: An action outside the repository has a key the host is asked for](DR-0016-an-action-outside-the-repository-has-a-key-the-host-is-asked-for.md) | accepted |
+| [DR-0017: A run's log is kept on the branch it is about](DR-0017-a-runs-log-is-kept-on-the-branch-it-is-about.md) | accepted |

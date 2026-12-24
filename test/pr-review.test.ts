@@ -24,8 +24,8 @@ test('a candidate that is reviewed and passes its checks reaches the judge', asy
   assert.deepEqual(typesIn(file), ['run.started', 'candidate.recorded', 'review.returned', 'checks.finished']);
   const recorded = eventsIn(file)[1];
   assert.deepEqual(
-    { ...recorded, policyVersion: undefined },
-    { type: 'candidate.recorded', candidateName: 'change', baseName: 'main', candidate, base, files: ['src/feature.txt'], policy: defaultPolicy, policyVersion: undefined },
+    { ...recorded, content: undefined, policyVersion: undefined },
+    { type: 'candidate.recorded', candidateName: 'change', baseName: 'main', candidate, base, content: undefined, files: ['src/feature.txt'], policy: defaultPolicy, policyVersion: undefined },
   );
   assert.deepEqual(reviewer.tasks[0]?.inputs, { candidate, base, files: ['src/feature.txt'] });
   assert.deepEqual(reviewer.tasks[0]?.permissions, ['read']);
@@ -45,7 +45,7 @@ test('the evidence names the candidate, the command and the result as the comman
 });
 
 test('the judge gets a decision request with the evidence, the options and a recommendation', async () => {
-  const { base, candidate, file, run, steps } = scene(feature);
+  const { candidate, file, run, steps } = scene(feature);
   await steps();
 
   const request = pendingDecision(run);
@@ -58,7 +58,7 @@ test('the judge gets a decision request with the evidence, the options and a rec
   assert.deepEqual(request?.evidence.review, { candidate, summary: 'Looks fine.', findings: [] });
   const { type: _, ...checks } = eventsIn(file)[3]!;
   assert.deepEqual(request?.evidence.checks, checks);
-  assert.deepEqual(request?.binding, { candidate, base, policyVersion: eventsIn(file)[1]?.policyVersion });
+  assert.deepEqual(request?.binding, { content: eventsIn(file)[1]?.content, policyVersion: eventsIn(file)[1]?.policyVersion });
   assert.deepEqual({ mode: request?.mode, judges: request?.judges }, { mode: 'ask', judges: ['person'] });
 });
 
@@ -193,7 +193,7 @@ test('an answer written for a request the run never made is refused', async () =
 });
 
 test('a change to the candidate after the approval voids the approval', async () => {
-  const { repository, candidate, file, run, steps } = scene(feature);
+  const { repository, file, run, steps } = scene(feature);
   await steps();
   const first = pendingDecision(run);
   repository.write('src/feature.txt', 'newer\n');
@@ -205,8 +205,9 @@ test('a change to the candidate after the approval voids the approval', async ()
   assert.equal(run.snapshot().value, 'deciding');
   assert.deepEqual(typesIn(file).slice(4), ['decision.answered', 'candidate.recorded', 'review.returned', 'checks.finished']);
   const second = pendingDecision(run);
-  assert.equal(first?.binding.candidate, candidate);
-  assert.equal(second?.binding.candidate, later);
+  assert.equal(first?.evidence.candidate, eventsIn(file)[1]?.candidate);
+  assert.equal(second?.evidence.candidate, later);
+  assert.notEqual(second?.binding.content, first?.binding.content);
   assert.equal(eventsIn(file).at(-1)?.candidate, later);
 
   // The earlier answer was for the earlier candidate and cannot be given again.
@@ -214,6 +215,23 @@ test('a change to the candidate after the approval voids the approval', async ()
   answerDecision(run, person);
   assert.equal(await steps(), 'done');
   assert.equal(run.snapshot().value, 'approved');
+});
+
+test('committing the log of the run does not change the candidate, so the approval stands', async () => {
+  const { repository, candidate, file, run, steps } = scene(feature);
+  await steps();
+  answerDecision(run, person);
+
+  // The branch gets a commit that holds nothing but the log.
+  const withLog = repository.commit('Record the run');
+
+  assert.equal(await steps(), 'done');
+  assert.equal(run.snapshot().value, 'approved');
+  assert.notEqual(withLog, candidate);
+  const [first, confirmed] = eventsIn(file).filter((event) => event.type === 'candidate.recorded');
+  assert.equal(confirmed?.candidate, withLog);
+  assert.equal(confirmed?.content, first?.content);
+  assert.deepEqual(confirmed?.files, ['src/feature.txt']);
 });
 
 test('a name that moves during the review does not change what is tested, and is found before the run ends', async () => {

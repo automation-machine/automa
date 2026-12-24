@@ -81,7 +81,9 @@ A role without a worker, a task that is not valid, and an effect the runtime can
 
 ## The candidate
 
-A run is given names, such as a branch and the branch it is compared with. Its first step records the commits those names stand for. Every later step refers to the commits, so a branch that moves during the run does not change what was reviewed and tested. The trial identifies a candidate by its commit only.
+A run is given names, such as a branch and the branch it is compared with. Its first step records the commits those names stand for. Every later step refers to the commits, so a branch that moves during the run does not change what was reviewed and tested. The trial takes a candidate from a commit only.
+
+The step also records the candidate's content: an identifier of its files without the logs of runs. Two commits that differ only in their logs have the same content. An approval is bound to the content, so committing the log of a run does not void the approval the log records. The files a candidate changes are listed without the logs for the same reason.
 
 ## Checks and evidence
 
@@ -111,7 +113,7 @@ A control point is a state that asks for a decision. Its decision request is wha
 | `evidence` | What the run established: for a review, the commits, the files, the review and the results of the checks |
 | `risks` | What could be wrong with trusting the evidence, such as a candidate that changes the test basis |
 | `recommendation` | One of the options, with the reason |
-| `binding` | What the answer is bound to: the candidate, the base and the policy |
+| `binding` | What the answer is bound to: the content of the candidate and the policy |
 | `mode`, `judges` | From the policy: whether a judge is asked, and who may answer |
 
 The request is not stored on its own. It is what the current state asks for, so it is rebuilt from the log, and a list of pending requests is the list of runs that wait at a control point.
@@ -125,7 +127,7 @@ The request is not stored on its own. It is what the current state asks for, so 
 
 **The policy answers only in `auto` mode, and only a request that lists no risk.** It takes the recommendation and is recorded like any other judge, as the kind `policy`. A request with a risk waits for a judge in either mode.
 
-**An approval is confirmed before it counts.** After an approval, the flow records the candidate again. If the candidate, the base or the policy is no longer what the judge approved, the approval does not apply: the run goes back to the review with the new candidate, and the log keeps the earlier answer with the request it was given for.
+**An approval is confirmed before it counts.** After an approval, the flow records the candidate again. If the content of the candidate or the policy is no longer what the judge approved, the approval does not apply: the run goes back to the review with the new candidate, and the log keeps the earlier answer with the request it was given for.
 
 ## A run
 
@@ -145,23 +147,31 @@ The tests use a simulated host that keeps publications in memory and can fail be
 
 [The format of a run's log](formats/run-log.md) describes the file.
 
+## Where the log is kept
+
+The log of a run is the file `.automa/runs/<run>.jsonl` in the repository, on the branch the run is about ([DR-0017: A run's log is kept on the branch it is about](decisions/DR-0017-a-runs-log-is-kept-on-the-branch-it-is-about.md)). It is committed like any other file, follows the branch to the host, and stays in the history when the change is integrated. The directory holds nothing but logs, and it is not part of any candidate.
+
 ## The integration check
 
-Locally, the runtime gives order and a record; it cannot stop a worker that commits and pushes without it. The refusal is enforced where work is integrated, by a check that reads the log of a run ([DR-0009: A refusal is enforced where work is integrated](decisions/DR-0009-a-refusal-is-enforced-where-work-is-integrated.md)). The check is given the flow, the log, and the names of the candidate and the base. It reports problems, and a candidate may be integrated only when it reports none.
+Locally, the runtime gives order and a record; it cannot stop a worker that commits and pushes without it. The refusal is enforced where work is integrated, by a check that reads the logs of runs ([DR-0009: A refusal is enforced where work is integrated](decisions/DR-0009-a-refusal-is-enforced-where-work-is-integrated.md)). [The integration check](integration-check.md) describes the command and how a project uses it.
+
+The check is given the names of the candidate and the base. It reads every log that the candidate's commit holds, and the candidate may be integrated when one of them passes all of this:
 
 | What is checked | What it catches |
 |---|---|
 | The log replays against the flow | A step that was removed or reordered, an event that is not valid, an answer that was changed, a judge the policy does not name |
 | The run ended in the flow's accepted state | A run that still waits, or that ended as rejected or stopped |
-| The run was accepted for the commit that is integrated | A candidate that changed after the approval |
+| The run was accepted for the content that is integrated | A candidate that changed after the approval |
 | The run followed the policy that the base holds now | A run that a worker made against a base of its own with a looser policy, and a policy that changed on the base since the run |
 | What the log says about the repository is what the repository says | A log in which the policy or the changed files were rewritten |
 
-A flow names its accepted state and what an accepted run is bound to. For the PR review flow that is `approved`, the commit of the candidate and the version of the policy.
+A flow names its accepted state and what an accepted run is bound to. For the PR review flow that is `approved`, the content of the candidate and the version of the policy.
 
-**The base may move.** A new commit on the base does not void an approval as long as the policy file is unchanged: the review and the checks were about the candidate's own commit, which is the same.
+A log of an earlier run for an earlier candidate does not count and stays as history. A file in the directory that is not a log is a problem even when a run counts, because nothing there is reviewed or tested.
 
-**What the check does not show.** It does not run the checks again, so it takes a recorded result as the log gives it. It does not verify who a judge was, because the identity is declared. A log that someone writes by hand, and that is consistent with the flow and the repository in every line, passes. The check therefore protects as far as the log is kept where a worker cannot write it. Where the log is kept is not decided yet.
+**The base may move.** A new commit on the base does not void an approval as long as the policy file is unchanged: the review and the checks were about the candidate's own content, which is the same.
+
+**What the check does not show.** It does not run the checks again, so it takes a recorded result as the log gives it. It does not verify who a judge was, because the identity is declared. Whoever can write to the branch can write a log, and a log that is consistent with the flow and the repository in every line passes. Protection against that comes from where the runtime runs and from signing, neither of which is built.
 
 ## A simulated worker
 
@@ -183,7 +193,10 @@ A simulated worker returns what a script says, turn by turn. The tests use it to
 | `src/runtime/candidate.ts` | Recording the candidate |
 | `src/runtime/checks.ts` | Running the checks |
 | `src/runtime/host.ts` | Publishing a decision to the host |
+| `src/runtime/runs.ts` | Where the logs are kept, and the content of a candidate |
 | `src/runtime/integration.ts` | The integration check in a repository |
+| `src/flows/index.ts` | The flows Automa ships |
+| `src/cli.ts` | The command line |
 | `src/runtime/simulated-host.ts` | The simulated host |
 | `src/flows/pr-review.ts` | The PR review flow and its policy |
 | `src/flows/document.ts` | The generated documents of the flows |

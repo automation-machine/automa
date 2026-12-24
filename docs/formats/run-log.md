@@ -6,7 +6,7 @@ A run's log is the ordered record of everything the run acted on. The state of t
 
 ## The file
 
-One file holds one run. The text is UTF-8, and each line is one JSON object followed by a line feed.
+One file holds one run. It is kept in the repository as `.automa/runs/<run>.jsonl`, named after the identifier of the run. The text is UTF-8, and each line is one JSON object followed by a line feed.
 
 ```json
 {"seq":0,"at":"2026-12-24T10:00:00.000Z","event":{"type":"run.started","format":1,"run":"5f0c2a8e-1c0b-4c57-9d53-2f4a1c7e9b10","flow":"review","version":"1","input":{"candidate":"abc123"}}}
