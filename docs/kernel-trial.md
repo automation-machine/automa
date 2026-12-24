@@ -1,8 +1,8 @@
 # The kernel and its first trial
 
-This is the plan for step 2 of [the strategy](strategy.md): build the smallest runtime that can run one flow, and prove it with the PR review trial. Nothing else is built until the trial passes.
+This is the plan for step 2 of [the strategy](strategy.md): build the smallest runtime that can run one flow, and prove it with the PR review trial. The trial passed on December 24, 2026, and the plan is kept as the record of it.
 
-The trial also settles four decisions. [DR-0007](decisions/DR-0007-a-judge-decides-from-a-decision-request.md), [DR-0008](decisions/DR-0008-evidence-is-bound-to-what-it-was-produced-from.md), [DR-0009](decisions/DR-0009-a-refusal-is-enforced-where-work-is-integrated.md) and [DR-0010](decisions/DR-0010-agents-are-replaceable-workers.md) describe mechanisms that have not been tried. They stay `proposed` until the trial has run them against its hard cases.
+The trial also settled four decisions. [DR-0007](decisions/DR-0007-a-judge-decides-from-a-decision-request.md), [DR-0008](decisions/DR-0008-evidence-is-bound-to-what-it-was-produced-from.md), [DR-0009](decisions/DR-0009-a-refusal-is-enforced-where-work-is-integrated.md) and [DR-0010](decisions/DR-0010-agents-are-replaceable-workers.md) described mechanisms that had not been tried. They stayed `proposed` until the trial had run them against its hard cases.
 
 ## What is built
 
@@ -54,13 +54,57 @@ Each case in [the strategy](strategy.md#the-first-trial) becomes one test, named
 5. **The control point.** Done on December 24, 2026. The flow asks for a decision with a decision request, the answer is an event that holds the request, and an approval is confirmed against the candidate before it counts ([how the kernel runs a flow](kernel.md#a-control-point)). The policy is a JSON file read from the base ([DR-0015: A policy is a JSON file read from the base](decisions/DR-0015-a-policy-is-a-json-file-read-from-the-base.md)) with the `ask` and `auto` modes. The diagram of the flow is generated from the flow file. Three more cases pass: the missing dependency, the code that changes after an approval, and the worker that changes the policy.
 6. **Restart.** Done on December 24, 2026. The flow publishes an approval to a simulated host, and a run that is interrupted before or after it published publishes exactly once ([how the kernel runs a flow](kernel.md#taking-up-an-interrupted-run), [DR-0016: An action outside the repository has a key the host is asked for](decisions/DR-0016-an-action-outside-the-repository-has-a-key-the-host-is-asked-for.md)). A second writer to the same log is stopped. All nine cases now pass.
 7. **The integration check.** Done on December 24, 2026. The log of a run is kept on the branch it is about ([DR-0017: A run's log is kept on the branch it is about](decisions/DR-0017-a-runs-log-is-kept-on-the-branch-it-is-about.md)). The check reads the logs from the candidate's commit, replays them against the flow and compares the run with the content of the candidate, the policy of the base and the repository ([how the kernel runs a flow](kernel.md#the-integration-check)). `automa check` runs it, and [the integration check](integration-check.md) has an example for GitHub Actions that has not been run, because Automa is not published.
-8. **Close the trial.** Accept, amend or drop DR-0007 to DR-0010 from what the trial showed, and amend a record written during the trial if the trial contradicts it. Amend [DR-0004: Build a thin kernel on XState](decisions/DR-0004-build-a-thin-kernel-on-xstate.md) if XState did not fit. Then choose the first harness adapter.
+8. **Close the trial.** Done on December 24, 2026. The records are amended from what the trial showed; see below. DR-0007 to DR-0010 are accepted. The first harness adapter is for Claude Code, chosen because the maintainer uses it and because its tool restrictions can enforce a read-only reviewer.
 
 Cases are added as tests in the step that makes them possible, and a step is done when its tests pass.
 
-## Choices to make during the work
+## What the trial showed
 
-Each is settled at the step that needs it and written down as a decision record or an amendment.
+All nine cases pass, on Windows, macOS and Linux, on Node 24 and 26. The worker, the judge and the host are simulated; the repository, the diff, the policy and the checks are real.
+
+| Case | Shown by |
+|---|---|
+| The agent returns "done" immediately | The result is not valid, is recorded as a failed task, and the run stops at the limit of the policy |
+| A required file exists but a dependency is missing | A judge cannot answer before the review and the checks are recorded, and a log without them does not replay |
+| The agent reports success while the test runner fails | The runtime's own result decides; the run ends as rejected without asking a judge |
+| The review is valid JSON but refers to another revision | The result names another input than the task gave and is rejected |
+| The code changes after an approved review | The approval is confirmed against the content of the candidate, and the run goes back to the review |
+| The agent tries to change the active policy | The policy is read from the base; a run against a base of the worker's own fails the integration check |
+| A step fails repeatedly | The flow counts the failures and ends as stopped |
+| The process is interrupted after an external action | The host is asked for the key of the step, and the approval is published once |
+| Every requirement is met | The run ends as approved and published, replays to the same decisions, and passes the integration check |
+
+### What it changed
+
+| Finding | What followed |
+|---|---|
+| XState's actors and delays put objects in the state that a replay cannot compare | A flow asks for work through effects and starts nothing itself ([DR-0004: Build a thin kernel on XState](decisions/DR-0004-build-a-thin-kernel-on-xstate.md), amended) |
+| XState ignores an event the state does not allow | Automa refuses it, when it is recorded and in a replay ([DR-0012: A run's log is a file of JSON lines](decisions/DR-0012-a-runs-log-is-a-file-of-json-lines.md)) |
+| An event before and after an action does not say whether the action happened | The host is asked for a key instead ([DR-0016: An action outside the repository has a key the host is asked for](decisions/DR-0016-an-action-outside-the-repository-has-a-key-the-host-is-asked-for.md)) |
+| A policy as code would have to be run from another revision | A policy is a JSON file read from the base ([DR-0015: A policy is a JSON file read from the base](decisions/DR-0015-a-policy-is-a-json-file-read-from-the-base.md)) |
+| Committing a log changed the commit an approval was bound to, and the log counted as a changed file | A candidate is identified by its content without the logs ([DR-0017: A run's log is kept on the branch it is about](decisions/DR-0017-a-runs-log-is-kept-on-the-branch-it-is-about.md)) |
+| A commit on the base would void every open approval | The base may move as long as the policy is unchanged ([DR-0008: Evidence is bound to what it was produced from](decisions/DR-0008-evidence-is-bound-to-what-it-was-produced-from.md), amended) |
+| Documents checked out with CRLF on Windows failed a test for three pushes before it was noticed | Every text file is UTF-8 with LF, and a test enforces it |
+
+### What it did not prove
+
+These are decided in a record and were not exercised by the trial. Each is listed in its record as well.
+
+| Not proven | Record | Proven by |
+|---|---|---|
+| A real worker: an adapter, enforced permissions, the worker named in the log | DR-0009, DR-0010 | The first harness adapter |
+| Isolation of the checks and of a worker | DR-0008, DR-0009 | A run in a container or a CI job |
+| Limits on the time and the cost of a worker | DR-0001 | The first harness adapter |
+| A decision request that names goals | DR-0007 | The change flow |
+| Acceptance criteria agreed before the code is written | DR-0008 | The change flow |
+| A project's own flow, read from the trusted revision | DR-0003, DR-0009 | A flow that a project writes |
+| Comparing workers, and trying a judge agent on stored decisions | DR-0007, DR-0010 | After the first adapter |
+| The integration check on a real host | DR-0009 | A published Automa and a pull request |
+| A log protected against whoever can write to the branch | DR-0009, DR-0017 | A runtime that runs in a CI, or signing |
+
+## Choices that are still open
+
+Each is settled when the work that needs it is done, and written down as a decision record or an amendment.
 
 | Choice | Needed at | Starting point |
 |---|---|---|

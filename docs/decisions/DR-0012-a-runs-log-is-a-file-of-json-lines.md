@@ -30,5 +30,5 @@ Accepted by an Automa maintainer on December 24, 2026 ("DR-0012 approved"). It w
 - A log can be read, searched and compared with ordinary tools, and validated by any tool that reads JSON Schema.
 - The format and its schema can be corrected without changing this record, as long as the four choices above hold.
 - The log catches a missing or reordered line. It does not catch a deliberate rewrite of the whole file; the integration check and the trusted revision answer that ([DR-0009: A refusal is enforced where work is integrated](DR-0009-a-refusal-is-enforced-where-work-is-integrated.md)).
-- A log has one writer at a time. Keeping a second writer out is designed with the restart step of [the kernel trial](../kernel-trial.md).
+- A log has one writer at a time. A second writer is not locked out. It is stopped when it appends, because the file is no longer as it left it.
 - A run is replayed against the exact version of the flow it started on. How a run in progress moves to a new version of its flow is not designed.

@@ -18,8 +18,8 @@ flowchart TB
   D --> E["5. Extract a framework when two flows show what is generic"]
 ```
 
-1. **Foundation.** The owner confirmed the vision on December 23, 2026 and [the goals](goals/README.md) on December 24, 2026. A `proposed` decision that describes a mechanism stays `proposed` until a trial has run it against hard cases: DR-0007 to DR-0010 are settled when the PR review trial closes. [DR-0011: Durable documentation in known places](decisions/DR-0011-durable-documentation-in-known-places.md) describes no mechanism and was accepted on December 24, 2026.
-2. **Kernel, proven by one trial.** The smallest runtime that can run one flow: a statechart, an append-only event log and a step runner ([DR-0004: Build a thin kernel on XState](decisions/DR-0004-build-a-thin-kernel-on-xstate.md)). Its first flow is a read-only PR review with a simulated agent, so the control rules are tested without model access. The cases below are its acceptance test, and [the kernel and its first trial](kernel-trial.md) plans the work.
+1. **Foundation.** The owner confirmed the vision on December 23, 2026 and [the goals](goals/README.md) on December 24, 2026. A `proposed` decision that describes a mechanism stays `proposed` until a trial has run it against hard cases: DR-0007 to DR-0010 were accepted on December 24, 2026, when the PR review trial closed. [DR-0011: Durable documentation in known places](decisions/DR-0011-durable-documentation-in-known-places.md) describes no mechanism and was accepted on December 24, 2026.
+2. **Kernel, proven by one trial.** Done on December 24, 2026; [the kernel and its first trial](kernel-trial.md#what-the-trial-showed) says what the trial showed. The smallest runtime that can run one flow: a statechart, an append-only event log and a step runner ([DR-0004: Build a thin kernel on XState](decisions/DR-0004-build-a-thin-kernel-on-xstate.md)). Its first flow is a read-only PR review with a simulated agent, so the control rules are tested without model access. The cases below are its acceptance test, and [the kernel and its first trial](kernel-trial.md) plans the work.
 3. **The change flow.** From intent to an accepted and integrated change, with plan approval and acceptance as control points. This is where Automa covers Cliewen.
 4. **More flows.** Discovery that ends without a delivery, release, and a flow that a project writes itself.
 5. **A framework, if earned.** The kernel stays a module inside Automa until a second and third flow show which parts are generic. Only then is it extracted under its own name.
@@ -38,7 +38,7 @@ flowchart TB
 | The process is interrupted after an external action | A restart settles the status of the action before trying again |
 | Every requirement is met | The right candidate is approved, and the decision can be replayed |
 
-A real agent is a later integration. A correction after a review is a separate step with its own permissions, and after it the runtime computes the diff again and repeats every check on the changed candidate.
+All nine cases pass as tests. A real agent is the next integration: the first harness adapter comes before the change flow, because it is what proves the parts of DR-0009 and DR-0010 that a simulated worker cannot. A correction after a review is a separate step with its own permissions, and after it the runtime computes the diff again and repeats every check on the changed candidate.
 
 ## What comes from the predecessors
 

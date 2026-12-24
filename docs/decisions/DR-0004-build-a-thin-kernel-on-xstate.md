@@ -33,8 +33,11 @@ Automa builds its own runtime as a thin kernel, on [XState](https://stately.ai/d
 
 **One trial proves it before more is built.** The PR review trial in [the strategy](../strategy.md#the-first-trial) is the kernel's acceptance test. If the trial shows that XState does not fit, this record is amended before more flows are written.
 
+**The trial showed that XState fits, used for one thing.** Amended on December 24, 2026. The kernel uses the statechart and its pure transition function, and nothing else of XState. A flow that uses XState's own actors, delays or messages is refused: they put objects in the state that a replay cannot compare, and they would run outside the runtime's control. Whatever takes time or acts outside the statechart is an effect that the runtime performs and returns as an event.
+
 ## Consequences
 
 - Automa depends on one mature library for the part where correctness matters most, and writes the rest itself.
 - Standard tooling for XState, such as visualizers and model-based testing, works on Automa's flows.
+- A flow cannot use everything XState offers. A time limit, for example, is an event the runtime sends, not a delayed transition.
 - A candidate framework that later meets the bar is a reason to reopen this record.

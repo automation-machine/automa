@@ -1,9 +1,9 @@
 ---
-status: proposed
+status: accepted
 ---
 # DR-0008: Evidence is bound to what it was produced from
 
-Proposed on December 23, 2026. It carries over candidate-bound acceptance and the predecessor's Decision 065, and takes the binding of test reports and reviews from Cliewen.
+Accepted by an Automa maintainer on December 24, 2026 ("Jeg accepterer DR-0007 - 0010"), after the PR review trial; the parts the trial did not prove are named under the consequences. Proposed on December 23, 2026. It carries over candidate-bound acceptance and the predecessor's Decision 065, and takes the binding of test reports and reviews from Cliewen.
 
 ## Context
 
@@ -13,7 +13,7 @@ A passing test says something only about the code it ran against, with the tests
 
 **What must be shown is agreed before the code is written.** A change states its acceptance criteria, each with an acceptance ID, and the evidence that will show each one, before implementation starts.
 
-**Evidence is produced by the runtime.** Required tests are run by trusted code in an isolated environment. The result is recorded as the runner returned it; a worker's statement about a result is not evidence.
+**Evidence is produced by the runtime.** Required tests are run by trusted code on the candidate as it is committed, apart from the working tree a worker used, and isolated from the rest of the machine where the environment allows. The result is recorded as the runner returned it; a worker's statement about a result is not evidence.
 
 **Every piece of evidence names its inputs:** what it was produced from, by which rules, and with which test basis. [How the kernel runs a flow](../kernel.md#checks-and-evidence) describes what is recorded.
 
@@ -21,9 +21,9 @@ A passing test says something only about the code it ran against, with the tests
 
 **A changed input voids what depends on it.** When the candidate changes after a review or an approval, the runtime computes the diff again and repeats the affected checks. Until a narrower rule has been proven, every check is repeated on the changed candidate.
 
-**The test basis is controlled.** The policy says which test commands are required and who may change the tests and their configuration. A change to the test basis is visible in the evidence and to the judge.
+**The test basis is controlled.** The policy says which test commands are required and which files make up the tests and their configuration. A candidate that changes one of them is shown to the judge as a risk, and a policy never decides such a request on its own.
 
-**Records do not invalidate themselves.** Evidence and the run's log are bookkeeping, stored so that writing them does not change the candidate they describe.
+**Records do not invalidate themselves.** Evidence and the run's log are bookkeeping. A candidate is identified by its content without them, so writing and committing them does not change the candidate they describe ([DR-0017: A run's log is kept on the branch it is about](DR-0017-a-runs-log-is-kept-on-the-branch-it-is-about.md)).
 
 **Missing, invalid or outdated evidence never approves.**
 
@@ -31,5 +31,6 @@ A passing test says something only about the code it ran against, with the tests
 
 - An approval can be replayed: the record names everything the decision was made from.
 - Repeating every check after a correction costs time. A narrower rule is a later optimization that must show it loses nothing.
-- Where the records are stored, in the repository or beside it, is designed with the kernel and the PR review trial.
+- A new commit on the base does not void what was shown about a candidate, as long as the policy is unchanged: the review and the checks were about the candidate's own content.
+- The PR review trial proved the binding of a review, of the checks and of an approval, and that a changed candidate repeats every step ([the kernel and its first trial](../kernel-trial.md#what-the-trial-showed)). Two parts are decided and not yet proven: acceptance criteria agreed before the code is written, which belongs to the change flow, and isolation of the checks, which the evidence today records as absent.
 - Evidence supports a judge's decision. Whether it is sufficient stays the judge's call ([DR-0007: A judge decides from a decision request](DR-0007-a-judge-decides-from-a-decision-request.md)).

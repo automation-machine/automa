@@ -1,9 +1,9 @@
 ---
-status: proposed
+status: accepted
 ---
 # DR-0010: Agents are replaceable workers
 
-Proposed on December 23, 2026. It rewrites the predecessor's Decision 060, under which Automa did not know who did the work.
+Accepted by an Automa maintainer on December 24, 2026 ("Jeg accepterer DR-0007 - 0010"), after the PR review trial; the parts the trial did not prove are named under the consequences. Proposed on December 23, 2026. It rewrites the predecessor's Decision 060, under which Automa did not know who did the work.
 
 ## Context
 
@@ -34,3 +34,4 @@ The predecessor stayed ignorant of the actor: it saw only what its commands reco
 - Comparing workers needs no mechanism of its own in the kernel beyond a decision request that can leave out the worker, but each run adds cost. A candidate can still reveal its worker through its style, so the blinding reduces bias without removing it. Agents vary from run to run, so one run per worker does not show which is better.
 - A person can take any worker role, so a flow runs before any agent is connected.
 - Whether the runtime starts a worker or a worker fetches a task from a queue is left to the adapter.
+- The PR review trial proved the contract, the role, the validation of a result and the simulated worker ([the kernel and its first trial](../kernel-trial.md#what-the-trial-showed)). Four parts are decided and not yet proven, and wait for the first adapter: an adapter for a real harness, the worker recorded in the log with its harness and model, a comparison of workers with judges who do not see who did the work, and a person in a worker role.

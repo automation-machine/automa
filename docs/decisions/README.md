@@ -16,7 +16,7 @@ A record is `proposed` until an Automa maintainer accepts it, and its front matt
 
 While Automa is in draft, before its first release, any record may be edited directly, including an accepted one. Git keeps the earlier text.
 
-Records DR-0001 to DR-0006 were agreed when this repository was started. Records DR-0007 to DR-0011 carry choices over from the predecessor, rewritten for a runtime that holds the control. DR-0011 was accepted on December 24, 2026. DR-0007 to DR-0010 stay `proposed` until the PR review trial closes ([the strategy](../strategy.md#order-of-the-work)).
+Records DR-0001 to DR-0006 were agreed when this repository was started. Records DR-0007 to DR-0011 carry choices over from the predecessor, rewritten for a runtime that holds the control. DR-0007 to DR-0010 were accepted when the PR review trial closed, and each names the parts the trial did not prove.
 
 | Record | Status |
 |---|---|
@@ -26,10 +26,10 @@ Records DR-0001 to DR-0006 were agreed when this repository was started. Records
 | [DR-0004: Build a thin kernel on XState](DR-0004-build-a-thin-kernel-on-xstate.md) | accepted |
 | [DR-0005: Native TypeScript on Node](DR-0005-native-typescript-on-node.md) | accepted |
 | [DR-0006: Start from scratch and cover what Cliewen does](DR-0006-start-from-scratch-and-cover-cliewen.md) | accepted |
-| [DR-0007: A judge decides from a decision request](DR-0007-a-judge-decides-from-a-decision-request.md) | proposed |
-| [DR-0008: Evidence is bound to what it was produced from](DR-0008-evidence-is-bound-to-what-it-was-produced-from.md) | proposed |
-| [DR-0009: A refusal is enforced where work is integrated](DR-0009-a-refusal-is-enforced-where-work-is-integrated.md) | proposed |
-| [DR-0010: Agents are replaceable workers](DR-0010-agents-are-replaceable-workers.md) | proposed |
+| [DR-0007: A judge decides from a decision request](DR-0007-a-judge-decides-from-a-decision-request.md) | accepted |
+| [DR-0008: Evidence is bound to what it was produced from](DR-0008-evidence-is-bound-to-what-it-was-produced-from.md) | accepted |
+| [DR-0009: A refusal is enforced where work is integrated](DR-0009-a-refusal-is-enforced-where-work-is-integrated.md) | accepted |
+| [DR-0010: Agents are replaceable workers](DR-0010-agents-are-replaceable-workers.md) | accepted |
 | [DR-0011: Durable documentation in known places](DR-0011-durable-documentation-in-known-places.md) | accepted |
 | [DR-0012: A run's log is a file of JSON lines](DR-0012-a-runs-log-is-a-file-of-json-lines.md) | accepted |
 | [DR-0013: The kernel validates events through Standard Schema](DR-0013-the-kernel-validates-events-through-standard-schema.md) | accepted |

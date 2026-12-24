@@ -1,9 +1,9 @@
 ---
-status: proposed
+status: accepted
 ---
 # DR-0009: A refusal is enforced where work is integrated
 
-Proposed on December 23, 2026. It replaces the predecessor's Decision 047, under which Automa reported and never blocked.
+Accepted by an Automa maintainer on December 24, 2026 ("Jeg accepterer DR-0007 - 0010"), after the PR review trial; the parts the trial did not prove are named under the consequences. Proposed on December 23, 2026. It replaces the predecessor's Decision 047, under which Automa reported and never blocked.
 
 ## Context
 
@@ -34,4 +34,5 @@ Everything Automa does must also work on a user's machine. It may not depend on 
 - A project without a required check gets order and traceability, and no enforcement. Automa says this plainly.
 - The same check serves a solo developer on one computer and a factory.
 - The guarantee depends on the integrity of the host's rule and of the trusted revision. Signing the records is a later question.
-- The PR review trial must show the case where a worker tries to change the active policy.
+- Whoever can write to the branch can write a log. The check finds a log that is inconsistent with the flow or the repository. It does not find one that is consistent in every line, and it trusts a recorded check result without running the check again.
+- The PR review trial proved the check, the policy read from the base, and the case where a worker changes the policy or runs against a base of its own ([the kernel and its first trial](../kernel-trial.md#what-the-trial-showed)). Three parts are decided and not yet proven: a project's own flow read from the trusted revision, permissions that are enforced on a worker and not only stated in its task, and isolation.
