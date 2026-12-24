@@ -1,60 +1,76 @@
-// The command line of Automa. It has one command so far:
-//
-//   automa check --base <name> [--candidate <name>] [--repository <directory>]
-//
-// which runs the integration check and exits with 1 when the candidate may
-// not be integrated.
-import { parseArgs } from 'node:util';
-import { flows } from './flows/index.ts';
-import { checkIntegration } from './runtime/integration.ts';
+// The command line of Automa. It reads the arguments, calls the command and
+// exits with the code the command returns.
+import { answer, check, resume, runs, show, start, UsageError } from './commands.ts';
+import type { Context, Options } from './commands.ts';
+import { EventRefused } from './kernel/run.ts';
 
-const usage = `Usage: automa check --base <name> [--candidate <name>] [--repository <directory>]
+const usage = `Usage: automa <command> [--repository <directory>]
 
-Checks that the candidate may be integrated into the base: one of the runs
-recorded in .automa/runs/ was accepted for exactly this candidate, under the
-policy the base holds.
+  start <flow> --<input> <value> ...   Start a run. For pr-review: --candidate <name> --base <name>.
+  runs                                 List the runs and where each one stands.
+  show [<run>]                         Show the decision request a run waits on.
+  answer [<run>] --option <id> --reason <text> [--by <name>]
+                                       Answer the decision request, and go on.
+  resume [<run>]                       Take up a run that was interrupted.
+  check --base <name> [--candidate <name>]
+                                       Check that a candidate may be integrated into the base.
 
-  --base         The branch or commit the candidate is integrated into.
-  --candidate    The branch or commit that is integrated. Default: HEAD.
-  --repository   The repository. Default: the current directory.`;
+A run is named by its identifier or the start of it. The name may be left out
+when one run has not ended. The repository is the current directory unless
+--repository names another.`;
 
-function main(args: string[]): number {
-  const [command, ...rest] = args;
-  if (command !== 'check') {
-    console.error(usage);
-    return 2;
+async function main(args: string[]): Promise<number> {
+  // Every option is `--name value` or `--name=value`. What a flow takes as input is not known here.
+  const positionals: string[] = [];
+  const options: Options = {};
+  for (let index = 0; index < args.length; index += 1) {
+    const arg = args[index] ?? '';
+    if (!arg.startsWith('--')) {
+      positionals.push(arg);
+      continue;
+    }
+    const [name = '', inline] = arg.slice(2).split(/=(.*)/s, 2);
+    const value = inline ?? args[(index += 1)];
+    if (name === '' || value === undefined) {
+      console.error(`${arg} needs a value.\n\n${usage}`);
+      return 2;
+    }
+    options[name] = value;
   }
-  let values;
+  const { repository, ...rest } = options;
+  const context: Context = { repository: repository ?? process.cwd(), print: (line) => console.log(line) };
+  const [command, name] = positionals;
   try {
-    ({ values } = parseArgs({
-      args: rest,
-      options: { base: { type: 'string' }, candidate: { type: 'string' }, repository: { type: 'string' } },
-    }));
+    switch (command) {
+      case 'start':
+        return await start(context, name, rest);
+      case 'runs':
+        return runs(context);
+      case 'show':
+        return show(context, name);
+      case 'answer':
+        return await answer(context, name, rest);
+      case 'resume':
+        return await resume(context, name);
+      case 'check':
+        return check(context, rest);
+      default:
+        console.error(usage);
+        return 2;
+    }
   } catch (error) {
-    console.error(`${error instanceof Error ? error.message : String(error)}\n\n${usage}`);
-    return 2;
+    if (error instanceof UsageError) {
+      console.error(`${error.message}\n\n${usage}`);
+      return 2;
+    }
+    // A refusal is an answer, not a crash: nothing was recorded.
+    if (error instanceof EventRefused) {
+      console.error(`Refused: ${error.message}`);
+      return 1;
+    }
+    console.error(error instanceof Error ? error.message : String(error));
+    return 1;
   }
-  if (values.base === undefined) {
-    console.error(`--base is required.\n\n${usage}`);
-    return 2;
-  }
-  const check = checkIntegration({
-    repository: values.repository ?? process.cwd(),
-    flows,
-    candidate: values.candidate ?? 'HEAD',
-    base: values.base,
-  });
-  for (const { path, problems } of check.logs) {
-    if (path !== check.accepted?.log) for (const problem of problems) console.log(`${path}: ${problem}`);
-  }
-  if (check.accepted !== null) console.log(`Accepted by run ${check.accepted.run}, recorded in ${check.accepted.log}.`);
-  if (check.problems.length === 0) {
-    console.log('The candidate may be integrated.');
-    return 0;
-  }
-  for (const problem of check.problems) console.error(problem);
-  console.error('The candidate may not be integrated.');
-  return 1;
 }
 
-process.exitCode = main(process.argv.slice(2));
+process.exitCode = await main(process.argv.slice(2));

@@ -1,0 +1,84 @@
+# The commands
+
+What a person types to run a flow in a repository: start a run, read what it waits on, answer, and check a candidate before it is integrated. Automa is not published yet; in a clone of Automa, `automa` is `node src/cli.ts`.
+
+```text
+automa start <flow> --<input> <value> ...
+automa runs
+automa show [<run>]
+automa answer [<run>] --option <id> --reason <text> [--by <name>]
+automa resume [<run>]
+automa check --base <name> [--candidate <name>]
+```
+
+Every command works in the current directory unless `--repository <directory>` names another. A run is named by its identifier or the start of it, and the name may be left out when one run has not ended.
+
+| Exit code | Meaning |
+|---|---|
+| 0 | The command did what was asked, and the answer is yes: the run waits or was accepted, the candidate may be integrated |
+| 1 | The answer is no, or something failed: the run ended as rejected or stopped, an answer was refused, a fault stopped the run |
+| 2 | The command was called wrongly |
+
+## What a project needs first
+
+Two files, both committed:
+
+- **The policy of the flow**, on the base. For the PR review flow that is `.automa/policies/pr-review.json` ([the PR review flow](flows/pr-review.md)).
+- **The workers**, in `.automa/workers.json`: which agent takes each role ([DR-0019: A project's workers are named in a file in the repository](decisions/DR-0019-a-projects-workers-are-named-in-a-file-in-the-repository.md)). [workers.schema.json](formats/workers.schema.json) describes the file.
+
+```json
+{
+  "format": 1,
+  "roles": {
+    "reviewer": { "harness": "opencode", "model": "openrouter/z-ai/glm-5.3", "name": "glm-reviewer" }
+  }
+}
+```
+
+The harness is `claude-code` or `opencode` ([the harness adapters](adapters.md)), and it must be installed where the run is started.
+
+## A review from start to integration
+
+```text
+$ automa start pr-review --candidate change --base main
+Started run f6542f5c-79ed-4cfc-9740-d1d7179c61a0 of the flow pr-review.
+
+Decision needed: Approve the review of change
+Do the review and the checks show that change is acceptable against main?
+...
+Recommendation: approve. The review reports no findings, and every required check passed.
+
+Answer with: automa answer f6542f5c-79ed-4cfc-9740-d1d7179c61a0 --option <approve|reject> --reason "<why>"
+
+$ automa answer --option approve --reason "The change does what it says."
+Recorded the answer "approve" by Ada Lovelace.
+The run ended as approved.
+Commit .automa/runs/f6542f5c-79ed-4cfc-9740-d1d7179c61a0.jsonl so the integration check can read it.
+
+$ git add .automa/runs && git commit -m "Record the run"
+$ automa check --base main
+Accepted by run f6542f5c-79ed-4cfc-9740-d1d7179c61a0, recorded in .automa/runs/f6542f5c-79ed-4cfc-9740-d1d7179c61a0.jsonl.
+The candidate may be integrated.
+```
+
+This sequence was run on December 24, 2026 with OpenCode and GLM 5.3 as the reviewer.
+
+## What each command does
+
+| Command | What happens |
+|---|---|
+| `start` | Starts a run of a flow and takes steps until the run ends or waits. The options are what the run is about; the flow defines them. For `pr-review`: `--candidate` and `--base` |
+| `runs` | Lists the runs in `.automa/runs/` of the working tree: the identifier, the flow, the state, and what a waiting run waits for |
+| `show` | Prints the decision request a run waits on: the question, the evidence, the risks, the recommendation and the options |
+| `answer` | Records a person's answer and goes on. The name is `--by`, or the `user.name` of Git. The runtime refuses an option the request does not have, and an answer from a person where the policy names none |
+| `resume` | Takes up a run that was interrupted or stopped with a fault |
+| `check` | Runs [the integration check](integration-check.md) |
+
+A fault, such as a role without a worker or a harness that is not installed, stops the command and leaves the run in its state. Nothing is recorded, and `resume` takes the run up when the fault is gone.
+
+## What is not there yet
+
+- **A real host.** An approval is published on this computer only, as a file in the repository's Git directory. Nothing is posted to a pull request.
+- **An answer from a judge agent.** `answer` records a person.
+- **A readable view of the evidence.** It is printed as the data the flow recorded.
+- **A command that writes a first policy and workers file.**

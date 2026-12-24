@@ -16,7 +16,7 @@ automa check --base <name> [--candidate <name>] [--repository <directory>]
 | `--candidate` | The branch or commit that is integrated. Default: `HEAD` |
 | `--repository` | The repository. Default: the current directory |
 
-The command reads the logs in `.automa/runs/` of the candidate's commit and prints, for each log that does not count, why. It exits with 0 when the candidate may be integrated, with 1 when it may not, and with 2 when it was called wrongly.
+The command reads the logs in `.automa/runs/` of the candidate's commit and prints, for each log that does not count, why. It exits with 0 when the candidate may be integrated, with 1 when it may not, and with 2 when it was called wrongly. [The commands](commands.md) describes the other commands.
 
 ```text
 $ automa check --base main

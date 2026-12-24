@@ -249,7 +249,7 @@ test('the command exits with 0 for a candidate that may be integrated and with 1
   const failing = command(made, 'check', '--base', 'main', '--candidate', 'change');
   assert.equal(failing.status, 1);
   assert.match(failing.stdout, /content: the run was accepted for /);
-  assert.match(failing.stderr, /No run in \.automa\/runs\/ .* was accepted for this candidate\nThe candidate may not be integrated\./);
+  assert.match(failing.stdout, /No run in \.automa\/runs\/ .* was accepted for this candidate\nThe candidate may not be integrated\./);
 
   assert.equal(command(made, 'check').status, 2);
   assert.equal(command(made, 'merge').status, 2);

@@ -2,7 +2,7 @@
 
 An adapter connects the runtime to one agent harness, so that an agent can take a worker role. Automa has two, for Claude Code and for OpenCode. Both were run on December 24, 2026 with the PR review flow, on a candidate with a fault that its own check did not catch, and both reviewers found it.
 
-A flow does not know which harness reviews. Replacing one adapter with the other changes neither the flow, nor the policy, nor the events of the run; only the worker named in the log differs ([DR-0010: Agents are replaceable workers](decisions/DR-0010-agents-are-replaceable-workers.md)).
+A project says which harness and model takes which role in `.automa/workers.json` ([the commands](commands.md)). A flow does not know which harness reviews. Replacing one adapter with the other changes neither the flow, nor the policy, nor the events of the run; only the worker named in the log differs ([DR-0010: Agents are replaceable workers](decisions/DR-0010-agents-are-replaceable-workers.md)).
 
 ## What happens when an agent takes a task
 
@@ -59,7 +59,6 @@ OpenCode has no option for a structured answer. The form is part of the prompt, 
 
 ## What is not there yet
 
-- **A way to configure it.** Which harness and model takes which role is set in code. `scripts/trial.ts` shows how; there is no configuration file and no command that starts a run.
 - **A limit on cost.** Nothing limits what a review costs, and the cost a harness reports is not recorded.
 - **Isolation.** The comparison shows that the directory is unchanged. It does not show what the agent did elsewhere on the machine.
 - **A worker that writes.** Both adapters refuse a task that lets a worker do more than read.

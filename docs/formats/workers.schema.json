@@ -1,0 +1,92 @@
+{
+  "title": "The workers of a project",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "format": {
+      "type": "number",
+      "const": 1,
+      "description": "The version of this format."
+    },
+    "roles": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "minLength": 1
+      },
+      "additionalProperties": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "harness": {
+                "type": "string",
+                "const": "claude-code"
+              },
+              "model": {
+                "description": "The model, as Claude Code names it. Without one, Claude Code chooses.",
+                "type": "string",
+                "minLength": 1
+              },
+              "name": {
+                "description": "The name of the worker in the log. Default: the name of the harness.",
+                "type": "string",
+                "minLength": 1
+              },
+              "command": {
+                "description": "The program that starts the harness, with its first arguments. Default: the name of the harness on the path.",
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "harness"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "harness": {
+                "type": "string",
+                "const": "opencode"
+              },
+              "model": {
+                "type": "string",
+                "minLength": 1,
+                "description": "The model, as OpenCode names it: provider/model, with #variant for a reasoning effort."
+              },
+              "name": {
+                "description": "The name of the worker in the log. Default: the name of the harness.",
+                "type": "string",
+                "minLength": 1
+              },
+              "command": {
+                "description": "The program that starts the harness, with its first arguments. Default: the name of the harness on the path.",
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "harness",
+              "model"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "description": "The worker of each role a flow names, such as reviewer."
+    }
+  },
+  "required": [
+    "format",
+    "roles"
+  ],
+  "additionalProperties": false
+}

@@ -204,6 +204,9 @@ A simulated worker returns what a script says, turn by turn. The tests use it to
 | `src/runtime/runs.ts` | Where the logs are kept, and the content of a candidate |
 | `src/runtime/integration.ts` | The integration check in a repository |
 | `src/flows/index.ts` | The flows Automa ships |
+| `src/runtime/workers.ts` | Which worker takes which role in a repository |
+| `src/runtime/local-host.ts` | A host that publishes on this computer only |
+| `src/commands.ts` | The commands |
 | `src/cli.ts` | The command line |
 | `src/runtime/simulated-host.ts` | The simulated host |
 | `src/flows/pr-review.ts` | The PR review flow and its policy |

@@ -38,3 +38,4 @@ Records DR-0001 to DR-0006 were agreed when this repository was started. Records
 | [DR-0016: An action outside the repository has a key the host is asked for](DR-0016-an-action-outside-the-repository-has-a-key-the-host-is-asked-for.md) | accepted |
 | [DR-0017: A run's log is kept on the branch it is about](DR-0017-a-runs-log-is-kept-on-the-branch-it-is-about.md) | accepted |
 | [DR-0018: The runtime verifies that a worker only read](DR-0018-the-runtime-verifies-that-a-worker-only-read.md) | accepted |
+| [DR-0019: A project's workers are named in a file in the repository](DR-0019-a-projects-workers-are-named-in-a-file-in-the-repository.md) | accepted |

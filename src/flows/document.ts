@@ -1,8 +1,9 @@
-// The generated documents of the flows Automa ships: a page for each flow with
-// its diagram, and the JSON Schema of its policy. `npm run docs` writes them,
+// The generated documents: a page for each flow Automa ships with its diagram,
+// the JSON Schema of its policy, and the JSON Schema of a project's workers. `npm run docs` writes them,
 // and a test fails when a file differs from what the code generates.
 import { z } from 'zod';
 import { diagram } from '../kernel/diagram.ts';
+import { workers } from '../runtime/workers.ts';
 import { POLICY_PATH, policy, prReview } from './pr-review.ts';
 
 export function documents(): Record<string, string> {
@@ -23,5 +24,6 @@ export function documents(): Record<string, string> {
       '',
     ].join('\n'),
     'docs/formats/pr-review-policy.schema.json': `${JSON.stringify({ title: 'The policy of the PR review flow', ...schema }, null, 2)}\n`,
+    'docs/formats/workers.schema.json': `${JSON.stringify({ title: 'The workers of a project', ...z.toJSONSchema(workers, { target: 'draft-2020-12' }) }, null, 2)}\n`,
   };
 }

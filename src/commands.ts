@@ -1,0 +1,194 @@
+// The commands of Automa, as functions that a command line or a test calls.
+// Each takes the repository and its arguments, writes what a person should
+// read, and returns the exit code: 0 when it did what was asked, 1 when the
+// answer is no or something failed, 2 when it was called wrongly.
+import { existsSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { flows } from './flows/index.ts';
+import type { DecisionRequest } from './kernel/decision.ts';
+import { openLog, readLog } from './kernel/log.ts';
+import { answerDecision, pendingDecision, resumeRun, startRun } from './kernel/run.ts';
+import type { Run } from './kernel/run.ts';
+import { runSteps } from './kernel/runner.ts';
+import { git } from './runtime/git.ts';
+import { checkIntegration } from './runtime/integration.ts';
+import { localHost } from './runtime/local-host.ts';
+import { performers } from './runtime/performers.ts';
+import { newRunLog, RUNS_DIRECTORY } from './runtime/runs.ts';
+import { loadWorkers, WORKERS_PATH } from './runtime/workers.ts';
+
+export type Context = {
+  repository: string;
+  /** Writes a line a person should read. */
+  print(line: string): void;
+};
+
+/** Options as the command line gives them: `--name value`. */
+export type Options = Record<string, string | undefined>;
+
+/** A mistake in how a command was called. */
+export class UsageError extends Error {
+  override name = 'UsageError';
+}
+
+/** Starts a run of a flow. The options are what the run is about. */
+export async function start(context: Context, flowId: string | undefined, input: Options): Promise<number> {
+  const known = flowId !== undefined && Object.hasOwn(flows, flowId) ? flows[flowId] : undefined;
+  if (known === undefined) throw new UsageError(`Name a flow to start. Automa has: ${Object.keys(flows).join(', ')}.`);
+  const { id, file } = newRunLog(context.repository);
+  const run = startRun(known.flow, openLog(file), input, id);
+  context.print(`Started run ${id} of the flow ${flowId}.`);
+  return advance(context, run);
+}
+
+/** Takes up a run that waits or was interrupted. */
+export async function resume(context: Context, name: string | undefined): Promise<number> {
+  return advance(context, open(context, name));
+}
+
+/** Records a person's answer to the decision request a run waits on, and goes on. */
+export async function answer(context: Context, name: string | undefined, options: Options): Promise<number> {
+  const run = open(context, name);
+  if (pendingDecision(run) === null) throw new UsageError(`Run ${run.id} waits on no decision.`);
+  const { option, reason } = options;
+  if (option === undefined || reason === undefined) throw new UsageError('Give the answer with --option and the reason with --reason.');
+  const by = options.by ?? (gitConfig(context.repository, 'user.name') || 'unknown');
+  answerDecision(run, { option, reason, by: { kind: 'person', name: by }, through: 'automa answer' });
+  context.print(`Recorded the answer "${option}" by ${by}.`);
+  return advance(context, run);
+}
+
+/** Shows the decision request a run waits on. */
+export function show(context: Context, name: string | undefined): number {
+  const run = open(context, name);
+  const request = pendingDecision(run);
+  if (request === null) {
+    context.print(`Run ${run.id} is in state ${JSON.stringify(run.snapshot().value)} and waits on no decision.`);
+    return 0;
+  }
+  printRequest(context, run, request);
+  return 0;
+}
+
+/** Lists the runs in the working tree with where each one stands. */
+export function runs(context: Context): number {
+  const names = logNames(context.repository);
+  if (names.length === 0) context.print(`There are no runs in ${RUNS_DIRECTORY}/.`);
+  for (const name of names) {
+    try {
+      const run = openRun(context.repository, name);
+      const request = pendingDecision(run);
+      const standing = request !== null ? `waits for a decision: ${request.title}` : run.snapshot().status === 'done' ? 'ended' : 'interrupted';
+      context.print(`${run.id}  ${run.flow.machine.id}  ${JSON.stringify(run.snapshot().value)}  ${standing}`);
+    } catch (error) {
+      context.print(`${name}  cannot be read: ${messageOf(error)}`);
+    }
+  }
+  return 0;
+}
+
+/** Runs the integration check. */
+export function check(context: Context, options: Options): number {
+  if (options.base === undefined) throw new UsageError('Name what the candidate is integrated into with --base.');
+  const result = checkIntegration({ repository: context.repository, flows, candidate: options.candidate ?? 'HEAD', base: options.base });
+  for (const { path, problems } of result.logs) {
+    if (path !== result.accepted?.log) for (const problem of problems) context.print(`${path}: ${problem}`);
+  }
+  if (result.accepted !== null) context.print(`Accepted by run ${result.accepted.run}, recorded in ${result.accepted.log}.`);
+  for (const problem of result.problems) context.print(problem);
+  context.print(result.problems.length === 0 ? 'The candidate may be integrated.' : 'The candidate may not be integrated.');
+  return result.problems.length === 0 ? 0 : 1;
+}
+
+/** Takes steps until the run ends or waits, and says where it stands. */
+async function advance(context: Context, run: Run): Promise<number> {
+  const { repository } = context;
+  try {
+    await runSteps(run, { workers: loadWorkers(repository), performers: performers(repository, localHost(repository)) });
+  } catch (error) {
+    context.print(`The run stopped with a fault in state ${JSON.stringify(run.snapshot().value)}: ${messageOf(error)}`);
+    if (/^No worker takes the role/.test(messageOf(error))) context.print(`Say which agent takes the role in ${WORKERS_PATH}.`);
+    context.print(`When the fault is gone, take the run up with: automa resume ${run.id}`);
+    return 1;
+  }
+  const request = pendingDecision(run);
+  if (request !== null) {
+    printRequest(context, run, request);
+    return 0;
+  }
+  const state = String(run.snapshot().value);
+  context.print(`The run ended as ${state}.`);
+  if (state === run.flow.accepted.state) {
+    context.print(`Commit ${RUNS_DIRECTORY}/${run.id}.jsonl so the integration check can read it.`);
+  }
+  return state === run.flow.accepted.state ? 0 : 1;
+}
+
+function printRequest(context: Context, run: Run, request: DecisionRequest): void {
+  const { print } = context;
+  print('');
+  print(`Decision needed: ${request.title}`);
+  print(request.question);
+  print('');
+  print('Evidence:');
+  for (const line of JSON.stringify(request.evidence, null, 2).split('\n')) print(`  ${line}`);
+  print('');
+  print(request.risks.length === 0 ? 'Risks: none listed.' : 'Risks:');
+  for (const risk of request.risks) print(`  - ${risk}`);
+  print('');
+  print(`Recommendation: ${request.recommendation.option}. ${request.recommendation.reason}`);
+  print('');
+  print('Options:');
+  for (const option of request.options) print(`  ${option.id}: ${option.effect}`);
+  print('');
+  print(`Answer with: automa answer ${run.id} --option <${request.options.map((option) => option.id).join('|')}> --reason "<why>"`);
+}
+
+/** Opens the run a name stands for: an identifier, the start of one, or nothing when there is one run that has not ended. */
+function open(context: Context, name: string | undefined): Run {
+  const names = logNames(context.repository);
+  if (name !== undefined) {
+    const matching = names.filter((each) => each.startsWith(name));
+    if (matching.length === 1) return openRun(context.repository, matching[0] ?? '');
+    throw new UsageError(matching.length === 0 ? `No run starts with "${name}".` : `More than one run starts with "${name}".`);
+  }
+  const active = names.flatMap((each) => {
+    try {
+      const run = openRun(context.repository, each);
+      return run.snapshot().status === 'done' ? [] : [run];
+    } catch {
+      return [];
+    }
+  });
+  if (active.length === 1 && active[0] !== undefined) return active[0];
+  throw new UsageError(active.length === 0 ? 'No run is waiting. Name a run.' : 'More than one run has not ended. Name one; `automa runs` lists them.');
+}
+
+function openRun(repository: string, name: string): Run {
+  const file = join(repository, RUNS_DIRECTORY, `${name}.jsonl`);
+  const flowId = String(readLog(file).entries[0]?.event.flow);
+  const known = Object.hasOwn(flows, flowId) ? flows[flowId] : undefined;
+  if (known === undefined) throw new Error(`the run follows the flow "${flowId}", which Automa does not have`);
+  return resumeRun(known.flow, openLog(file));
+}
+
+function logNames(repository: string): string[] {
+  const directory = join(repository, RUNS_DIRECTORY);
+  if (!existsSync(directory)) return [];
+  return readdirSync(directory)
+    .filter((file) => file.endsWith('.jsonl'))
+    .map((file) => file.slice(0, -'.jsonl'.length))
+    .sort();
+}
+
+function gitConfig(repository: string, key: string): string {
+  try {
+    return git(repository, ['config', '--get', key]).trim();
+  } catch {
+    return '';
+  }
+}
+
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}

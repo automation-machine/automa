@@ -113,7 +113,7 @@ Each is settled when the work that needs it is done, and written down as a decis
 | How a candidate is identified when it is not a commit | After the trial | The trial uses commits only |
 | How the checks are isolated from the rest of the machine | After the trial | Not isolated; the evidence says so |
 | How the cost of a worker is limited | After the trial | The policy limits the attempts, the time of each review and the time of each check. Nothing limits what a worker costs |
-| How a project says which harness and model takes which role | With the command that starts a run | Set in code; `scripts/trial.ts` shows how |
+| What counts as a finding in a review | Before the flow is used on real changes | Every finding is a risk and turns the recommendation to reject. A real reviewer also reported remarks that were not faults |
 | How a decision request names the goals it concerns ([DR-0007](decisions/DR-0007-a-judge-decides-from-a-decision-request.md)) | With the change flow | A review of a candidate has no goal to name |
 | Whether the integration check runs the checks again instead of trusting the recorded result | After the trial | It trusts the log |
 | Whether a rejection is published to the host | With the first real host | Only an approval is published |
