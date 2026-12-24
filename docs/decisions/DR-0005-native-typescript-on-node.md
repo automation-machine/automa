@@ -9,6 +9,21 @@ Accepted by an Automa maintainer on December 23, 2026 ("native TypeScript er bed
 
 Automa must run on a developer's computer, in the cloud and in GitHub Actions, and a flow should be readable, typed and loadable without a build step. Node runs TypeScript files directly by removing the type annotations; this is stable from Node 24.12 and 25.2.
 
+Python was considered as the alternative on December 24, 2026, because it is the more common language where the maintainer works. The comparison was made from knowledge of the two ecosystems; nothing was built in Python.
+
+| Concern | TypeScript on Node | Python |
+|---|---|---|
+| A typed flow | States and events become types the editor checks, inferred from the event schemas | Validation at run time is as good, but static checking of a flow definition is weaker |
+| The kernel | Built on XState ([DR-0004: Build a thin kernel on XState](DR-0004-build-a-thin-kernel-on-xstate.md)) | No statechart library of the same maturity, so the kernel would be written by hand or rest on a weaker dependency |
+| GitHub | An action runs directly on the runner's Node on every operating system, and GitHub's own libraries are TypeScript | An action needs a container, which runs on Linux only, or a setup and install step first |
+| Build step | None; Node runs `.ts` files directly | None |
+| Speed | Not a factor: a flow waits on agents, git and GitHub | Not a factor |
+| Security | The same: neither language can run an untrusted flow safely, and both package registries have had compromised packages | The same |
+
+The maintainer also prefers a strongly typed language, and has from personal experience seen Python code become hard to keep in order as a framework grows.
+
+The cost of the choice is that a project writes its own flows in TypeScript, also when its team works in Python.
+
 ## Decision
 
 **Automa is written in TypeScript and runs on Node without a compile step.** Development, tests and the runtime run `.ts` files directly.
