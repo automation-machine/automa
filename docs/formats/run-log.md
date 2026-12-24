@@ -2,7 +2,7 @@
 
 A run's log is the ordered record of everything the run acted on. The state of the run is rebuilt from it, and a check can replay it without calling a worker. This document describes format 1 of the file. [DR-0012: A run's log is a file of JSON lines](../decisions/DR-0012-a-runs-log-is-a-file-of-json-lines.md) gives the reasons for the choice.
 
-The code is in `src/kernel/log.ts` and `src/kernel/replay.ts`. A line is described by [run-log.schema.json](run-log.schema.json), a JSON Schema that any tool can validate against. A test keeps the schema, the example below and the code in agreement.
+[How the kernel runs a flow](../kernel.md) describes how the log is used. A line is described by [run-log.schema.json](run-log.schema.json), a JSON Schema that any tool can validate against. A test keeps the schema, the example below and the code in agreement.
 
 ## The file
 
@@ -32,8 +32,23 @@ The first line starts the run, and no later line does.
 | `version` | The version of that flow, or `null` when the flow states none |
 | `input` | What the run is about, as the flow defines it, or `null` |
 
+## A failed task
+
+The runtime records `task.failed` when a worker's task gave no valid result.
+
+| Field of `task.failed` | Meaning |
+|---|---|
+| `role` | The role the task was for |
+| `reason` | `invalid-result` when the worker returned a result that was not valid, `worker-failed` when it returned none |
+| `issues` | What was wrong, as a list of texts |
+
+## Other events
+
+Every other event is defined by the flow, which gives each event type one definition of its fields. An event the flow does not define is not recorded.
+
 ## Writing
 
+- An event is recorded only when it is valid by its definition and the flow allows it in the current state.
 - An event is recorded when its line is complete. The writer appends the line with its line feed and asks the operating system to store it before the runtime acts on the event.
 - An event holds only what JSON can record. A value that would be lost or changed when written, such as `undefined`, a date object or `NaN`, is refused before anything is written.
 - A log has one writer at a time.
@@ -45,20 +60,19 @@ The first line starts the run, and no later line does.
 
 ## Replaying
 
-A replay takes the flow and the lines and returns the state of the run and, for each event, the transition it caused and the names of the effects the new state asked for. It performs none of them.
+A replay takes the flow and the lines and returns the state of the run and, for each event, the transition it caused and the effects the new state asked for. It performs none of them.
 
 A replay refuses a log when:
 
 - the format is not one the runtime reads,
 - the flow or its version is not the one the run started on,
+- an event is not valid by its definition,
 - an event is one that the flow does not allow in the state it arrives in, or
 - an event follows a final state.
 
 ## What the schema does not state
 
-The schema describes one line. It cannot state that `seq` counts up without a gap, or that the flow allows each event; the reader and the replay check those.
-
-The fields of each event type other than `run.started` are not described yet. Each event type gets one definition when the kernel has a worker to return results ([the kernel and its first trial](../kernel-trial.md), step 3).
+The schema describes one line and the two events of the runtime. It cannot state that `seq` counts up without a gap, or that the flow allows each event; the reader and the replay check those. The fields of a flow's own events are described by that flow's definitions.
 
 ## Changing the format
 

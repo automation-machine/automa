@@ -3,25 +3,25 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { assign, fromPromise, setup } from 'xstate';
+import { assign, createMachine, fromPromise, setup } from 'xstate';
+import { z } from 'zod';
+import { defineFlow } from '../src/kernel/flow.ts';
 import { openLog, readLog } from '../src/kernel/log.ts';
 import type { FlowEvent, LogEntry } from '../src/kernel/log.ts';
 import { replay, ReplayError, runStarted } from '../src/kernel/replay.ts';
 
 // Every effect of this flow fails the test if it runs. A replay must run none.
 let effects = 0;
-const flow = setup({
+const machine = setup({
   actions: {
+    review: () => {
+      effects += 1;
+      throw new Error('a replay called a worker');
+    },
     publish: () => {
       effects += 1;
       throw new Error('a replay ran an action');
     },
-  },
-  actors: {
-    reviewer: fromPromise(async () => {
-      effects += 1;
-      throw new Error('a replay called a worker');
-    }),
   },
   guards: {
     sameCandidate: ({ context, event }) => event.candidate === context.candidate,
@@ -33,7 +33,7 @@ const flow = setup({
   initial: 'reviewing',
   states: {
     reviewing: {
-      invoke: { src: 'reviewer' },
+      entry: { type: 'review', params: ({ context }: { context: { candidate: string } }) => ({ candidate: context.candidate }) },
       on: {
         'review.returned': [
           { guard: 'sameCandidate', target: 'deciding' },
@@ -49,6 +49,15 @@ const flow = setup({
     },
     approved: { type: 'final' },
     rejected: { type: 'final' },
+  },
+});
+
+const flow = defineFlow({
+  machine,
+  events: {
+    'review.returned': z.strictObject({ candidate: z.string() }),
+    'judge.approved': z.strictObject({}),
+    'judge.rejected': z.strictObject({}),
   },
 });
 
@@ -79,7 +88,8 @@ test('a replay rebuilds the state and the decisions of a run', () => {
       { seq: 3, event: 'judge.approved', from: 'deciding', to: 'approved' },
     ],
   );
-  assert.equal(decisions[3]?.actions.includes('publish'), true);
+  assert.deepEqual(decisions[0]?.effects, [{ type: 'review', params: { candidate: 'abc123' } }]);
+  assert.deepEqual(decisions[3]?.effects, [{ type: 'publish', params: null }]);
 });
 
 test('the same log gives the same decisions every time', () => {
@@ -128,6 +138,14 @@ test('an event the state does not allow makes the log invalid', () => {
   );
 });
 
+test('an event that is not valid by its definition makes the log invalid', () => {
+  const untyped = entriesOf(started, { type: 'review.returned', candidate: 42 });
+  const unknown = entriesOf(started, { type: 'review.skipped' });
+
+  assert.throws(() => replay(flow, untyped), { name: 'ReplayError', seq: 1, message: /"review.returned" is not valid: candidate: / });
+  assert.throws(() => replay(flow, unknown), /the flow defines no event "review.skipped"/);
+});
+
 test('an event after the final state makes the log invalid', () => {
   const late = entriesOf(...approvedRun.map((entry) => entry.event), { type: 'judge.rejected' });
 
@@ -140,6 +158,20 @@ test('a log of another flow or another version is refused', () => {
 
   assert.throws(() => replay(flow, otherVersion), /follows flow "review" version 2, not flow "review" version 1/);
   assert.throws(() => replay(flow, otherFlow), /follows flow "release" version 1/);
+});
+
+test('a flow that starts an actor itself is refused', () => {
+  const starting = defineFlow({
+    machine: createMachine({
+      id: 'review',
+      version: '1',
+      initial: 'reviewing',
+      states: { reviewing: { invoke: { src: fromPromise(async () => 'reviewed') } } },
+    }),
+    events: {},
+  });
+
+  assert.throws(() => replay(starting, entriesOf(runStarted(starting))), /starts nothing itself/);
 });
 
 test('a log in another format is refused', () => {

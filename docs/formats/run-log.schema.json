@@ -74,6 +74,36 @@
           }
         }
       }
+    },
+    {
+      "description": "The runtime records this when a task gave no valid result.",
+      "if": {
+        "type": "object",
+        "required": [
+          "event"
+        ],
+        "properties": {
+          "event": {
+            "type": "object",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "const": "task.failed"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "type": "object",
+        "properties": {
+          "event": {
+            "$ref": "#/$defs/taskFailed"
+          }
+        }
+      }
     }
   ],
   "$defs": {
@@ -109,6 +139,40 @@
         },
         "input": {
           "description": "What the run is about, as the flow defines it, or null."
+        }
+      }
+    },
+    "taskFailed": {
+      "type": "object",
+      "required": [
+        "type",
+        "role",
+        "reason",
+        "issues"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "task.failed"
+        },
+        "role": {
+          "description": "The role the task was for.",
+          "type": "string",
+          "minLength": 1
+        },
+        "reason": {
+          "description": "Whether the worker returned a result that was not valid, or failed to return one.",
+          "enum": [
+            "invalid-result",
+            "worker-failed"
+          ]
+        },
+        "issues": {
+          "description": "What was wrong, as text.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         }
       }
     }

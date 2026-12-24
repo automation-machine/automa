@@ -1,0 +1,128 @@
+// A flow as the kernel sees it: a statechart and one definition of each event
+// the flow accepts. The kernel validates an event against its definition
+// before it records it and again in a replay.
+import type { AnyStateMachine } from 'xstate';
+import type { FlowEvent } from './log.ts';
+
+/** The type of the first event of every run. It names the flow the run follows. */
+export const RUN_STARTED = 'run.started';
+
+/** The type of the event the runtime records when a worker's task gave no valid result. */
+export const TASK_FAILED = 'task.failed';
+
+/** The name of the effect by which a step asks for a worker. */
+export const TASK = 'task';
+
+type Issue = { readonly message: string; readonly path?: readonly unknown[] | undefined };
+type Validated = { readonly value: unknown; readonly issues?: undefined } | { readonly issues: readonly Issue[] };
+
+/**
+ * A definition of the fields of one event type. Any validator that follows
+ * Standard Schema (https://standardschema.dev) fits, so the kernel depends on
+ * no schema library. A definition that can also describe itself as JSON Schema
+ * gives the documented format of the event.
+ */
+export type Schema = {
+  readonly '~standard': {
+    readonly version: 1;
+    readonly vendor: string;
+    readonly validate: (value: unknown) => Validated | Promise<Validated>;
+    readonly jsonSchema?: { readonly input: (options: { target: 'draft-2020-12' }) => Record<string, unknown> };
+  };
+};
+
+export type Flow = {
+  machine: AnyStateMachine;
+  /** The events the flow accepts, by type. Each definition covers the fields beside `type`. */
+  events: Record<string, Schema>;
+};
+
+/**
+ * What the runtime hands a worker inside a step. `result` names the event
+ * that a valid result becomes; the definition of that event is the form of
+ * the result.
+ */
+export type Task = {
+  role: string;
+  objective: string;
+  inputs: Record<string, unknown>;
+  permissions: string[];
+  result: string;
+};
+
+/** The effects a flow can ask for. Spread into the actions of the statechart; the runtime performs them. */
+export const effects = {
+  [TASK]: (_: unknown, _task: Task): void => {},
+};
+
+export type Checked = { ok: true; event: FlowEvent } | { ok: false; issues: string[] };
+
+export function defineFlow(flow: Flow): Flow {
+  for (const type of [RUN_STARTED, TASK_FAILED]) {
+    if (type in flow.events) throw new Error(`"${type}" is an event of the runtime, and a flow cannot define it`);
+  }
+  return flow;
+}
+
+/** Checks an event against its definition. A valid event is returned as it will be recorded. */
+export function checkEvent(flow: Flow, event: FlowEvent): Checked {
+  const { type, ...fields } = event;
+  if (type === RUN_STARTED) return { ok: false, issues: ['the run was already started'] };
+  if (type === TASK_FAILED) return checkTaskFailed(fields);
+
+  const schema = Object.hasOwn(flow.events, type) ? flow.events[type] : undefined;
+  if (schema === undefined) return { ok: false, issues: [`the flow defines no event "${type}"`] };
+
+  const result = schema['~standard'].validate(fields);
+  if (result instanceof Promise) throw new Error(`The definition of "${type}" validates asynchronously, which a replay cannot use`);
+  if (result.issues !== undefined) return { ok: false, issues: result.issues.map(describeIssue) };
+  if (!isRecord(result.value)) return { ok: false, issues: ['the fields of an event are an object'] };
+  return { ok: true, event: { ...result.value, type } };
+}
+
+/** The JSON Schema of the fields of each event of a flow, or null where a definition cannot give one. */
+export function eventSchemas(flow: Flow): Record<string, Record<string, unknown> | null> {
+  return Object.fromEntries(
+    Object.entries(flow.events).map(([type, schema]) => [
+      type,
+      schema['~standard'].jsonSchema?.input({ target: 'draft-2020-12' }) ?? null,
+    ]),
+  );
+}
+
+/** Reads the task an effect asks for, or says what is wrong with it. */
+export function readTask(flow: Flow, params: unknown): { ok: true; task: Task } | { ok: false; issues: string[] } {
+  const issues: string[] = [];
+  const task = isRecord(params) ? params : {};
+  if (typeof task.role !== 'string' || task.role === '') issues.push('role: expected a name');
+  if (typeof task.objective !== 'string' || task.objective === '') issues.push('objective: expected text');
+  if (!isRecord(task.inputs)) issues.push('inputs: expected an object');
+  if (!isTextList(task.permissions)) issues.push('permissions: expected a list of names');
+  if (typeof task.result !== 'string' || !Object.hasOwn(flow.events, task.result)) {
+    issues.push('result: expected an event the flow defines');
+  }
+  return issues.length > 0 ? { ok: false, issues } : { ok: true, task: task as Task };
+}
+
+function checkTaskFailed(fields: Record<string, unknown>): Checked {
+  const { role, reason, issues, ...rest } = fields;
+  const found: string[] = [];
+  if (typeof role !== 'string' || role === '') found.push('role: expected a name');
+  if (reason !== 'invalid-result' && reason !== 'worker-failed') found.push('reason: expected "invalid-result" or "worker-failed"');
+  if (!isTextList(issues)) found.push('issues: expected a list of texts');
+  for (const key of Object.keys(rest)) found.push(`${key}: not a field of "${TASK_FAILED}"`);
+  return found.length > 0 ? { ok: false, issues: found } : { ok: true, event: { type: TASK_FAILED, role, reason, issues } };
+}
+
+function describeIssue(issue: Issue): string {
+  const path = (issue.path ?? []).map((part) => String(isRecord(part) ? part.key : part)).join('.');
+  return path === '' ? issue.message : `${path}: ${issue.message}`;
+}
+
+function isTextList(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((item) => typeof item === 'string');
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}

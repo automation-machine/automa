@@ -1,0 +1,259 @@
+import assert from 'node:assert/strict';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { Ajv2020 } from 'ajv/dist/2020.js';
+import { assign, setup } from 'xstate';
+import { z } from 'zod';
+import { defineFlow, effects, eventSchemas } from '../src/kernel/flow.ts';
+import type { Task } from '../src/kernel/flow.ts';
+import { openLog, readLog } from '../src/kernel/log.ts';
+import { replay } from '../src/kernel/replay.ts';
+import { EventRefused, resumeRun, startRun } from '../src/kernel/run.ts';
+import { RunnerError, runSteps } from '../src/kernel/runner.ts';
+import type { WorkerTask } from '../src/kernel/runner.ts';
+import { scripted } from '../src/kernel/simulated.ts';
+
+type Input = { candidate: string; attempts: number };
+
+// A review flow in small: a reviewer reviews, a judge decides. A review that
+// is not valid is asked for again until the attempts are used up.
+const machine = setup({
+  types: {} as { context: Input & { failed: number }; input: Input },
+  actions: { ...effects },
+  guards: {
+    attemptsLeft: ({ context }) => context.failed + 1 < context.attempts,
+  },
+}).createMachine({
+  id: 'review',
+  version: '1',
+  context: ({ input }) => ({ ...input, failed: 0 }),
+  initial: 'reviewing',
+  states: {
+    reviewing: {
+      entry: {
+        type: 'task',
+        params: ({ context }): Task => ({
+          role: 'reviewer',
+          objective: 'Review the candidate against its base',
+          inputs: { candidate: context.candidate },
+          permissions: ['read'],
+          result: 'review.returned',
+        }),
+      },
+      on: {
+        'review.returned': { target: 'deciding' },
+        'task.failed': [
+          { guard: 'attemptsLeft', target: 'reviewing', reenter: true, actions: assign({ failed: ({ context }) => context.failed + 1 }) },
+          { target: 'stopped' },
+        ],
+      },
+    },
+    deciding: {
+      on: { 'judge.approved': { target: 'approved' }, 'judge.rejected': { target: 'rejected' } },
+    },
+    approved: { type: 'final' },
+    rejected: { type: 'final' },
+    stopped: { type: 'final' },
+  },
+});
+
+const flow = defineFlow({
+  machine,
+  events: {
+    'review.returned': z.strictObject({
+      candidate: z.string(),
+      findings: z.array(z.strictObject({ file: z.string(), text: z.string() })),
+    }),
+    'judge.approved': z.strictObject({}),
+    'judge.rejected': z.strictObject({}),
+  },
+});
+
+const input: Input = { candidate: 'abc123', attempts: 3 };
+const review = { candidate: 'abc123', findings: [{ file: 'src/a.ts', text: 'Unused import' }] };
+
+function newLog() {
+  const file = join(mkdtempSync(join(tmpdir(), 'automa-run-')), 'run.jsonl');
+  return { file, log: openLog(file) };
+}
+
+function typesIn(file: string): string[] {
+  return readLog(file).entries.map((entry) => entry.event.type);
+}
+
+test('the runner hands the task to the worker and records a valid result', async () => {
+  const { file, log } = newLog();
+  const reviewer = scripted(review);
+  const run = startRun(flow, log, input);
+
+  const status = await runSteps(run, { workers: { reviewer } });
+
+  assert.equal(status, 'waiting');
+  assert.equal(run.snapshot().value, 'deciding');
+  assert.deepEqual(typesIn(file), ['run.started', 'review.returned']);
+  assert.deepEqual(readLog(file).entries[1]?.event, { ...review, type: 'review.returned' });
+});
+
+test('a task states its objective, inputs, permissions and the form of its result', async () => {
+  const { log } = newLog();
+  const reviewer = scripted(review);
+  await runSteps(startRun(flow, log, input), { workers: { reviewer } });
+
+  const [task] = reviewer.tasks;
+  assert.equal(task?.role, 'reviewer');
+  assert.equal(task?.objective, 'Review the candidate against its base');
+  assert.deepEqual(task?.inputs, { candidate: 'abc123' });
+  assert.deepEqual(task?.permissions, ['read']);
+
+  const form = new Ajv2020({ strict: true }).compile(task?.form ?? {});
+  assert.equal(form(review), true);
+  assert.equal(form({ candidate: 'abc123' }), false);
+  assert.deepEqual(task?.form, eventSchemas(flow)['review.returned']);
+});
+
+test('a worker that returns "done" takes the run nowhere', async () => {
+  const { file, log } = newLog();
+  const run = startRun(flow, log, { ...input, attempts: 1 });
+
+  const status = await runSteps(run, { workers: { reviewer: scripted('done') } });
+
+  assert.equal(status, 'done');
+  assert.equal(run.snapshot().value, 'stopped');
+  assert.deepEqual(readLog(file).entries[1]?.event, {
+    type: 'task.failed',
+    role: 'reviewer',
+    reason: 'invalid-result',
+    issues: ['the result is not an object'],
+  });
+});
+
+test('a result that is not valid is recorded as a failure with what was wrong', async () => {
+  const { file, log } = newLog();
+  const reviewer = scripted({ candidate: 'abc123' }, { ...review, approved: true }, review);
+  const run = startRun(flow, log, input);
+
+  await runSteps(run, { workers: { reviewer } });
+
+  assert.equal(run.snapshot().value, 'deciding');
+  assert.deepEqual(typesIn(file), ['run.started', 'task.failed', 'task.failed', 'review.returned']);
+  const [, first, second] = readLog(file).entries;
+  assert.match(String((first?.event.issues as string[])[0]), /^findings: /);
+  assert.match(String((second?.event.issues as string[])[0]), /approved/);
+  assert.equal(reviewer.tasks.length, 3);
+});
+
+test('a worker that fails is recorded and asked again', async () => {
+  const { file, log } = newLog();
+  const reviewer = scripted(() => {
+    throw new Error('The model did not answer');
+  }, review);
+  const run = startRun(flow, log, input);
+
+  await runSteps(run, { workers: { reviewer } });
+
+  assert.equal(run.snapshot().value, 'deciding');
+  assert.deepEqual(readLog(file).entries[1]?.event, {
+    type: 'task.failed',
+    role: 'reviewer',
+    reason: 'worker-failed',
+    issues: ['The model did not answer'],
+  });
+});
+
+test('a step that fails repeatedly stops the run at the limit', async () => {
+  const { file, log } = newLog();
+  const reviewer = scripted('done', 'done', 'done', review);
+  const run = startRun(flow, log, input);
+
+  const status = await runSteps(run, { workers: { reviewer } });
+
+  assert.equal(status, 'done');
+  assert.equal(run.snapshot().value, 'stopped');
+  assert.equal(reviewer.tasks.length, 3);
+  assert.deepEqual(typesIn(file), ['run.started', 'task.failed', 'task.failed', 'task.failed']);
+});
+
+test('a worker cannot choose which event its result becomes', async () => {
+  const { file, log } = newLog();
+  const run = startRun(flow, log, input);
+
+  await runSteps(run, { workers: { reviewer: scripted({ ...review, type: 'judge.approved' }) } });
+
+  assert.equal(run.snapshot().value, 'deciding');
+  assert.deepEqual(typesIn(file), ['run.started', 'review.returned']);
+});
+
+test('a worker cannot change the task the runtime holds', async () => {
+  const { log } = newLog();
+  const reviewer = scripted((task: WorkerTask) => {
+    task.permissions.push('write');
+    task.inputs.candidate = 'other';
+    return 'done';
+  }, review);
+  await runSteps(startRun(flow, log, input), { workers: { reviewer } });
+
+  assert.deepEqual(reviewer.tasks[1]?.permissions, ['read']);
+  assert.deepEqual(reviewer.tasks[1]?.inputs, { candidate: 'abc123' });
+});
+
+test('the runner waits at a state that asks for nothing, and an event from outside moves it on', async () => {
+  const { log } = newLog();
+  const run = startRun(flow, log, input);
+  const workers = { reviewer: scripted(review) };
+  await runSteps(run, { workers });
+
+  run.record({ type: 'judge.approved' });
+
+  assert.equal(await runSteps(run, { workers }), 'done');
+  assert.equal(run.snapshot().value, 'approved');
+});
+
+test('an event the state does not allow is refused and nothing is recorded', () => {
+  const { file, log } = newLog();
+  const run = startRun(flow, log, input);
+
+  assert.throws(() => run.record({ type: 'judge.approved' }), EventRefused);
+  assert.throws(() => run.record({ type: 'review.returned', candidate: 42 }), /"review.returned" is not valid: candidate: /);
+  assert.throws(() => run.record({ type: 'review.skipped' }), /the flow defines no event "review.skipped"/);
+  assert.throws(() => run.record({ type: 'run.started' }), /already started/);
+  assert.deepEqual(typesIn(file), ['run.started']);
+  assert.equal(run.snapshot().value, 'reviewing');
+});
+
+test('a run that was interrupted is taken up from its log', async () => {
+  const { file, log } = newLog();
+  // The first process records one failed attempt and is gone before the next.
+  startRun(flow, log, input).record({ type: 'task.failed', role: 'reviewer', reason: 'worker-failed', issues: ['Interrupted'] });
+
+  const reviewer = scripted(review);
+  const run = resumeRun(flow, openLog(file));
+  assert.equal(run.snapshot().value, 'reviewing');
+  assert.equal(run.snapshot().context.failed, 1);
+
+  await runSteps(run, { workers: { reviewer } });
+
+  assert.equal(run.snapshot().value, 'deciding');
+  assert.equal(reviewer.tasks.length, 1);
+  assert.deepEqual(run.decisions(), replay(flow, readLog(file).entries).decisions);
+});
+
+test('a role without a worker is a fault in the configuration, not an event', async () => {
+  const { file, log } = newLog();
+  const run = startRun(flow, log, input);
+
+  await assert.rejects(runSteps(run, { workers: {} }), RunnerError);
+  assert.deepEqual(typesIn(file), ['run.started']);
+});
+
+test('a flow cannot define an event of the runtime', () => {
+  assert.throws(() => defineFlow({ machine, events: { 'task.failed': z.strictObject({}) } }), /event of the runtime/);
+});
+
+test('a log that already holds a run cannot start another', () => {
+  const { log } = newLog();
+  startRun(flow, log, input);
+
+  assert.throws(() => startRun(flow, log, input), /already holds a run/);
+});

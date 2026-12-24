@@ -71,7 +71,7 @@ Each case in [the strategy](strategy.md#the-first-trial) becomes one test, named
 
 1. **Project setup.** Done on December 24, 2026. `package.json`, `tsconfig.json` with `erasableSyntaxOnly` and `verbatimModuleSyntax`, XState as the only runtime dependency, and tests on Node's own test runner ([DR-0005: Native TypeScript on Node](decisions/DR-0005-native-typescript-on-node.md)). A first test shows that XState's transition function returns the next state and its actions as data. GitHub Actions runs the type check and the tests on Windows, macOS and Linux.
 2. **Log and replay.** Done on December 24, 2026, in `src/kernel/log.ts` and `src/kernel/replay.ts`. [The format of a run's log](formats/run-log.md) describes the file, and [DR-0012: A run's log is a file of JSON lines](decisions/DR-0012-a-runs-log-is-a-file-of-json-lines.md) gives the reasons. An event is appended, the state is rebuilt with XState's pure transition function, and a replay calls nothing.
-3. **Step runner and task.** The task contract, the simulated worker, validation of a result, and the limits on attempts. Each event type gets one definition that gives its TypeScript type, its validation and its JSON Schema, and the runtime validates an event before it records it and again in a replay.
+3. **Step runner and task.** Done on December 24, 2026. [How the kernel runs a flow](kernel.md) describes the task, the simulated worker, the validation of a result and how a flow limits attempts. Each event type has one definition that gives its TypeScript type, its validation and its JSON Schema ([DR-0013: The kernel validates events through Standard Schema](decisions/DR-0013-the-kernel-validates-events-through-standard-schema.md)).
 4. **The flow with its checks.** The flow file, the test run by the runtime, and evidence that names its inputs. The tests create small Git repositories to act as candidate and base.
 5. **The control point.** The decision request as data, the answer as an event, the `ask` and `auto` policies, and the binding of an answer to the candidate.
 6. **Restart.** The simulated host, and settling an interrupted action.
@@ -88,7 +88,8 @@ Each is settled at the step that needs it and written down as a decision record 
 |---|---|---|
 | Where the log and the evidence are stored, so that writing them does not change the candidate ([DR-0008](decisions/DR-0008-evidence-is-bound-to-what-it-was-produced-from.md)) | Step 4 | Open: in the repository outside the candidate, or beside the repository |
 | How a candidate is identified when it is not a commit | Step 4 | Commits only in the trial; snapshots later |
-| How an event type is defined once, and whether that needs a second runtime dependency | Step 3 | Open |
+| The schema library for the events of Automa's own flows | Step 4 | Zod, which the tests use today |
+| Where the limits on attempts, time and cost come from | Step 5 | The policy. Today a test flow takes its attempt limit from the input of the run, and nothing limits time |
 | The decision request and the answer as data | Step 5 | The fields listed in [DR-0007](decisions/DR-0007-a-judge-decides-from-a-decision-request.md) |
 | The format of a policy and where it lives | Step 5 | A TypeScript file beside the flow, read from the base |
 | How a second writer is kept out of a run's log | Step 6 | Open |

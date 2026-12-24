@@ -1,12 +1,14 @@
 // Rebuilds the state and the decisions of a run from its log. A replay only
 // computes: it calls no worker, runs no check and reads no clock.
 import { initialTransition, transition } from 'xstate';
-import type { AnyMachineSnapshot, AnyStateMachine, StateValue } from 'xstate';
+import type { AnyMachineSnapshot, StateValue } from 'xstate';
+import { checkEvent, RUN_STARTED } from './flow.ts';
+import type { Flow } from './flow.ts';
 import { LOG_FORMAT } from './log.ts';
 import type { FlowEvent, LogEntry } from './log.ts';
 
-/** The type of the first event of every run. It names the flow the run follows. */
-export const RUN_STARTED = 'run.started';
+/** Something a state asks the runtime to do, such as handing a task to a worker. */
+export type Effect = { type: string; params: unknown };
 
 /** One transition the runtime made: the event that caused it and what followed. */
 export type Decision = {
@@ -14,8 +16,8 @@ export type Decision = {
   event: string;
   from: StateValue | null;
   to: StateValue;
-  /** The effects the new state asks for, by name. A replay performs none of them. */
-  actions: string[];
+  /** The effects the new state asks for. A replay performs none of them. */
+  effects: Effect[];
 };
 
 export type Replay = { snapshot: AnyMachineSnapshot; decisions: Decision[] };
@@ -30,54 +32,70 @@ export class ReplayError extends Error {
 }
 
 /** The first event of a run of this flow. `input` is what the run is about. */
-export function runStarted(flow: AnyStateMachine, input?: unknown): FlowEvent {
-  return { type: RUN_STARTED, format: LOG_FORMAT, flow: flow.id, version: flow.version ?? null, input: input ?? null };
+export function runStarted(flow: Flow, input?: unknown): FlowEvent {
+  const { id, version } = flow.machine;
+  return { type: RUN_STARTED, format: LOG_FORMAT, flow: id, version: version ?? null, input: input ?? null };
 }
 
 /**
  * Replays the entries of a log against a flow. The log must start the run on
- * this version of this flow, exactly once, and every later event must be one
- * that the state it arrives in allows.
+ * this version of this flow, exactly once, and every later event must be valid
+ * by its definition and allowed by the state it arrives in.
  */
-export function replay(flow: AnyStateMachine, entries: readonly LogEntry[]): Replay {
+export function replay(flow: Flow, entries: readonly LogEntry[]): Replay {
   const [first, ...rest] = entries;
   if (first === undefined) throw new ReplayError(0, 'the log is empty');
-  const start = first.event;
-  if (start.type !== RUN_STARTED) {
-    throw new ReplayError(first.seq, `a run starts with "${RUN_STARTED}", found "${start.type}"`);
-  }
-  if (start.format !== LOG_FORMAT) {
-    throw new ReplayError(first.seq, `the log has format ${String(start.format)}, and this runtime reads format ${LOG_FORMAT}`);
-  }
-  if (start.flow !== flow.id || start.version !== (flow.version ?? null)) {
-    throw new ReplayError(
-      first.seq,
-      `the run follows ${describe(start.flow, start.version)}, not ${describe(flow.id, flow.version)}`,
-    );
-  }
 
-  let [snapshot, actions] = initialTransition(flow, start.input);
-  const decisions: Decision[] = [
-    { seq: first.seq, event: start.type, from: null, to: snapshot.value, actions: actions.map((action) => action.type) },
-  ];
-
+  let { snapshot, decision } = begin(flow, first);
+  const decisions = [decision];
   for (const entry of rest) {
-    if (entry.event.type === RUN_STARTED) throw new ReplayError(entry.seq, 'the run was already started');
-    if (!snapshot.can(entry.event)) {
-      const state = JSON.stringify(snapshot.value);
-      throw new ReplayError(entry.seq, `the flow does not allow "${entry.event.type}" in state ${state}`);
-    }
-    const from = snapshot.value;
-    [snapshot, actions] = transition(flow, snapshot, entry.event);
-    decisions.push({
-      seq: entry.seq,
-      event: entry.event.type,
-      from,
-      to: snapshot.value,
-      actions: actions.map((action) => action.type),
-    });
+    ({ snapshot, decision } = advance(flow, snapshot, entry));
+    decisions.push(decision);
   }
   return { snapshot, decisions };
+}
+
+/** Starts a run from the first entry of its log. */
+export function begin(flow: Flow, entry: LogEntry): { snapshot: AnyMachineSnapshot; decision: Decision } {
+  const start = entry.event;
+  const { id, version } = flow.machine;
+  if (start.type !== RUN_STARTED) {
+    throw new ReplayError(entry.seq, `a run starts with "${RUN_STARTED}", found "${start.type}"`);
+  }
+  if (start.format !== LOG_FORMAT) {
+    throw new ReplayError(entry.seq, `the log has format ${String(start.format)}, and this runtime reads format ${LOG_FORMAT}`);
+  }
+  if (start.flow !== id || start.version !== (version ?? null)) {
+    throw new ReplayError(entry.seq, `the run follows ${describe(start.flow, start.version)}, not ${describe(id, version)}`);
+  }
+  const [snapshot, actions] = initialTransition(flow.machine, start.input);
+  return { snapshot, decision: { seq: entry.seq, event: start.type, from: null, to: snapshot.value, effects: actions.map(toEffect) } };
+}
+
+/** Takes one recorded event from a state to the next. */
+export function advance(flow: Flow, from: AnyMachineSnapshot, entry: LogEntry): { snapshot: AnyMachineSnapshot; decision: Decision } {
+  const checked = checkEvent(flow, entry.event);
+  if (!checked.ok) {
+    throw new ReplayError(entry.seq, `"${entry.event.type}" is not valid: ${checked.issues.join('; ')}`);
+  }
+  if (!from.can(checked.event)) {
+    const state = JSON.stringify(from.value);
+    throw new ReplayError(entry.seq, `the flow does not allow "${entry.event.type}" in state ${state}`);
+  }
+  const [snapshot, actions] = transition(flow.machine, from, checked.event);
+  return {
+    snapshot,
+    decision: { seq: entry.seq, event: entry.event.type, from: from.value, to: snapshot.value, effects: actions.map(toEffect) },
+  };
+}
+
+function toEffect(action: { type: string; params?: unknown }): Effect {
+  // An actor, a delay or a message that XState would run itself is outside the
+  // runtime's control and is not data that a replay can compare.
+  if (action.type.startsWith('xstate.')) {
+    throw new Error(`The flow uses "${action.type}". A flow asks the runtime for work through an effect and starts nothing itself`);
+  }
+  return { type: action.type, params: action.params ?? null };
 }
 
 function describe(flow: unknown, version: unknown): string {

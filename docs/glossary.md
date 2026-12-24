@@ -40,6 +40,7 @@ Example: in a team of three, an agent implements a change (worker), a colleague 
 | Event | One recorded input to a run, such as a worker's result, a test result, a judge's answer or a timeout. |
 | Log | The ordered, append-only events of a run. The state of the run is rebuilt from it. |
 | Replay | Rebuilding the decisions of a run from its log, without calling a model or running a check again. |
+| Effect | What a step asks the runtime to do, such as handing a task to a worker. The runtime performs it and records the result as an event. |
 | Task | What the runtime hands a worker inside a step: an objective, inputs, permissions and the form of the result. |
 | Adapter | The code that connects the runtime to one agent harness. |
 

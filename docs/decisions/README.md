@@ -32,3 +32,4 @@ Records DR-0001 to DR-0006 were agreed when this repository was started. Records
 | [DR-0010: Agents are replaceable workers](DR-0010-agents-are-replaceable-workers.md) | proposed |
 | [DR-0011: Durable documentation in known places](DR-0011-durable-documentation-in-known-places.md) | accepted |
 | [DR-0012: A run's log is a file of JSON lines](DR-0012-a-runs-log-is-a-file-of-json-lines.md) | accepted |
+| [DR-0013: The kernel validates events through Standard Schema](DR-0013-the-kernel-validates-events-through-standard-schema.md) | proposed |

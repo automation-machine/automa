@@ -8,17 +8,25 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import { createMachine } from 'xstate';
+import { z } from 'zod';
+import { defineFlow } from '../src/kernel/flow.ts';
 import { LOG_FORMAT, openLog, readLog } from '../src/kernel/log.ts';
 import { replay, runStarted } from '../src/kernel/replay.ts';
 
 const schema = JSON.parse(readFileSync(new URL('../docs/formats/run-log.schema.json', import.meta.url), 'utf8'));
 const valid = new Ajv2020({ strict: true }).compile(schema);
 
-const flow = createMachine({
-  id: 'review',
-  version: '1',
-  initial: 'reviewing',
-  states: { reviewing: { on: { 'review.returned': 'done' } }, done: { type: 'final' } },
+const flow = defineFlow({
+  machine: createMachine({
+    id: 'review',
+    version: '1',
+    initial: 'reviewing',
+    states: {
+      reviewing: { on: { 'review.returned': 'done', 'task.failed': 'reviewing' } },
+      done: { type: 'final' },
+    },
+  }),
+  events: { 'review.returned': z.strictObject({ candidate: z.string() }) },
 });
 
 function newFile(): string {
@@ -48,14 +56,16 @@ test('every line the code writes is valid by the schema', () => {
   const log = openLog(file);
   log.append(runStarted(flow, { candidate: 'abc123' }));
   log.append({ type: 'review.returned', candidate: 'abc123' });
-  log.append(runStarted(createMachine({ id: 'unversioned' })));
+  log.append({ type: 'task.failed', role: 'reviewer', reason: 'invalid-result', issues: ['candidate: expected string'] });
+  log.append(runStarted(defineFlow({ machine: createMachine({ id: 'unversioned' }), events: {} })));
 
   const lines = readFileSync(file, 'utf8').trimEnd().split('\n');
-  assert.equal(lines.length, 3);
-  // The third line starts a run; it is valid only as the first line of a log.
+  assert.equal(lines.length, 4);
+  // The last line starts a run; it is valid only as the first line of a log.
   assert.equal(valid(JSON.parse(lines[0] ?? '')), true, JSON.stringify(valid.errors));
   assert.equal(valid(JSON.parse(lines[1] ?? '')), true, JSON.stringify(valid.errors));
-  assert.equal(valid({ ...JSON.parse(lines[2] ?? ''), seq: 0 }), true, JSON.stringify(valid.errors));
+  assert.equal(valid(JSON.parse(lines[2] ?? '')), true, JSON.stringify(valid.errors));
+  assert.equal(valid({ ...JSON.parse(lines[3] ?? ''), seq: 0 }), true, JSON.stringify(valid.errors));
 });
 
 test('the example in the format document is a valid log', () => {
@@ -80,6 +90,8 @@ const broken: [string, unknown[]][] = [
   ['a second start of the run', [start, { ...start, seq: 1 }]],
   ['a start without a format', [{ ...start, event: { ...start.event, format: undefined } }]],
   ['a start in another format', [{ ...start, event: { ...start.event, format: 2 } }]],
+  ['a failed task without a reason', [start, { ...next, event: { type: 'task.failed', role: 'reviewer', issues: [] } }]],
+  ['a failed task with an unknown field', [start, { ...next, event: { type: 'task.failed', role: 'reviewer', reason: 'worker-failed', issues: [], by: 'me' } }]],
   ['a start without a flow', [{ ...start, event: { ...start.event, flow: undefined } }]],
 ];
 

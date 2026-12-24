@@ -2,7 +2,7 @@
 
 Automa runs software development as flows. A flow is a program-controlled route through a piece of work: a runtime decides which step is allowed next, calls an agent or a person for the work inside the step, runs the required checks itself, and records each transition. Agents and models can be replaced without changing the rules of the flow.
 
-**Status.** This repository starts from scratch on December 23, 2026. It holds the foundation documents and the first parts of the kernel: the log of a run and its replay. Nothing runs a flow yet, and there is no release.
+**Status.** This repository starts from scratch on December 23, 2026. It holds the foundation documents and the first parts of the kernel: the log of a run, its replay and a step runner that is proven with a simulated worker. There is no shipped flow and no release yet.
 
 ## Working on Automa
 
@@ -22,6 +22,7 @@ npm run check
 | [Vision](docs/vision.md) | What Automa is, whom it serves and what is out of scope |
 | [Goals](docs/goals/README.md) | The outcomes Automa is built for, each with who wants it and what success looks like |
 | [Strategy](docs/strategy.md) | The order of the work and what comes from the predecessors |
+| [How the kernel runs a flow](docs/kernel.md) | The kernel as it is built so far: flows, effects, tasks, results and runs |
 | [The kernel and its first trial](docs/kernel-trial.md) | The plan for the first code: what is built, the cases it must pass and the order |
 | [Decisions](docs/decisions/README.md) | The choices behind the design, each with its reasons |
 | [Glossary](docs/glossary.md) | The words Automa uses, each defined once |
