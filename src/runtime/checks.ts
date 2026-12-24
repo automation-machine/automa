@@ -3,12 +3,12 @@
 // something about the candidate and nothing about the files a worker left in
 // the working tree. The result is recorded as the command returned it.
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { z } from 'zod';
 import type { Performer } from '../kernel/runner.ts';
-import { git } from './git.ts';
+import { exportCommit } from './git.ts';
 
 const OUTPUT_LIMIT = 4000;
 
@@ -58,14 +58,6 @@ export function runChecks(repository: string): Performer {
       rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     }
   };
-}
-
-/** Writes the files of a commit to a directory without touching the repository's index or working tree. */
-function exportCommit(repository: string, commit: string, root: string, directory: string): void {
-  mkdirSync(directory);
-  const index = { GIT_INDEX_FILE: join(root, 'index') };
-  git(repository, ['read-tree', commit], index);
-  git(repository, ['checkout-index', '--all', `--prefix=${directory.replaceAll('\\', '/')}/`], index);
 }
 
 function runCommand(command: string[], directory: string, timeoutMs: number): { exitCode: number | null; timedOut: boolean; output: string } {

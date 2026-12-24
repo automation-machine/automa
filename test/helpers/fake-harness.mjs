@@ -1,0 +1,53 @@
+// A stand-in for an agent harness in the tests of the adapters. It is started
+// like `claude` or `opencode`, records how it was started, and answers as the
+// environment variable FAKE_HARNESS says.
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+
+const [kind, ...args] = process.argv.slice(2);
+const behavior = process.env.FAKE_HARNESS ?? 'ok';
+let prompt = '';
+for await (const chunk of process.stdin) prompt += chunk;
+
+const binding = JSON.parse(/Repeat these values exactly in your answer[^:]*: (\{.*\})/.exec(prompt)?.[1] ?? '{}');
+if (process.env.FAKE_HARNESS_RECORD) {
+  const record = {
+    kind,
+    args,
+    prompt,
+    files: readdirSync('.').sort(),
+    value: existsSync('value.txt') ? readFileSync('value.txt', 'utf8') : null,
+    configuration: existsSync('../opencode.json') ? JSON.parse(readFileSync('../opencode.json', 'utf8')) : null,
+  };
+  writeFileSync(process.env.FAKE_HARNESS_RECORD, JSON.stringify(record));
+}
+
+if (behavior === 'slow') await new Promise((resolve) => setTimeout(resolve, 60_000));
+if (behavior === 'writes') writeFileSync('value.txt', 'ok\n');
+if (behavior === 'adds') writeFileSync('.hidden-note', 'left behind\n');
+if (behavior === 'crashes') {
+  console.error('The harness could not reach its model');
+  process.exit(3);
+}
+
+const review = { ...binding, summary: 'Reviewed by the fake harness.', findings: [] };
+if (kind === 'claude') {
+  if (behavior === 'refuses') {
+    console.log(JSON.stringify({ type: 'result', subtype: 'error_max_turns', is_error: true, result: 'Ran out of turns' }));
+  } else if (behavior === 'text') {
+    console.log(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: `Here it is:\n${JSON.stringify(review)}` }));
+  } else {
+    console.log(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: '', structured_output: review }));
+  }
+} else {
+  const text = (value) => console.log(JSON.stringify({ type: 'text', part: { type: 'text', text: value } }));
+  console.log(JSON.stringify({ type: 'step_start', part: { type: 'step-start' } }));
+  if (behavior === 'refuses') {
+    console.log(JSON.stringify({ type: 'error', error: { name: 'ProviderError', message: 'No credit left' } }));
+  } else if (behavior === 'text') {
+    text('I could not decide.');
+  } else {
+    text('Let me read the files first.');
+    text('```json\n' + JSON.stringify(review, null, 2) + '\n```');
+  }
+  console.log(JSON.stringify({ type: 'step_finish', part: { type: 'step-finish', reason: 'stop', cost: 0.001 } }));
+}

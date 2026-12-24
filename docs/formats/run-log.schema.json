@@ -30,6 +30,9 @@
         "type": {
           "type": "string",
           "minLength": 1
+        },
+        "worker": {
+          "$ref": "#/$defs/worker"
         }
       }
     }
@@ -190,6 +193,9 @@
       "properties": {
         "type": {
           "const": "task.failed"
+        },
+        "worker": {
+          "$ref": "#/$defs/worker"
         },
         "role": {
           "description": "The role the task was for.",
@@ -381,6 +387,36 @@
               "agent"
             ]
           }
+        }
+      }
+    },
+    "worker": {
+      "description": "Who performed a task. The runtime records it; a worker does not state it.",
+      "type": "object",
+      "required": [
+        "name",
+        "harness",
+        "model"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "description": "The name the configuration gives the worker.",
+          "type": "string",
+          "minLength": 1
+        },
+        "harness": {
+          "description": "What runs it, such as an agent harness.",
+          "type": "string",
+          "minLength": 1
+        },
+        "model": {
+          "description": "The model it uses, or null when it has none or the harness chooses.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1
         }
       }
     }

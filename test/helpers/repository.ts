@@ -28,6 +28,7 @@ export const passingCheck = { name: 'value', command: [process.execPath, 'check.
 export const defaultPolicy = {
   format: 1,
   attempts: 2,
+  reviewTimeoutMs: 30_000,
   checks: [passingCheck],
   testBasis: ['check.mjs'],
   approval: { mode: 'ask', judges: ['person'] },

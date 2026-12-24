@@ -39,9 +39,20 @@ The runtime records `task.failed` when a worker's task gave no valid result.
 
 | Field of `task.failed` | Meaning |
 |---|---|
+| `worker` | Who was given the task; see below |
 | `role` | The role the task was for |
 | `reason` | `invalid-result` when the worker returned a result that was not valid, `other-input` when the result named other inputs than the task gave, `worker-failed` when the worker returned none |
 | `issues` | What was wrong, as a list of texts |
+
+## The worker
+
+The result of a task, and a failed task, carry `worker`: who performed it. The runtime sets the field; a flow cannot define it and a worker cannot state it.
+
+| Field of `worker` | Meaning |
+|---|---|
+| `name` | The name the configuration gives the worker |
+| `harness` | What runs it, such as `claude-code`, `opencode` or `simulated` |
+| `model` | The model it uses, or `null` when it has none or the harness chooses |
 
 ## A judge's answer
 

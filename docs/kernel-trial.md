@@ -92,9 +92,10 @@ These are decided in a record and were not exercised by the trial. Each is liste
 
 | Not proven | Record | Proven by |
 |---|---|---|
-| A real worker: an adapter, enforced permissions, the worker named in the log | DR-0009, DR-0010 | The first harness adapter |
+| A real worker: an adapter, the read permission enforced, the worker named in the log | DR-0009, DR-0010 | Proven on December 24, 2026 with Claude Code and OpenCode ([the harness adapters](adapters.md)) |
 | Isolation of the checks and of a worker | DR-0008, DR-0009 | A run in a container or a CI job |
-| Limits on the time and the cost of a worker | DR-0001 | The first harness adapter |
+| A limit on the time of a worker | DR-0001 | Proven on December 24, 2026: the policy sets it and the runtime stops the harness |
+| A limit on the cost of a worker | DR-0001 | Not built |
 | A decision request that names goals | DR-0007 | The change flow |
 | Acceptance criteria agreed before the code is written | DR-0008 | The change flow |
 | A project's own flow, read from the trusted revision | DR-0003, DR-0009 | A flow that a project writes |
@@ -111,7 +112,8 @@ Each is settled when the work that needs it is done, and written down as a decis
 | How a log is protected against whoever can write to the branch | After the trial | Not protected. The check finds an inconsistent log, not a consistent one that was written by hand |
 | How a candidate is identified when it is not a commit | After the trial | The trial uses commits only |
 | How the checks are isolated from the rest of the machine | After the trial | Not isolated; the evidence says so |
-| How the time and the cost of a worker are limited | After the trial | The policy limits the attempts and the time of each check. Nothing limits how long a worker takes or what it costs |
+| How the cost of a worker is limited | After the trial | The policy limits the attempts, the time of each review and the time of each check. Nothing limits what a worker costs |
+| How a project says which harness and model takes which role | With the command that starts a run | Set in code; `scripts/trial.ts` shows how |
 | How a decision request names the goals it concerns ([DR-0007](decisions/DR-0007-a-judge-decides-from-a-decision-request.md)) | With the change flow | A review of a candidate has no goal to name |
 | Whether the integration check runs the checks again instead of trusting the recorded result | After the trial | It trusts the log |
 | Whether a rejection is published to the host | With the first real host | Only an approval is published |

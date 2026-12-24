@@ -3,7 +3,7 @@
 // the event the task named only when it is valid by that event's definition.
 import { DECISION } from './decision.ts';
 import { checkEvent, eventSchemas, readTask, TASK, TASK_FAILED } from './flow.ts';
-import type { Task, TaskFailed } from './flow.ts';
+import type { Task, TaskFailed, WorkerIdentity } from './flow.ts';
 import type { FlowEvent } from './log.ts';
 import { answerDecision, EventRefused, pendingDecision } from './run.ts';
 import type { Run } from './run.ts';
@@ -11,8 +11,12 @@ import type { Run } from './run.ts';
 /** A task as a worker receives it, with the form its result must have as JSON Schema. */
 export type WorkerTask = Task & { form: Record<string, unknown> | null };
 
-/** Whoever performs a task: a person, an agent in any harness, or a program. */
-export type Worker = (task: WorkerTask) => unknown;
+/**
+ * Whoever performs a task: a person, an agent in any harness, or a program.
+ * `signal` is aborted when the task has run out of time. `identity` says who
+ * the worker is, for the record.
+ */
+export type Worker = ((task: WorkerTask, context: { signal: AbortSignal }) => unknown) & { identity?: WorkerIdentity };
 
 /**
  * Trusted code of the runtime that performs one effect, such as running the
@@ -83,22 +87,34 @@ export async function runSteps(run: Run, options: RunnerOptions): Promise<'done'
 }
 
 async function performTask(run: Run, task: Task, worker: Worker): Promise<void> {
+  const identity: WorkerIdentity = worker.identity ?? { name: task.role, harness: 'function', model: null };
   const failed = (reason: TaskFailed['reason'], issues: string[]) =>
-    run.record({ type: TASK_FAILED, role: task.role, reason, issues });
+    run.record({ type: TASK_FAILED, worker: identity, role: task.role, reason, issues });
 
   let result: unknown;
+  const limit = new AbortController();
+  let timer: NodeJS.Timeout | undefined;
   try {
-    result = await worker({ ...structuredClone(task), form: eventSchemas(run.flow)[task.result] ?? null });
+    const outOfTime = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        limit.abort();
+        reject(new Error(`The worker did not answer within ${task.timeoutMs} ms`));
+      }, task.timeoutMs);
+    });
+    const given = { ...structuredClone(task), form: eventSchemas(run.flow)[task.result] ?? null };
+    result = await Promise.race([Promise.resolve().then(() => worker(given, { signal: limit.signal })), outOfTime]);
   } catch (error) {
     failed('worker-failed', [error instanceof Error ? error.message : String(error)]);
     return;
+  } finally {
+    clearTimeout(timer);
   }
   if (typeof result !== 'object' || result === null || Array.isArray(result)) {
     failed('invalid-result', ['the result is not an object']);
     return;
   }
-  // The task names the event. A worker cannot choose another by returning a type.
-  const checked = checkEvent(run.flow, { ...result, type: task.result });
+  // The task names the event, and the runtime names the worker. A worker cannot choose either.
+  const checked = checkEvent(run.flow, { ...result, type: task.result, worker: identity });
   if (!checked.ok) {
     failed('invalid-result', checked.issues);
     return;

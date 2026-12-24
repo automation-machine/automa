@@ -1,0 +1,86 @@
+// A worker that reads a candidate. The runtime writes the files of the
+// candidate's commit to a directory of its own and runs an agent harness
+// there, so the worker reads what was committed and not what lies in the
+// working tree. Afterwards the runtime compares the directory with the commit:
+// a worker that was only allowed to read and changed a file has failed,
+// whatever its harness was told.
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { WorkerIdentity } from '../kernel/flow.ts';
+import type { Worker, WorkerTask } from '../kernel/runner.ts';
+import { exportCommit, git, holdsCommit } from './git.ts';
+import { RUNS_DIRECTORY } from './runs.ts';
+
+const DIFF_LIMIT = 200_000;
+
+/** What a harness is asked to do: answer a prompt in a directory, with read access only. */
+export type HarnessRequest = {
+  prompt: string;
+  /** The JSON Schema the answer must have, or null. */
+  form: Record<string, unknown> | null;
+  /** The directory that holds the candidate. The harness runs there. */
+  directory: string;
+  /** A directory beside it for what the harness needs, such as a configuration file. */
+  root: string;
+  signal: AbortSignal;
+};
+
+/** An agent harness as the runtime uses it. An adapter makes one. */
+export type Harness = {
+  identity: WorkerIdentity;
+  /** Runs the harness and returns its answer as data. */
+  run(request: HarnessRequest): Promise<unknown>;
+};
+
+/** Makes a worker that performs a read-only task on the candidate the task names in its inputs. */
+export function readsCandidate(repository: string, harness: Harness): Worker {
+  const worker = async (task: WorkerTask, { signal }: { signal: AbortSignal }): Promise<unknown> => {
+    const { candidate, base } = task.inputs;
+    if (typeof candidate !== 'string' || typeof base !== 'string') throw new Error('The task names no candidate and base to read');
+    if (task.permissions.length !== 1 || task.permissions[0] !== 'read') {
+      throw new Error(`This worker only reads, and the task gives the permissions ${JSON.stringify(task.permissions)}`);
+    }
+    const root = mkdtempSync(join(tmpdir(), 'automa-worker-'));
+    try {
+      const directory = join(root, 'candidate');
+      exportCommit(repository, candidate, root, directory);
+      const prompt = promptFor(task, changes(repository, base, candidate));
+      const result = await harness.run({ prompt, form: task.form, directory, root, signal });
+      if (!holdsCommit(repository, candidate, root, directory)) {
+        throw new Error('The worker changed files in a task that only let it read');
+      }
+      return result;
+    } finally {
+      rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    }
+  };
+  return Object.assign(worker, { identity: harness.identity });
+}
+
+function changes(repository: string, base: string, candidate: string): string {
+  const diff = git(repository, ['diff', `${base}...${candidate}`, '--', '.', `:(exclude)${RUNS_DIRECTORY}`]);
+  return diff.length <= DIFF_LIMIT ? diff : `${diff.slice(0, DIFF_LIMIT)}\n[The diff is longer than this. Read the files for the rest.]`;
+}
+
+/** The task as text for an agent. The same text goes to every harness. */
+function promptFor(task: WorkerTask, diff: string): string {
+  return [
+    task.objective,
+    '',
+    'The current directory holds the files of the candidate. You may read them. You may not change anything, run commands or use the network.',
+    '',
+    'The inputs of the task:',
+    JSON.stringify(task.inputs, null, 2),
+    '',
+    'The changes of the candidate against its base:',
+    '```diff',
+    diff.trimEnd(),
+    '```',
+    '',
+    'Answer with one JSON object and nothing else. It must be valid by this JSON Schema:',
+    JSON.stringify(task.form ?? {}, null, 2),
+    '',
+    `Repeat these values exactly in your answer, so it is known what you worked from: ${JSON.stringify(task.binding)}`,
+  ].join('\n');
+}

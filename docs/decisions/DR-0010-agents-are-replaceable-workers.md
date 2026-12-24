@@ -30,8 +30,8 @@ The predecessor stayed ignorant of the actor: it saw only what its commands reco
 ## Consequences
 
 - A project can change its agent or model and keep its flows, policies and records.
-- Automa must maintain an adapter for each harness it supports. The first one is chosen after the PR review trial has passed with a simulated worker.
+- Automa must maintain an adapter for each harness it supports. The first two are for Claude Code and OpenCode.
 - Comparing workers needs no mechanism of its own in the kernel beyond a decision request that can leave out the worker, but each run adds cost. A candidate can still reveal its worker through its style, so the blinding reduces bias without removing it. Agents vary from run to run, so one run per worker does not show which is better.
 - A person can take any worker role, so a flow runs before any agent is connected.
 - Whether the runtime starts a worker or a worker fetches a task from a queue is left to the adapter.
-- The PR review trial proved the contract, the role, the validation of a result and the simulated worker ([the kernel and its first trial](../kernel-trial.md#what-the-trial-showed)). Four parts are decided and not yet proven, and wait for the first adapter: an adapter for a real harness, the worker recorded in the log with its harness and model, a comparison of workers with judges who do not see who did the work, and a person in a worker role.
+- The PR review trial proved the contract, the role, the validation of a result and the simulated worker ([the kernel and its first trial](../kernel-trial.md#what-the-trial-showed)). Adapters for Claude Code and OpenCode then proved the adapter and the worker recorded in the log with its harness and model ([the harness adapters](../adapters.md)). Three parts are decided and not yet proven: configuration that maps a role to a harness, a comparison of workers with judges who do not see who did the work, and a person in a worker role.

@@ -109,6 +109,7 @@ test('a review of another revision is rejected', async () => {
   assert.deepEqual(typesIn(file), ['run.started', 'candidate.recorded', 'task.failed', 'review.returned', 'checks.finished']);
   assert.deepEqual(eventsIn(file)[2], {
     type: 'task.failed',
+    worker: { name: 'scripted', harness: 'simulated', model: null },
     role: 'reviewer',
     reason: 'other-input',
     issues: [`candidate: the result names "${base}", and the task was for "${candidate}"`],

@@ -21,9 +21,10 @@ flowchart TB
 |---|---|---|
 | Kernel | The log, the replay, the run and the step runner ([how the kernel runs a flow](../kernel.md)) | XState and Node |
 | Runtime | The code that performs effects in a repository, such as recording the candidate and running the checks | The kernel, Zod, Git and Node |
+| Adapters | The code that connects the runtime to one agent harness ([the harness adapters](../adapters.md)) | The runtime, Node and its harness |
 | Flows | The flows Automa ships | The kernel, the runtime and Zod |
 
-The kernel never imports from the runtime or from a flow.
+The kernel never imports from the runtime, an adapter or a flow, and a flow never imports from an adapter.
 
 ## Language and platform
 
@@ -50,6 +51,8 @@ A tool is a program that must be installed where Automa runs.
 | Tool | Used for | Used by |
 |---|---|---|
 | `git` | Resolving names to commits, comparing a candidate with its base, and exporting the files of a commit | Runtime |
+| `claude` | Claude Code, as an agent in a worker role. Needed only when a role is given to it | The Claude Code adapter |
+| `opencode` | OpenCode, as an agent in a worker role. Needed only when a role is given to it | The OpenCode adapter |
 
 ## Development dependencies
 

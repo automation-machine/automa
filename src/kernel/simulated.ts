@@ -19,5 +19,5 @@ export function scripted(...script: Turn[]): ScriptedWorker {
     const turn = script[tasks.length - 1];
     return typeof turn === 'function' ? turn(task) : turn;
   };
-  return Object.assign(worker, { tasks });
+  return Object.assign(worker, { tasks, identity: { name: 'scripted', harness: 'simulated', model: null } });
 }

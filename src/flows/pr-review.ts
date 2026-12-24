@@ -18,6 +18,7 @@ export const POLICY_PATH = '.automa/policies/pr-review.json';
 export const policy = z.strictObject({
   format: z.literal(1).describe('The version of this policy format.'),
   attempts: z.int().min(1).describe('How many times the review may be asked for before the run stops.'),
+  reviewTimeoutMs: z.int().positive().describe('How long one review may take, in milliseconds.'),
   checks: z.array(check).describe('The checks that must pass. Each is a command with its arguments and the time it may run.'),
   testBasis: z
     .array(z.string())
@@ -62,7 +63,7 @@ type Context = Recorded & {
   failed: number;
 };
 
-const unread: Policy = { format: 1, attempts: 1, checks: [], testBasis: [], approval: { mode: 'ask', judges: [] } };
+const unread: Policy = { format: 1, attempts: 1, reviewTimeoutMs: 1, checks: [], testBasis: [], approval: { mode: 'ask', judges: [] } };
 
 const recordCandidate = {
   type: 'candidate' as const,
@@ -167,6 +168,7 @@ const machine = setup({
           inputs: { candidate: context.candidate, base: context.base, files: context.files },
           permissions: ['read'],
           binding: { candidate: context.candidate },
+          timeoutMs: context.policy.reviewTimeoutMs,
           result: 'review.returned',
         }),
       },
@@ -175,7 +177,7 @@ const machine = setup({
           target: 'testing',
           description: 'a valid review of the candidate',
           actions: assign(({ event }) => {
-            const { type: _, ...returned } = event;
+            const { type: _, worker: __, ...returned } = event;
             return { review: returned };
           }),
         },

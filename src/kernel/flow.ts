@@ -60,11 +60,24 @@ export type Task = {
   inputs: Record<string, unknown>;
   permissions: string[];
   binding: Record<string, string>;
+  /** How long the worker may take, in milliseconds. */
+  timeoutMs: number;
   result: string;
+};
+
+/** Who performed a task. The runtime records it with the result; a worker does not state it. */
+export type WorkerIdentity = {
+  /** The name the configuration gives the worker. */
+  name: string;
+  /** What runs it, such as an agent harness, or `person`. */
+  harness: string;
+  /** The model it uses, or null when it has none or the harness chooses. */
+  model: string | null;
 };
 
 export type TaskFailed = {
   type: typeof TASK_FAILED;
+  worker?: WorkerIdentity;
   role: string;
   reason: 'invalid-result' | 'other-input' | 'worker-failed';
   issues: string[];
@@ -72,7 +85,7 @@ export type TaskFailed = {
 
 /** The events a statechart can receive, as types, from the definitions of a flow. */
 export type EventOf<Events extends Record<string, Schema>> =
-  | { [Type in keyof Events & string]: { type: Type } & Output<Events[Type]> }[keyof Events & string]
+  | { [Type in keyof Events & string]: { type: Type; worker?: WorkerIdentity } & Output<Events[Type]> }[keyof Events & string]
   | TaskFailed
   | DecisionAnswered;
 
@@ -99,10 +112,21 @@ export function defineFlow(flow: Flow): Flow {
 
 /** Checks an event against its definition. A valid event is returned as it will be recorded. */
 export function checkEvent(flow: Flow, event: FlowEvent): Checked {
+  const { worker, ...rest } = event;
+  if (worker === undefined) return checkFields(flow, rest);
+  // `worker` is the runtime's own field on the result of a task: who performed it.
+  if (rest.type === RUN_STARTED || rest.type === DECISION_ANSWERED) return { ok: false, issues: [`worker: not a field of "${rest.type}"`] };
+  if (!isWorker(worker)) return { ok: false, issues: ['worker: expected a name, a harness and a model'] };
+  const checked = checkFields(flow, rest);
+  return checked.ok ? { ok: true, event: { ...checked.event, worker } } : checked;
+}
+
+function checkFields(flow: Flow, event: FlowEvent): Checked {
   const { type, ...fields } = event;
   if (type === RUN_STARTED) return { ok: false, issues: ['the run was already started'] };
   if (type === TASK_FAILED) return checkTaskFailed(fields);
   if (type === DECISION_ANSWERED) return checkAnswered(fields);
+  if (Object.hasOwn(fields, 'worker')) return { ok: false, issues: ['worker: an event of a flow cannot define this field'] };
 
   const schema = Object.hasOwn(flow.events, type) ? flow.events[type] : undefined;
   if (schema === undefined) return { ok: false, issues: [`the flow defines no event "${type}"`] };
@@ -146,6 +170,7 @@ export function readTask(flow: Flow, params: unknown): { ok: true; task: Task } 
   if (!isRecord(task.binding) || !Object.values(task.binding).every((value) => typeof value === 'string')) {
     issues.push('binding: expected an object of texts');
   }
+  if (!Number.isInteger(task.timeoutMs) || (task.timeoutMs as number) <= 0) issues.push('timeoutMs: expected a positive whole number');
   if (typeof task.result !== 'string' || !Object.hasOwn(flow.events, task.result)) {
     issues.push('result: expected an event the flow defines');
   }
@@ -162,6 +187,12 @@ function checkTaskFailed(fields: Record<string, unknown>): Checked {
   if (!isTextList(issues)) found.push('issues: expected a list of texts');
   for (const key of Object.keys(rest)) found.push(`${key}: not a field of "${TASK_FAILED}"`);
   return found.length > 0 ? { ok: false, issues: found } : { ok: true, event: { type: TASK_FAILED, role, reason, issues } };
+}
+
+function isWorker(value: unknown): value is WorkerIdentity {
+  if (!isRecord(value) || Object.keys(value).length !== 3) return false;
+  const text = (field: unknown) => typeof field === 'string' && field !== '';
+  return text(value.name) && text(value.harness) && (value.model === null || text(value.model));
 }
 
 function describeIssue(issue: Issue): string {

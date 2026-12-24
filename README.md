@@ -2,7 +2,7 @@
 
 Automa runs software development as flows. A flow is a program-controlled route through a piece of work: a runtime decides which step is allowed next, calls an agent or a person for the work inside the step, runs the required checks itself, and records each transition. Agents and models can be replaced without changing the rules of the flow.
 
-**Status.** This repository started from scratch on December 23, 2026. The kernel passed its first trial on December 24, 2026. It holds the foundation documents and the first parts of the kernel: the log of a run, its replay, a step runner, and a PR review flow that runs with a simulated worker and a simulated host from the recorded candidate to a published approval, and survives an interruption at any step. `automa check` reads the logs of runs before a candidate is integrated. There is no command to start a run yet, no adapter for a real agent, and no release.
+**Status.** This repository started from scratch on December 23, 2026. The kernel passed its first trial on December 24, 2026. It holds the foundation documents and the first parts of the kernel: the log of a run, its replay, a step runner, and a PR review flow that runs with a simulated worker and a simulated host from the recorded candidate to a published approval, and survives an interruption at any step. `automa check` reads the logs of runs before a candidate is integrated. Adapters let Claude Code or OpenCode take the reviewer role. There is no command to start a run yet, and no release.
 
 ## Working on Automa
 
@@ -25,6 +25,7 @@ npm run check
 | [The software stack](docs/architecture/stack.md) | The language, the dependencies and the tools, each with what it is used for |
 | [How the kernel runs a flow](docs/kernel.md) | The kernel as it is built so far: flows, effects, tasks, results and runs |
 | [The PR review flow](docs/flows/pr-review.md) | The first flow, as a diagram generated from its code |
+| [The harness adapters](docs/adapters.md) | How an agent in Claude Code or OpenCode takes a worker role, and what the runtime does around it |
 | [The integration check](docs/integration-check.md) | The command a project runs before a candidate is integrated, with an example for GitHub Actions |
 | [The kernel and its first trial](docs/kernel-trial.md) | The plan for the first code: what is built, the cases it must pass and the order |
 | [Decisions](docs/decisions/README.md) | The choices behind the design, each with its reasons |

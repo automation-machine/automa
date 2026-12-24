@@ -40,6 +40,7 @@ const machine = setup({
           inputs: { candidate: context.candidate },
           permissions: ['read'],
           binding: { candidate: context.candidate },
+          timeoutMs: 200,
           result: 'review.returned',
         }),
       },
@@ -74,6 +75,7 @@ const flow = defineFlow({
   },
 });
 
+const simulated = { name: 'scripted', harness: 'simulated', model: null };
 const input: Input = { candidate: 'abc123', attempts: 3 };
 const review = { candidate: 'abc123', findings: [{ file: 'src/a.ts', text: 'Unused import' }] };
 
@@ -96,7 +98,7 @@ test('the runner hands the task to the worker and records a valid result', async
   assert.equal(status, 'waiting');
   assert.equal(run.snapshot().value, 'deciding');
   assert.deepEqual(typesIn(file), ['run.started', 'review.returned']);
-  assert.deepEqual(readLog(file).entries[1]?.event, { ...review, type: 'review.returned' });
+  assert.deepEqual(readLog(file).entries[1]?.event, { ...review, type: 'review.returned', worker: simulated });
 });
 
 test('a task states its objective, inputs, permissions and the form of its result', async () => {
@@ -126,6 +128,7 @@ test('a worker that returns "done" takes the run nowhere', async () => {
   assert.equal(run.snapshot().value, 'stopped');
   assert.deepEqual(readLog(file).entries[1]?.event, {
     type: 'task.failed',
+    worker: simulated,
     role: 'reviewer',
     reason: 'invalid-result',
     issues: ['the result is not an object'],
@@ -159,6 +162,7 @@ test('a worker that fails is recorded and asked again', async () => {
   assert.equal(run.snapshot().value, 'deciding');
   assert.deepEqual(readLog(file).entries[1]?.event, {
     type: 'task.failed',
+    worker: simulated,
     role: 'reviewer',
     reason: 'worker-failed',
     issues: ['The model did not answer'],
@@ -188,6 +192,7 @@ test('a result that names another input than the task gave is rejected', async (
   assert.deepEqual(typesIn(file), ['run.started', 'task.failed', 'review.returned']);
   assert.deepEqual(readLog(file).entries[1]?.event, {
     type: 'task.failed',
+    worker: simulated,
     role: 'reviewer',
     reason: 'other-input',
     issues: ['candidate: the result names "def456", and the task was for "abc123"'],
@@ -199,6 +204,37 @@ test('a run about something the flow does not define is not started', () => {
 
   assert.throws(() => startRun(flow, log, { candidate: 'abc123', attempts: 0 }), /The input is not valid: attempts: /);
   assert.deepEqual(typesIn(file), []);
+});
+
+test('the log names the worker that performed a task, and a worker cannot name another', async () => {
+  const { file, log } = newLog();
+  const claimed = { ...review, worker: { name: 'someone-else', harness: 'person', model: null } };
+  const reviewer = Object.assign(() => claimed, { identity: { name: 'reviewer-1', harness: 'claude-code', model: 'claude-sonnet-5-6' } });
+  const plain = () => review;
+
+  await runSteps(startRun(flow, log, input), { workers: { reviewer } });
+  const other = newLog();
+  await runSteps(startRun(flow, other.log, input), { workers: { reviewer: plain } });
+
+  assert.deepEqual(readLog(file).entries[1]?.event.worker, { name: 'reviewer-1', harness: 'claude-code', model: 'claude-sonnet-5-6' });
+  assert.deepEqual(readLog(other.file).entries[1]?.event.worker, { name: 'reviewer', harness: 'function', model: null });
+});
+
+test('a worker that does not answer in time has failed, and is told to stop', async () => {
+  const { file, log } = newLog();
+  let stopped = false;
+  const slow = (_: unknown, { signal }: { signal: AbortSignal }) =>
+    new Promise((resolve) => {
+      signal.addEventListener('abort', () => (stopped = true));
+      setTimeout(() => resolve(review), 5_000).unref();
+    });
+  const run = startRun(flow, log, { ...input, attempts: 1 });
+
+  await runSteps(run, { workers: { reviewer: slow } });
+
+  assert.equal(run.snapshot().value, 'stopped');
+  assert.equal(stopped, true);
+  assert.deepEqual(readLog(file).entries[1]?.event.issues, ['The worker did not answer within 200 ms']);
 });
 
 test('a worker cannot choose which event its result becomes', async () => {
@@ -275,6 +311,17 @@ test('a role without a worker is a fault in the configuration, not an event', as
 
 test('a flow cannot define an event of the runtime', () => {
   assert.throws(() => defineFlow({ machine, input: z.null(), accepted: flow.accepted, events: { 'task.failed': z.strictObject({}) } }), /event of the runtime/);
+});
+
+test('only the runtime gives an event a worker, and only the result of a task has one', () => {
+  const { log } = newLog();
+  const run = startRun(flow, log, input);
+  const worker = { name: 'reviewer-1', harness: 'person', model: null };
+
+  assert.throws(() => run.record({ ...review, type: 'review.returned', worker: { name: 'reviewer-1' } }), /worker: expected a name, a harness and a model/);
+  assert.throws(() => run.record({ type: 'decision.answered', worker }), /worker: not a field of "decision.answered"/);
+  run.record({ ...review, type: 'review.returned', worker });
+  assert.equal(run.snapshot().value, 'deciding');
 });
 
 test('a flow names a final state as its accepted state', () => {

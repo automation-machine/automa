@@ -62,6 +62,7 @@ A state that asks for nothing waits for an event from outside.
 | `inputs` | What the worker works from |
 | `permissions` | What the worker may do, such as `read` |
 | `binding` | The inputs the result must name, such as the candidate |
+| `timeoutMs` | How long the worker may take. When the time is up, the runtime tells the worker to stop and records a failed task |
 | `result` | The event that a valid result becomes |
 
 The worker also receives `form`: the JSON Schema of that event's fields, which is the form its result must have. A worker gets a copy of the task, so it cannot change what the runtime holds.
@@ -73,7 +74,8 @@ A result is data. The runner makes it an event only when it is valid:
 - The task names the event. A worker cannot choose another by returning a `type`.
 - A result that is not valid by the event's definition is recorded as `task.failed` with reason `invalid-result` and what was wrong.
 - A result that names another input than the task's `binding` was produced from something else. It is recorded as `task.failed` with reason `other-input`. A review of another revision is rejected this way, however well formed it is.
-- A worker that fails is recorded as `task.failed` with reason `worker-failed`.
+- A worker that fails, or does not answer in time, is recorded as `task.failed` with reason `worker-failed`.
+- The runtime names the worker on the result: its name, its harness and its model. A worker cannot name another.
 
 The flow decides what a failure leads to. It counts failures in its own state and moves to a final state when the attempts the policy allows are used up, so the limit is visible in the statechart and in the log.
 
@@ -173,6 +175,10 @@ A log of an earlier run for an earlier candidate does not count and stays as his
 
 **What the check does not show.** It does not run the checks again, so it takes a recorded result as the log gives it. It does not verify who a judge was, because the identity is declared. Whoever can write to the branch can write a log, and a log that is consistent with the flow and the repository in every line passes. Protection against that comes from where the runtime runs and from signing, neither of which is built.
 
+## An agent as a worker
+
+An adapter connects the runtime to an agent harness. [The harness adapters](adapters.md) describes the two that exist, for Claude Code and OpenCode, and what the runtime does around them: the agent reads a copy of the candidate, and the runtime compares the copy with the commit afterwards.
+
 ## A simulated worker
 
 A simulated worker returns what a script says, turn by turn. The tests use it to make a worker misbehave in a known way, so the control rules are proven without a model ([DR-0010: Agents are replaceable workers](decisions/DR-0010-agents-are-replaceable-workers.md)).
@@ -193,6 +199,8 @@ A simulated worker returns what a script says, turn by turn. The tests use it to
 | `src/runtime/candidate.ts` | Recording the candidate |
 | `src/runtime/checks.ts` | Running the checks |
 | `src/runtime/host.ts` | Publishing a decision to the host |
+| `src/runtime/workspace.ts` | A worker that reads a candidate through an agent harness |
+| `src/adapters/` | The adapters for Claude Code and OpenCode |
 | `src/runtime/runs.ts` | Where the logs are kept, and the content of a candidate |
 | `src/runtime/integration.ts` | The integration check in a repository |
 | `src/flows/index.ts` | The flows Automa ships |

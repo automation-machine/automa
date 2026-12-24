@@ -78,7 +78,7 @@ test('every line the code writes is valid by the schema', () => {
   const log = openLog(file);
   log.append(runStarted(flow, { candidate: 'abc123' }));
   log.append({ type: 'review.returned', candidate: 'abc123' });
-  log.append({ type: 'task.failed', role: 'reviewer', reason: 'other-input', issues: ['candidate: expected string'] });
+  log.append({ type: 'task.failed', worker: { name: 'reviewer-1', harness: 'simulated', model: null }, role: 'reviewer', reason: 'other-input', issues: ['candidate: expected string'] });
   log.append(runStarted(defineFlow({
       machine: createMachine({ id: 'unversioned', initial: 'done', states: { done: { type: 'final' } } }),
       input: z.null(),
@@ -128,6 +128,7 @@ const broken: [string, unknown[]][] = [
   ['an answer by an unknown kind of judge', [start, { ...answered, event: { ...answered.event, by: { kind: 'robot', name: 'R2' } } }]],
   ['an answer to a request with one option', [start, { ...answered, event: { ...answered.event, request: { ...request, options: [request.options[0]] } } }]],
   ['an answer to a request with an unknown field', [start, { ...answered, event: { ...answered.event, request: { ...request, urgent: true } } }]],
+  ['a worker without a harness', [start, { ...next, event: { ...next.event, worker: { name: 'reviewer-1', model: null } } }]],
   ['a start without a run identifier', [{ ...start, event: { ...start.event, run: undefined } }]],
   ['a start without a flow', [{ ...start, event: { ...start.event, flow: undefined } }]],
 ];
