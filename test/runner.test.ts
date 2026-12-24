@@ -39,6 +39,7 @@ const machine = setup({
           objective: 'Review the candidate against its base',
           inputs: { candidate: context.candidate },
           permissions: ['read'],
+          binding: { candidate: context.candidate },
           result: 'review.returned',
         }),
       },
@@ -61,6 +62,7 @@ const machine = setup({
 
 const flow = defineFlow({
   machine,
+  input: z.strictObject({ candidate: z.string(), attempts: z.int().min(1) }),
   events: {
     'review.returned': z.strictObject({
       candidate: z.string(),
@@ -175,6 +177,29 @@ test('a step that fails repeatedly stops the run at the limit', async () => {
   assert.deepEqual(typesIn(file), ['run.started', 'task.failed', 'task.failed', 'task.failed']);
 });
 
+test('a result that names another input than the task gave is rejected', async () => {
+  const { file, log } = newLog();
+  const reviewer = scripted({ ...review, candidate: 'def456' }, review);
+  const run = startRun(flow, log, input);
+
+  await runSteps(run, { workers: { reviewer } });
+
+  assert.deepEqual(typesIn(file), ['run.started', 'task.failed', 'review.returned']);
+  assert.deepEqual(readLog(file).entries[1]?.event, {
+    type: 'task.failed',
+    role: 'reviewer',
+    reason: 'other-input',
+    issues: ['candidate: the result names "def456", and the task was for "abc123"'],
+  });
+});
+
+test('a run about something the flow does not define is not started', () => {
+  const { file, log } = newLog();
+
+  assert.throws(() => startRun(flow, log, { candidate: 'abc123', attempts: 0 }), /The input is not valid: attempts: /);
+  assert.deepEqual(typesIn(file), []);
+});
+
 test('a worker cannot choose which event its result becomes', async () => {
   const { file, log } = newLog();
   const run = startRun(flow, log, input);
@@ -248,7 +273,7 @@ test('a role without a worker is a fault in the configuration, not an event', as
 });
 
 test('a flow cannot define an event of the runtime', () => {
-  assert.throws(() => defineFlow({ machine, events: { 'task.failed': z.strictObject({}) } }), /event of the runtime/);
+  assert.throws(() => defineFlow({ machine, input: z.null(), events: { 'task.failed': z.strictObject({}) } }), /event of the runtime/);
 });
 
 test('a log that already holds a run cannot start another', () => {

@@ -161,9 +161,10 @@
           "minLength": 1
         },
         "reason": {
-          "description": "Whether the worker returned a result that was not valid, or failed to return one.",
+          "description": "What went wrong: the result was not valid, it named other inputs than the task gave, or the worker returned none.",
           "enum": [
             "invalid-result",
+            "other-input",
             "worker-failed"
           ]
         },

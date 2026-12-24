@@ -54,6 +54,7 @@ const machine = setup({
 
 const flow = defineFlow({
   machine,
+  input: z.strictObject({ candidate: z.string() }),
   events: {
     'review.returned': z.strictObject({ candidate: z.string() }),
     'judge.approved': z.strictObject({}),
@@ -168,10 +169,17 @@ test('a flow that starts an actor itself is refused', () => {
       initial: 'reviewing',
       states: { reviewing: { invoke: { src: fromPromise(async () => 'reviewed') } } },
     }),
+    input: z.null(),
     events: {},
   });
 
   assert.throws(() => replay(starting, entriesOf(runStarted(starting))), /starts nothing itself/);
+});
+
+test('a run about something the flow does not define is refused', () => {
+  const entries = entriesOf(runStarted(flow, { candidate: 42 }));
+
+  assert.throws(() => replay(flow, entries), { name: 'ReplayError', seq: 0, message: /the input is not valid: candidate: / });
 });
 
 test('a log in another format is refused', () => {

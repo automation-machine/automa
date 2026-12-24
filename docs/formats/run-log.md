@@ -39,7 +39,7 @@ The runtime records `task.failed` when a worker's task gave no valid result.
 | Field of `task.failed` | Meaning |
 |---|---|
 | `role` | The role the task was for |
-| `reason` | `invalid-result` when the worker returned a result that was not valid, `worker-failed` when it returned none |
+| `reason` | `invalid-result` when the worker returned a result that was not valid, `other-input` when the result named other inputs than the task gave, `worker-failed` when the worker returned none |
 | `issues` | What was wrong, as a list of texts |
 
 ## Other events

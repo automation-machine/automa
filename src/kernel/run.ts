@@ -2,7 +2,7 @@
 // is whatever its log replays to, and the only way to change it is to record
 // an event that is valid and that the flow allows.
 import type { AnyMachineSnapshot } from 'xstate';
-import { checkEvent } from './flow.ts';
+import { checkEvent, checkInput } from './flow.ts';
 import type { Flow } from './flow.ts';
 import type { FlowEvent, Log } from './log.ts';
 import { advance, begin, replay, runStarted } from './replay.ts';
@@ -27,6 +27,8 @@ export class EventRefused extends Error {
 /** Starts a run in an empty log. */
 export function startRun(flow: Flow, log: Log, input?: unknown): Run {
   if (log.entries().length > 0) throw new Error('The log already holds a run');
+  const checked = checkInput(flow, input ?? null);
+  if (!checked.ok) throw new EventRefused(`The input is not valid: ${checked.issues.join('; ')}`);
   const { snapshot, decision } = begin(flow, log.append(runStarted(flow, input)));
   return open(flow, log, snapshot, [decision]);
 }

@@ -1,0 +1,61 @@
+// A small Git repository for a test: a base on `main` whose check passes, and
+// whatever the test commits on top of it.
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+
+const identity = {
+  GIT_AUTHOR_NAME: 'Test',
+  GIT_AUTHOR_EMAIL: 'test@example.invalid',
+  GIT_COMMITTER_NAME: 'Test',
+  GIT_COMMITTER_EMAIL: 'test@example.invalid',
+};
+
+/** The check of the test repository: it passes when value.txt says "ok". */
+const checkScript = `import { readFileSync } from 'node:fs';
+const value = readFileSync('value.txt', 'utf8').trim();
+if (value !== 'ok') {
+  console.error('value.txt says ' + value);
+  process.exit(1);
+}
+console.log('value.txt says ok');
+`;
+
+export const passingCheck = { name: 'value', command: [process.execPath, 'check.mjs'], timeoutMs: 30_000 };
+
+export type Repository = {
+  directory: string;
+  git(...args: string[]): string;
+  write(path: string, text: string): void;
+  /** Commits everything and returns the commit. */
+  commit(message: string): string;
+};
+
+export function newRepository(): Repository {
+  const directory = mkdtempSync(join(tmpdir(), 'automa-repo-'));
+  const repository: Repository = {
+    directory,
+    git: (...args) =>
+      execFileSync('git', ['-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false', ...args], {
+        cwd: directory,
+        encoding: 'utf8',
+        env: { ...process.env, ...identity },
+        stdio: ['ignore', 'pipe', 'pipe'],
+      }).trim(),
+    write(path, text) {
+      mkdirSync(dirname(join(directory, path)), { recursive: true });
+      writeFileSync(join(directory, path), text);
+    },
+    commit(message) {
+      repository.git('add', '--all');
+      repository.git('commit', '--quiet', '--message', message);
+      return repository.git('rev-parse', 'HEAD');
+    },
+  };
+  repository.git('init', '--quiet', '--initial-branch', 'main');
+  repository.write('check.mjs', checkScript);
+  repository.write('value.txt', 'ok\n');
+  repository.commit('Base');
+  return repository;
+}

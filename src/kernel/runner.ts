@@ -2,7 +2,9 @@
 // the result to the run as an event. A worker's result is data. It becomes
 // the event the task named only when it is valid by that event's definition.
 import { checkEvent, eventSchemas, readTask, TASK, TASK_FAILED } from './flow.ts';
-import type { Task } from './flow.ts';
+import type { Task, TaskFailed } from './flow.ts';
+import type { FlowEvent } from './log.ts';
+import { EventRefused } from './run.ts';
 import type { Run } from './run.ts';
 
 /** A task as a worker receives it, with the form its result must have as JSON Schema. */
@@ -11,9 +13,17 @@ export type WorkerTask = Task & { form: Record<string, unknown> | null };
 /** Whoever performs a task: a person, an agent in any harness, or a program. */
 export type Worker = (task: WorkerTask) => unknown;
 
+/**
+ * Trusted code of the runtime that performs one effect, such as running the
+ * required checks, and returns what it found as an event.
+ */
+export type Performer = (params: unknown) => FlowEvent | Promise<FlowEvent>;
+
 export type RunnerOptions = {
   /** The worker that takes each role. */
   workers: Record<string, Worker>;
+  /** The code that performs each effect other than a task. */
+  performers?: Record<string, Performer>;
 };
 
 /** The flow or the configuration is wrong, so the runner cannot take the next step. */
@@ -34,7 +44,19 @@ export async function runSteps(run: Run, options: RunnerOptions): Promise<'done'
 
     const state = JSON.stringify(run.snapshot().value);
     if (effects.length > 1) throw new RunnerError(`State ${state} asks for ${effects.length} effects, and a step has one`);
-    if (effect.type !== TASK) throw new RunnerError(`State ${state} asks for "${effect.type}", which the runtime cannot perform`);
+    if (effect.type !== TASK) {
+      const performers = options.performers ?? {};
+      const performer = Object.hasOwn(performers, effect.type) ? performers[effect.type] : undefined;
+      if (performer === undefined) throw new RunnerError(`State ${state} asks for "${effect.type}", which the runtime cannot perform`);
+      const event = await performer(effect.params);
+      try {
+        run.record(event);
+      } catch (error) {
+        if (!(error instanceof EventRefused)) throw error;
+        throw new RunnerError(`"${effect.type}" returned an event that was refused. ${error.message}`);
+      }
+      continue;
+    }
 
     const read = readTask(run.flow, effect.params);
     if (!read.ok) throw new RunnerError(`State ${state} asks for a task that is not valid: ${read.issues.join('; ')}`);
@@ -46,7 +68,7 @@ export async function runSteps(run: Run, options: RunnerOptions): Promise<'done'
 }
 
 async function performTask(run: Run, task: Task, worker: Worker): Promise<void> {
-  const failed = (reason: 'invalid-result' | 'worker-failed', issues: string[]) =>
+  const failed = (reason: TaskFailed['reason'], issues: string[]) =>
     run.record({ type: TASK_FAILED, role: task.role, reason, issues });
 
   let result: unknown;
@@ -64,6 +86,14 @@ async function performTask(run: Run, task: Task, worker: Worker): Promise<void> 
   const checked = checkEvent(run.flow, { ...result, type: task.result });
   if (!checked.ok) {
     failed('invalid-result', checked.issues);
+    return;
+  }
+  // A result must name the inputs it was produced from.
+  const other = Object.entries(task.binding)
+    .filter(([field, value]) => checked.event[field] !== value)
+    .map(([field, value]) => `${field}: the result names ${JSON.stringify(checked.event[field])}, and the task was for ${JSON.stringify(value)}`);
+  if (other.length > 0) {
+    failed('other-input', other);
     return;
   }
   run.record(checked.event);

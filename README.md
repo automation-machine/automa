@@ -2,7 +2,7 @@
 
 Automa runs software development as flows. A flow is a program-controlled route through a piece of work: a runtime decides which step is allowed next, calls an agent or a person for the work inside the step, runs the required checks itself, and records each transition. Agents and models can be replaced without changing the rules of the flow.
 
-**Status.** This repository starts from scratch on December 23, 2026. It holds the foundation documents and the first parts of the kernel: the log of a run, its replay and a step runner that is proven with a simulated worker. There is no shipped flow and no release yet.
+**Status.** This repository starts from scratch on December 23, 2026. It holds the foundation documents and the first parts of the kernel: the log of a run, its replay, a step runner, and a PR review flow that runs with a simulated worker up to the point where a judge decides. There is no release yet.
 
 ## Working on Automa
 

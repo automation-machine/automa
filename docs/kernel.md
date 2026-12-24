@@ -1,6 +1,6 @@
 # How the kernel runs a flow
 
-The kernel is the smallest part of the runtime: it keeps the log of a run, decides from the flow which step is allowed next, hands a worker the task of that step and records what came back. This document describes the kernel as it is built so far. [The kernel and its first trial](kernel-trial.md) lists what is still to come.
+The kernel is the smallest part of the runtime: it keeps the log of a run, decides from the flow which step is allowed next, hands a worker the task of that step and records what came back. Around it, the runtime has the code that works in a repository: recording the candidate and running the checks. This document describes both as they are built so far. [The kernel and its first trial](kernel-trial.md) lists what is still to come.
 
 ## One step
 
@@ -8,6 +8,8 @@ The kernel is the smallest part of the runtime: it keeps the log of a run, decid
 flowchart TB
   S["Runtime: rebuilds the state from the log"] --> E["Runtime: reads the effect the state asks for"]
   E -- "no effect" --> Q(["waits for an event from outside"])
+  E -- "work for the runtime" --> P["Runtime: performs it, such as running the checks"]
+  P --> R
   E -- "a task" --> W["Worker: performs the task and returns a result"]
   W --> V["Runtime: validates the result against the event the task named"]
   V -- "valid" --> R["Runtime: records the event and takes the transition"]
@@ -16,7 +18,7 @@ flowchart TB
   F --> E
   classDef runtime fill:#bfdbfe,color:#000
   classDef worker fill:#fde68a,color:#000
-  class S,E,V,R,F runtime
+  class S,E,P,V,R,F runtime
   class W worker
 ```
 
@@ -24,9 +26,10 @@ The loop ends when the flow reaches a final state.
 
 ## A flow
 
-A flow is a TypeScript file that gives the kernel two things: an XState statechart, and one definition of each event the flow accepts.
+A flow is a TypeScript file that gives the kernel three things: an XState statechart, a definition of what a run is about, and one definition of each event the flow accepts. `src/flows/pr-review.ts` is the first.
 
 - **The statechart** has an identifier and a version. A run records both when it starts and is replayed only against the same ones.
+- **The input definition** describes what a run is about, such as the names of a candidate and its base. A run is not started on an input that is not valid.
 - **An event definition** describes the fields an event has beside its `type`. The kernel validates every event against its definition before it records it, and again in a replay. An event the flow does not define is refused.
 
 A definition is any validator that follows [Standard Schema](https://standardschema.dev), so the kernel depends on no schema library ([DR-0013: The kernel validates events through Standard Schema](decisions/DR-0013-the-kernel-validates-events-through-standard-schema.md)). The same definition gives the TypeScript type of the event, its validation and, where the library supports it, its JSON Schema.
@@ -37,11 +40,13 @@ A state asks the runtime for work through an effect: an entry action with a name
 
 A flow starts nothing itself. A statechart that uses XState's own actors, delays or messages is refused, because the runtime would not control them and a replay could not compare them.
 
-The kernel performs one effect so far.
+| Effect | Who performs it | What happens |
+|---|---|---|
+| `task` | A worker | The runner hands the task to the worker that takes its role, and records the result |
+| `candidate` | The runtime | Records the commits that the names of the candidate and the base stand for, and the files the candidate changes |
+| `checks` | The runtime | Runs the required checks on the candidate and records the evidence |
 
-| Effect | What the runtime does |
-|---|---|
-| `task` | Hands the task to the worker that takes its role, and records the result |
+The kernel knows `task`. The other effects are performed by trusted code of the runtime that the runner is given, and each returns one event. More effects are added the same way.
 
 A state that asks for nothing waits. The run continues when an event arrives from outside, such as a judge's answer.
 
@@ -53,6 +58,7 @@ A state that asks for nothing waits. The run continues when an event arrives fro
 | `objective` | What the worker is to achieve |
 | `inputs` | What the worker works from |
 | `permissions` | What the worker may do, such as `read` |
+| `binding` | The inputs the result must name, such as the candidate |
 | `result` | The event that a valid result becomes |
 
 The worker also receives `form`: the JSON Schema of that event's fields, which is the form its result must have. A worker gets a copy of the task, so it cannot change what the runtime holds.
@@ -63,11 +69,26 @@ A result is data. The runner makes it an event only when it is valid:
 
 - The task names the event. A worker cannot choose another by returning a `type`.
 - A result that is not valid by the event's definition is recorded as `task.failed` with reason `invalid-result` and what was wrong.
+- A result that names another input than the task's `binding` was produced from something else. It is recorded as `task.failed` with reason `other-input`. A review of another revision is rejected this way, however well formed it is.
 - A worker that fails is recorded as `task.failed` with reason `worker-failed`.
 
 The flow decides what a failure leads to. It counts failures in its own state and moves to a final state when the attempts are used up, so the limit is visible in the statechart and in the log.
 
 A role without a worker, a task that is not valid, and an effect the runtime cannot perform are faults in the flow or the configuration. The runner stops with an error and records nothing.
+
+## The candidate
+
+A run is given names, such as a branch and the branch it is compared with. Its first step records the commits those names stand for. Every later step refers to the commits, so a branch that moves during the run does not change what was reviewed and tested. The trial identifies a candidate by its commit only.
+
+## Checks and evidence
+
+The runtime runs the required checks itself. It writes the files of the candidate's commit to a directory of its own and runs each command there, so the result says nothing about files a worker left uncommitted, and the repository's working tree and index are not touched.
+
+The evidence is the event the checks return. It names the commit, and for each check the command, the exit code as the command returned it, whether it ran out of time, and the end of its output. A check that cannot start or does not finish in time has failed. What a worker says about a result is not evidence: a flow moves on only from the runtime's own event.
+
+The evidence also says whether the commands were isolated from the rest of the machine. They are not yet, and the record says so.
+
+Evidence is kept in the log, so there is one record of a run and a replay reads the same evidence the run acted on.
 
 ## A run
 
@@ -89,3 +110,6 @@ A simulated worker returns what a script says, turn by turn. The tests use it to
 | `src/kernel/run.ts` | Starting and resuming a run, and recording an event |
 | `src/kernel/runner.ts` | The step runner |
 | `src/kernel/simulated.ts` | The simulated worker |
+| `src/runtime/candidate.ts` | Recording the candidate |
+| `src/runtime/checks.ts` | Running the checks |
+| `src/flows/pr-review.ts` | The PR review flow |

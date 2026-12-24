@@ -27,12 +27,15 @@ export type Schema = {
     readonly version: 1;
     readonly vendor: string;
     readonly validate: (value: unknown) => Validated | Promise<Validated>;
+    readonly types?: { readonly input: unknown; readonly output: unknown } | undefined;
     readonly jsonSchema?: { readonly input: (options: { target: 'draft-2020-12' }) => Record<string, unknown> };
   };
 };
 
 export type Flow = {
   machine: AnyStateMachine;
+  /** What a run of the flow is about. */
+  input: Schema;
   /** The events the flow accepts, by type. Each definition covers the fields beside `type`. */
   events: Record<string, Schema>;
 };
@@ -40,15 +43,32 @@ export type Flow = {
 /**
  * What the runtime hands a worker inside a step. `result` names the event
  * that a valid result becomes; the definition of that event is the form of
- * the result.
+ * the result. `binding` holds the inputs the result must name: a result that
+ * names another value was produced from something else and is rejected.
  */
 export type Task = {
   role: string;
   objective: string;
   inputs: Record<string, unknown>;
   permissions: string[];
+  binding: Record<string, string>;
   result: string;
 };
+
+export type TaskFailed = {
+  type: typeof TASK_FAILED;
+  role: string;
+  reason: 'invalid-result' | 'other-input' | 'worker-failed';
+  issues: string[];
+};
+
+/** The events a statechart can receive, as types, from the definitions of a flow. */
+export type EventOf<Events extends Record<string, Schema>> =
+  | { [Type in keyof Events & string]: { type: Type } & Output<Events[Type]> }[keyof Events & string]
+  | TaskFailed;
+
+/** The type a definition validates to. */
+export type Output<Definition extends Schema> = NonNullable<Definition['~standard']['types']>['output'];
 
 /** The effects a flow can ask for. Spread into the actions of the statechart; the runtime performs them. */
 export const effects = {
@@ -73,11 +93,22 @@ export function checkEvent(flow: Flow, event: FlowEvent): Checked {
   const schema = Object.hasOwn(flow.events, type) ? flow.events[type] : undefined;
   if (schema === undefined) return { ok: false, issues: [`the flow defines no event "${type}"`] };
 
-  const result = schema['~standard'].validate(fields);
-  if (result instanceof Promise) throw new Error(`The definition of "${type}" validates asynchronously, which a replay cannot use`);
-  if (result.issues !== undefined) return { ok: false, issues: result.issues.map(describeIssue) };
+  const result = validate(schema, fields, `"${type}"`);
+  if (!result.ok) return result;
   if (!isRecord(result.value)) return { ok: false, issues: ['the fields of an event are an object'] };
   return { ok: true, event: { ...result.value, type } };
+}
+
+/** Checks what a run is about against the flow's definition of its input. */
+export function checkInput(flow: Flow, input: unknown): { ok: true; value: unknown } | { ok: false; issues: string[] } {
+  return validate(flow.input, input, 'the input');
+}
+
+function validate(schema: Schema, value: unknown, what: string): { ok: true; value: unknown } | { ok: false; issues: string[] } {
+  const result = schema['~standard'].validate(value);
+  if (result instanceof Promise) throw new Error(`The definition of ${what} validates asynchronously, which a replay cannot use`);
+  if (result.issues !== undefined) return { ok: false, issues: result.issues.map(describeIssue) };
+  return { ok: true, value: result.value };
 }
 
 /** The JSON Schema of the fields of each event of a flow, or null where a definition cannot give one. */
@@ -98,6 +129,9 @@ export function readTask(flow: Flow, params: unknown): { ok: true; task: Task } 
   if (typeof task.objective !== 'string' || task.objective === '') issues.push('objective: expected text');
   if (!isRecord(task.inputs)) issues.push('inputs: expected an object');
   if (!isTextList(task.permissions)) issues.push('permissions: expected a list of names');
+  if (!isRecord(task.binding) || !Object.values(task.binding).every((value) => typeof value === 'string')) {
+    issues.push('binding: expected an object of texts');
+  }
   if (typeof task.result !== 'string' || !Object.hasOwn(flow.events, task.result)) {
     issues.push('result: expected an event the flow defines');
   }
@@ -108,7 +142,9 @@ function checkTaskFailed(fields: Record<string, unknown>): Checked {
   const { role, reason, issues, ...rest } = fields;
   const found: string[] = [];
   if (typeof role !== 'string' || role === '') found.push('role: expected a name');
-  if (reason !== 'invalid-result' && reason !== 'worker-failed') found.push('reason: expected "invalid-result" or "worker-failed"');
+  if (reason !== 'invalid-result' && reason !== 'other-input' && reason !== 'worker-failed') {
+    found.push('reason: expected "invalid-result", "other-input" or "worker-failed"');
+  }
   if (!isTextList(issues)) found.push('issues: expected a list of texts');
   for (const key of Object.keys(rest)) found.push(`${key}: not a field of "${TASK_FAILED}"`);
   return found.length > 0 ? { ok: false, issues: found } : { ok: true, event: { type: TASK_FAILED, role, reason, issues } };

@@ -2,7 +2,7 @@
 // computes: it calls no worker, runs no check and reads no clock.
 import { initialTransition, transition } from 'xstate';
 import type { AnyMachineSnapshot, StateValue } from 'xstate';
-import { checkEvent, RUN_STARTED } from './flow.ts';
+import { checkEvent, checkInput, RUN_STARTED } from './flow.ts';
 import type { Flow } from './flow.ts';
 import { LOG_FORMAT } from './log.ts';
 import type { FlowEvent, LogEntry } from './log.ts';
@@ -68,7 +68,9 @@ export function begin(flow: Flow, entry: LogEntry): { snapshot: AnyMachineSnapsh
   if (start.flow !== id || start.version !== (version ?? null)) {
     throw new ReplayError(entry.seq, `the run follows ${describe(start.flow, start.version)}, not ${describe(id, version)}`);
   }
-  const [snapshot, actions] = initialTransition(flow.machine, start.input);
+  const input = checkInput(flow, start.input);
+  if (!input.ok) throw new ReplayError(entry.seq, `the input is not valid: ${input.issues.join('; ')}`);
+  const [snapshot, actions] = initialTransition(flow.machine, input.value);
   return { snapshot, decision: { seq: entry.seq, event: start.type, from: null, to: snapshot.value, effects: actions.map(toEffect) } };
 }
 
