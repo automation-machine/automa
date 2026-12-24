@@ -9,7 +9,7 @@ import { test } from 'node:test';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import { createMachine } from 'xstate';
 import { z } from 'zod';
-import { defineFlow } from '../src/kernel/flow.ts';
+import { checkEvent, defineFlow } from '../src/kernel/flow.ts';
 import { LOG_FORMAT, openLog, readLog } from '../src/kernel/log.ts';
 import { replay, runStarted } from '../src/kernel/replay.ts';
 
@@ -46,6 +46,26 @@ function rejectedByCode(lines: unknown[]): boolean {
 }
 
 const start = { seq: 0, at: '2026-12-24T10:00:00.000Z', event: runStarted(flow, { candidate: 'abc123' }) };
+const request = {
+  point: 'approval',
+  title: 'Approve the review',
+  question: 'Is the candidate acceptable?',
+  options: [
+    { id: 'approve', label: 'Approve', effect: 'The run ends as approved.' },
+    { id: 'reject', label: 'Reject', effect: 'The run ends as rejected.' },
+  ],
+  evidence: { candidate: 'abc123' },
+  risks: [],
+  recommendation: { option: 'approve', reason: 'Every check passed.' },
+  binding: { candidate: 'abc123' },
+  mode: 'ask',
+  judges: ['person'],
+};
+const answered = {
+  seq: 1,
+  at: '2026-12-24T10:00:09.000Z',
+  event: { type: 'decision.answered', request, option: 'approve', by: { kind: 'person', name: 'Ada' }, through: 'cli', reason: 'It is fine.' },
+};
 const next = { seq: 1, at: '2026-12-24T10:00:07.412Z', event: { type: 'review.returned', candidate: 'abc123' } };
 
 test('the schema is for the format the code writes', () => {
@@ -67,6 +87,11 @@ test('every line the code writes is valid by the schema', () => {
   assert.equal(valid(JSON.parse(lines[1] ?? '')), true, JSON.stringify(valid.errors));
   assert.equal(valid(JSON.parse(lines[2] ?? '')), true, JSON.stringify(valid.errors));
   assert.equal(valid({ ...JSON.parse(lines[3] ?? ''), seq: 0 }), true, JSON.stringify(valid.errors));
+});
+
+test('an answer as the code checks it is valid by the schema', () => {
+  assert.equal(valid(answered), true, JSON.stringify(valid.errors));
+  assert.deepEqual(checkEvent(flow, answered.event), { ok: true, event: answered.event });
 });
 
 test('the example in the format document is a valid log', () => {
@@ -93,6 +118,10 @@ const broken: [string, unknown[]][] = [
   ['a start in another format', [{ ...start, event: { ...start.event, format: 2 } }]],
   ['a failed task without a reason', [start, { ...next, event: { type: 'task.failed', role: 'reviewer', issues: [] } }]],
   ['a failed task with an unknown field', [start, { ...next, event: { type: 'task.failed', role: 'reviewer', reason: 'worker-failed', issues: [], by: 'me' } }]],
+  ['an answer without a reason', [start, { ...answered, event: { ...answered.event, reason: undefined } }]],
+  ['an answer by an unknown kind of judge', [start, { ...answered, event: { ...answered.event, by: { kind: 'robot', name: 'R2' } } }]],
+  ['an answer to a request with one option', [start, { ...answered, event: { ...answered.event, request: { ...request, options: [request.options[0]] } } }]],
+  ['an answer to a request with an unknown field', [start, { ...answered, event: { ...answered.event, request: { ...request, urgent: true } } }]],
   ['a start without a flow', [{ ...start, event: { ...start.event, flow: undefined } }]],
 ];
 

@@ -104,6 +104,36 @@
           }
         }
       }
+    },
+    {
+      "description": "The runtime records this when a judge answers a decision request.",
+      "if": {
+        "type": "object",
+        "required": [
+          "event"
+        ],
+        "properties": {
+          "event": {
+            "type": "object",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "const": "decision.answered"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "type": "object",
+        "properties": {
+          "event": {
+            "$ref": "#/$defs/decisionAnswered"
+          }
+        }
+      }
     }
   ],
   "$defs": {
@@ -173,6 +203,177 @@
           "type": "array",
           "items": {
             "type": "string"
+          }
+        }
+      }
+    },
+    "decisionAnswered": {
+      "type": "object",
+      "required": [
+        "type",
+        "request",
+        "option",
+        "by",
+        "through",
+        "reason"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "decision.answered"
+        },
+        "request": {
+          "$ref": "#/$defs/decisionRequest"
+        },
+        "option": {
+          "description": "The id of the option the judge chose.",
+          "type": "string",
+          "minLength": 1
+        },
+        "by": {
+          "description": "Who answered. The identity is declared, not verified.",
+          "type": "object",
+          "required": [
+            "kind",
+            "name"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "enum": [
+                "person",
+                "agent",
+                "policy"
+              ]
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "through": {
+          "description": "How the answer arrived, such as a command or a policy.",
+          "type": "string",
+          "minLength": 1
+        },
+        "reason": {
+          "description": "Why the judge chose the option.",
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "decisionRequest": {
+      "description": "What a judge decides from.",
+      "type": "object",
+      "required": [
+        "point",
+        "title",
+        "question",
+        "options",
+        "evidence",
+        "risks",
+        "recommendation",
+        "binding",
+        "mode",
+        "judges"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "point": {
+          "description": "The control point of the flow.",
+          "type": "string",
+          "minLength": 1
+        },
+        "title": {
+          "description": "A title a reader understands without knowing an identifier.",
+          "type": "string",
+          "minLength": 1
+        },
+        "question": {
+          "type": "string",
+          "minLength": 1
+        },
+        "options": {
+          "description": "The choices, each with what follows from it.",
+          "type": "array",
+          "minItems": 2,
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "label",
+              "effect"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "label": {
+                "type": "string",
+                "minLength": 1
+              },
+              "effect": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        },
+        "evidence": {
+          "description": "What the run established, as the flow defines it.",
+          "type": "object"
+        },
+        "risks": {
+          "description": "What the judge should know could be wrong.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "recommendation": {
+          "type": "object",
+          "required": [
+            "option",
+            "reason"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "option": {
+              "type": "string",
+              "minLength": 1
+            },
+            "reason": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "binding": {
+          "description": "What the answer is bound to, such as the candidate.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "mode": {
+          "description": "Whether a judge is asked, or the policy may take the recommendation when no risk is listed.",
+          "enum": [
+            "ask",
+            "auto"
+          ]
+        },
+        "judges": {
+          "description": "Who may answer when a judge is asked.",
+          "type": "array",
+          "items": {
+            "enum": [
+              "person",
+              "agent"
+            ]
           }
         }
       }

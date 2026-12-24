@@ -1,0 +1,7 @@
+# Every text file is UTF-8 with LF line endings. A test enforces it.
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true

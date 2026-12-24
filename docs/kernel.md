@@ -7,7 +7,8 @@ The kernel is the smallest part of the runtime: it keeps the log of a run, decid
 ```mermaid
 flowchart TB
   S["Runtime: rebuilds the state from the log"] --> E["Runtime: reads the effect the state asks for"]
-  E -- "no effect" --> Q(["waits for an event from outside"])
+  E -- "a decision the policy may not take" --> Q(["waits for a judge"])
+  E -- "a decision the policy may take" --> R
   E -- "work for the runtime" --> P["Runtime: performs it, such as running the checks"]
   P --> R
   E -- "a task" --> W["Worker: performs the task and returns a result"]
@@ -22,7 +23,7 @@ flowchart TB
   class W worker
 ```
 
-The loop ends when the flow reaches a final state.
+The loop ends when the flow reaches a final state. The diagram of a flow itself is generated from its statechart, so it cannot say something else than the flow does; see [the PR review flow](flows/pr-review.md).
 
 ## A flow
 
@@ -43,12 +44,13 @@ A flow starts nothing itself. A statechart that uses XState's own actors, delays
 | Effect | Who performs it | What happens |
 |---|---|---|
 | `task` | A worker | The runner hands the task to the worker that takes its role, and records the result |
-| `candidate` | The runtime | Records the commits that the names of the candidate and the base stand for, and the files the candidate changes |
+| `decision` | A judge | The run waits at a control point until a judge answers the decision request, or the policy answers it |
+| `candidate` | The runtime | Records the commits that the names of the candidate and the base stand for, the files the candidate changes, and the policy of the base |
 | `checks` | The runtime | Runs the required checks on the candidate and records the evidence |
 
-The kernel knows `task`. The other effects are performed by trusted code of the runtime that the runner is given, and each returns one event. More effects are added the same way.
+The kernel knows `task` and `decision`. The other effects are performed by trusted code of the runtime that the runner is given, and each returns one event. More effects are added the same way.
 
-A state that asks for nothing waits. The run continues when an event arrives from outside, such as a judge's answer.
+A state that asks for nothing waits for an event from outside.
 
 ## A task
 
@@ -72,7 +74,7 @@ A result is data. The runner makes it an event only when it is valid:
 - A result that names another input than the task's `binding` was produced from something else. It is recorded as `task.failed` with reason `other-input`. A review of another revision is rejected this way, however well formed it is.
 - A worker that fails is recorded as `task.failed` with reason `worker-failed`.
 
-The flow decides what a failure leads to. It counts failures in its own state and moves to a final state when the attempts are used up, so the limit is visible in the statechart and in the log.
+The flow decides what a failure leads to. It counts failures in its own state and moves to a final state when the attempts the policy allows are used up, so the limit is visible in the statechart and in the log.
 
 A role without a worker, a task that is not valid, and an effect the runtime cannot perform are faults in the flow or the configuration. The runner stops with an error and records nothing.
 
@@ -89,6 +91,40 @@ The evidence is the event the checks return. It names the commit, and for each c
 The evidence also says whether the commands were isolated from the rest of the machine. They are not yet, and the record says so.
 
 Evidence is kept in the log, so there is one record of a run and a replay reads the same evidence the run acted on.
+
+## The policy
+
+A project chooses the settings of a flow in a policy: a JSON file in the repository ([DR-0015: A policy is a JSON file read from the base](decisions/DR-0015-a-policy-is-a-json-file-read-from-the-base.md)). The runtime reads it from the base commit when it records the candidate, and the content goes into the log. The required checks, the limit on attempts and who may judge all come from there.
+
+A candidate that changes the policy is judged by the policy of the base, and the decision request lists the change as a risk.
+
+## A control point
+
+A control point is a state that asks for a decision. Its decision request is what a judge decides from:
+
+| Field | Meaning |
+|---|---|
+| `point` | The control point of the flow, such as `approval` |
+| `title`, `question` | What is asked, for a reader who knows no identifier |
+| `options` | The choices, each with what follows from it |
+| `evidence` | What the run established: for a review, the commits, the files, the review and the results of the checks |
+| `risks` | What could be wrong with trusting the evidence, such as a candidate that changes the test basis |
+| `recommendation` | One of the options, with the reason |
+| `binding` | What the answer is bound to: the candidate, the base and the policy |
+| `mode`, `judges` | From the policy: whether a judge is asked, and who may answer |
+
+The request is not stored on its own. It is what the current state asks for, so it is rebuilt from the log, and a list of pending requests is the list of runs that wait at a control point.
+
+**The answer is an event that holds the request it answers**, the chosen option, who answered and through what, and the reason. One line of the log therefore shows what a judge saw and what the judge chose. The runtime refuses an answer when:
+
+- its request is not the one the current state asks with, so an answer for an earlier candidate cannot be given again,
+- the option is not one of the request's,
+- the kind of judge is not one the policy names, or
+- it has no reason.
+
+**The policy answers only in `auto` mode, and only a request that lists no risk.** It takes the recommendation and is recorded like any other judge, as the kind `policy`. A request with a risk waits for a judge in either mode.
+
+**An approval is confirmed before it counts.** After an approval, the flow records the candidate again. If the candidate, the base or the policy is no longer what the judge approved, the approval does not apply: the run goes back to the review with the new candidate, and the log keeps the earlier answer with the request it was given for.
 
 ## A run
 
@@ -108,8 +144,11 @@ A simulated worker returns what a script says, turn by turn. The tests use it to
 | `src/kernel/flow.ts` | A flow, its event definitions, the task and the events of the runtime |
 | `src/kernel/replay.ts` | Rebuilding the state and the decisions from a log |
 | `src/kernel/run.ts` | Starting and resuming a run, and recording an event |
+| `src/kernel/decision.ts` | The decision request and the answer |
 | `src/kernel/runner.ts` | The step runner |
+| `src/kernel/diagram.ts` | Drawing a flow as a diagram |
 | `src/kernel/simulated.ts` | The simulated worker |
 | `src/runtime/candidate.ts` | Recording the candidate |
 | `src/runtime/checks.ts` | Running the checks |
-| `src/flows/pr-review.ts` | The PR review flow |
+| `src/flows/pr-review.ts` | The PR review flow and its policy |
+| `src/flows/document.ts` | The generated documents of the flows |

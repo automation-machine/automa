@@ -1,10 +1,11 @@
 // The step runner: it performs what the current state asks for and returns
 // the result to the run as an event. A worker's result is data. It becomes
 // the event the task named only when it is valid by that event's definition.
+import { DECISION } from './decision.ts';
 import { checkEvent, eventSchemas, readTask, TASK, TASK_FAILED } from './flow.ts';
 import type { Task, TaskFailed } from './flow.ts';
 import type { FlowEvent } from './log.ts';
-import { EventRefused } from './run.ts';
+import { answerDecision, EventRefused, pendingDecision } from './run.ts';
 import type { Run } from './run.ts';
 
 /** A task as a worker receives it, with the form its result must have as JSON Schema. */
@@ -32,8 +33,9 @@ export class RunnerError extends Error {
 }
 
 /**
- * Takes steps until the run reaches a final state, or until its state asks
- * for nothing and waits for an event from outside.
+ * Takes steps until the run reaches a final state, or until it waits: at a
+ * control point for a judge, or in a state that asks for nothing for an event
+ * from outside.
  */
 export async function runSteps(run: Run, options: RunnerOptions): Promise<'done' | 'waiting'> {
   for (;;) {
@@ -44,6 +46,17 @@ export async function runSteps(run: Run, options: RunnerOptions): Promise<'done'
 
     const state = JSON.stringify(run.snapshot().value);
     if (effects.length > 1) throw new RunnerError(`State ${state} asks for ${effects.length} effects, and a step has one`);
+    if (effect.type === DECISION) {
+      const request = pendingDecision(run);
+      if (request === null || request.mode !== 'auto' || request.risks.length > 0) return 'waiting';
+      answerDecision(run, {
+        option: request.recommendation.option,
+        by: { kind: 'policy', name: 'auto' },
+        through: 'policy',
+        reason: `The policy takes the recommendation when no risk is listed. ${request.recommendation.reason}`,
+      });
+      continue;
+    }
     if (effect.type !== TASK) {
       const performers = options.performers ?? {};
       const performer = Object.hasOwn(performers, effect.type) ? performers[effect.type] : undefined;

@@ -2,7 +2,7 @@
 
 Automa runs software development as flows. A flow is a program-controlled route through a piece of work: a runtime decides which step is allowed next, calls an agent or a person for the work inside the step, runs the required checks itself, and records each transition. Agents and models can be replaced without changing the rules of the flow.
 
-**Status.** This repository starts from scratch on December 23, 2026. It holds the foundation documents and the first parts of the kernel: the log of a run, its replay, a step runner, and a PR review flow that runs with a simulated worker up to the point where a judge decides. There is no release yet.
+**Status.** This repository starts from scratch on December 23, 2026. It holds the foundation documents and the first parts of the kernel: the log of a run, its replay, a step runner, and a PR review flow that runs with a simulated worker from the recorded candidate to an approval that a judge or the policy gives. There is no release yet.
 
 ## Working on Automa
 
@@ -22,7 +22,9 @@ npm run check
 | [Vision](docs/vision.md) | What Automa is, whom it serves and what is out of scope |
 | [Goals](docs/goals/README.md) | The outcomes Automa is built for, each with who wants it and what success looks like |
 | [Strategy](docs/strategy.md) | The order of the work and what comes from the predecessors |
+| [The software stack](docs/architecture/stack.md) | The language, the dependencies and the tools, each with what it is used for |
 | [How the kernel runs a flow](docs/kernel.md) | The kernel as it is built so far: flows, effects, tasks, results and runs |
+| [The PR review flow](docs/flows/pr-review.md) | The first flow, as a diagram generated from its code |
 | [The kernel and its first trial](docs/kernel-trial.md) | The plan for the first code: what is built, the cases it must pass and the order |
 | [Decisions](docs/decisions/README.md) | The choices behind the design, each with its reasons |
 | [Glossary](docs/glossary.md) | The words Automa uses, each defined once |

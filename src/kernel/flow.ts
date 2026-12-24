@@ -2,6 +2,8 @@
 // the flow accepts. The kernel validates an event against its definition
 // before it records it and again in a replay.
 import type { AnyStateMachine } from 'xstate';
+import { checkAnswered, DECISION, DECISION_ANSWERED } from './decision.ts';
+import type { DecisionAnswered, DecisionRequest } from './decision.ts';
 import type { FlowEvent } from './log.ts';
 
 /** The type of the first event of every run. It names the flow the run follows. */
@@ -65,7 +67,8 @@ export type TaskFailed = {
 /** The events a statechart can receive, as types, from the definitions of a flow. */
 export type EventOf<Events extends Record<string, Schema>> =
   | { [Type in keyof Events & string]: { type: Type } & Output<Events[Type]> }[keyof Events & string]
-  | TaskFailed;
+  | TaskFailed
+  | DecisionAnswered;
 
 /** The type a definition validates to. */
 export type Output<Definition extends Schema> = NonNullable<Definition['~standard']['types']>['output'];
@@ -73,12 +76,13 @@ export type Output<Definition extends Schema> = NonNullable<Definition['~standar
 /** The effects a flow can ask for. Spread into the actions of the statechart; the runtime performs them. */
 export const effects = {
   [TASK]: (_: unknown, _task: Task): void => {},
+  [DECISION]: (_: unknown, _request: DecisionRequest): void => {},
 };
 
 export type Checked = { ok: true; event: FlowEvent } | { ok: false; issues: string[] };
 
 export function defineFlow(flow: Flow): Flow {
-  for (const type of [RUN_STARTED, TASK_FAILED]) {
+  for (const type of [RUN_STARTED, TASK_FAILED, DECISION_ANSWERED]) {
     if (type in flow.events) throw new Error(`"${type}" is an event of the runtime, and a flow cannot define it`);
   }
   return flow;
@@ -89,6 +93,7 @@ export function checkEvent(flow: Flow, event: FlowEvent): Checked {
   const { type, ...fields } = event;
   if (type === RUN_STARTED) return { ok: false, issues: ['the run was already started'] };
   if (type === TASK_FAILED) return checkTaskFailed(fields);
+  if (type === DECISION_ANSWERED) return checkAnswered(fields);
 
   const schema = Object.hasOwn(flow.events, type) ? flow.events[type] : undefined;
   if (schema === undefined) return { ok: false, issues: [`the flow defines no event "${type}"`] };

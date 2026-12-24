@@ -31,10 +31,12 @@ Write for a reader who has not seen the conversation. Lead with the problem, the
 
 Prefer an embedded Mermaid diagram when it makes relationships or behavior easier to understand. Draw flows from top to bottom (`flowchart TB`) and color steps by who performs them: the runtime, a worker or a judge. Show the current state and the target, not intermediate drafts.
 
+Every text file is UTF-8 with LF line endings, never CRLF. `.gitattributes` and `.editorconfig` set it, and a test fails on a file that breaks it.
+
 Never rename, move or renumber an existing document; other systems may link to its path.
 
 ## Code
 
 TypeScript that Node runs directly, Node 24.12 or newer, with erasable syntax only ([DR-0005: Native TypeScript on Node](docs/decisions/DR-0005-native-typescript-on-node.md)). Update the affected documentation, decisions and tests with the implementation.
 
-Run `npm run check` before a commit: it runs the type check and the tests. A file format that Automa writes is described under `docs/formats/` with a JSON Schema beside it, and a test keeps the two and the code in agreement. A decision record gives the choice and its reasons and links to the format; it does not hold the design. Tests live in `test/` as `*.test.ts` files and use Node's own test runner.
+Run `npm run check` before a commit: it runs the type check and the tests. A file format that Automa writes is described under `docs/formats/` with a JSON Schema beside it, and a test keeps the two and the code in agreement. A decision record gives the choice and its reasons and links to the format; it does not hold the design. Architecture is described under `docs/architecture/`. [The software stack](docs/architecture/stack.md) lists every technology, dependency and tool with what it is used for; add a row there with any new one. Run `npm run docs` after changing a flow: it writes the generated documents under `docs/flows/` and `docs/formats/`, which are never edited by hand. Tests live in `test/` as `*.test.ts` files and use Node's own test runner.

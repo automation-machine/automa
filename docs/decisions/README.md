@@ -34,3 +34,4 @@ Records DR-0001 to DR-0006 were agreed when this repository was started. Records
 | [DR-0012: A run's log is a file of JSON lines](DR-0012-a-runs-log-is-a-file-of-json-lines.md) | accepted |
 | [DR-0013: The kernel validates events through Standard Schema](DR-0013-the-kernel-validates-events-through-standard-schema.md) | proposed |
 | [DR-0014: Automa's own flows define their events with Zod](DR-0014-automas-own-flows-define-their-events-with-zod.md) | proposed |
+| [DR-0015: A policy is a JSON file read from the base](DR-0015-a-policy-is-a-json-file-read-from-the-base.md) | proposed |

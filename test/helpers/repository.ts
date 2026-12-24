@@ -24,6 +24,17 @@ console.log('value.txt says ok');
 
 export const passingCheck = { name: 'value', command: [process.execPath, 'check.mjs'], timeoutMs: 30_000 };
 
+/** The policy of the PR review flow in the test repository, unless a test says otherwise. */
+export const defaultPolicy = {
+  format: 1,
+  attempts: 2,
+  checks: [passingCheck],
+  testBasis: ['check.mjs'],
+  approval: { mode: 'ask', judges: ['person'] },
+};
+
+export const POLICY_FILE = '.automa/policies/pr-review.json';
+
 export type Repository = {
   directory: string;
   git(...args: string[]): string;
@@ -32,7 +43,7 @@ export type Repository = {
   commit(message: string): string;
 };
 
-export function newRepository(): Repository {
+export function newRepository(policy: Record<string, unknown> | null = {}): Repository {
   const directory = mkdtempSync(join(tmpdir(), 'automa-repo-'));
   const repository: Repository = {
     directory,
@@ -56,6 +67,7 @@ export function newRepository(): Repository {
   repository.git('init', '--quiet', '--initial-branch', 'main');
   repository.write('check.mjs', checkScript);
   repository.write('value.txt', 'ok\n');
+  if (policy !== null) repository.write(POLICY_FILE, JSON.stringify({ ...defaultPolicy, ...policy }, null, 2));
   repository.commit('Base');
   return repository;
 }

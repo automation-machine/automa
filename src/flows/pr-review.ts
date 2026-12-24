@@ -1,68 +1,161 @@
 // The PR review flow: a candidate is reviewed against its base without being
-// changed. The runtime records the candidate, a reviewer reviews it, the
-// runtime runs the required checks, and a judge decides.
+// changed. The runtime records the candidate and the policy of the base, a
+// reviewer reviews, the runtime runs the required checks, and a judge decides.
+import { matchesGlob } from 'node:path/posix';
 import { assign, setup } from 'xstate';
 import { z } from 'zod';
+import type { DecisionRequest } from '../kernel/decision.ts';
 import { defineFlow, effects } from '../kernel/flow.ts';
 import type { EventOf, Task } from '../kernel/flow.ts';
 import { candidateEffect, candidateRecorded } from '../runtime/candidate.ts';
 import { check, checksEffect, checksFinished } from '../runtime/checks.ts';
 
+/** Where a project keeps the policy of this flow. */
+export const POLICY_PATH = '.automa/policies/pr-review.json';
+
+/** What a project chooses for this flow. */
+export const policy = z.strictObject({
+  format: z.literal(1).describe('The version of this policy format.'),
+  attempts: z.int().min(1).describe('How many times the review may be asked for before the run stops.'),
+  checks: z.array(check).describe('The checks that must pass. Each is a command with its arguments and the time it may run.'),
+  testBasis: z
+    .array(z.string())
+    .describe('The files that decide what the checks prove, as glob patterns. A candidate that changes one is a risk the judge sees.'),
+  approval: z
+    .strictObject({
+      mode: z.enum(['ask', 'auto']).describe('"ask" waits for a judge. "auto" takes the recommendation when no risk is listed, and asks otherwise.'),
+      judges: z.array(z.enum(['person', 'agent'])).describe('Who may answer when a judge is asked.'),
+    })
+    .describe('The control point where the review is approved or rejected.'),
+});
+
 const input = z.strictObject({
   /** The name of what is reviewed, such as a branch, and of what it is compared with. */
   candidate: z.string().min(1),
   base: z.string().min(1),
-  /** How many times the review may be asked for before the run stops. */
-  attempts: z.int().min(1),
-  /** The checks that must pass. */
-  checks: z.array(check),
+});
+
+const review = z.strictObject({
+  /** The commit the reviewer read. */
+  candidate: z.string(),
+  summary: z.string(),
+  findings: z.array(z.strictObject({ file: z.string(), line: z.int().positive().optional(), text: z.string() })),
 });
 
 const events = {
-  'candidate.recorded': candidateRecorded,
-  'review.returned': z.strictObject({
-    /** The commit the reviewer read. */
-    candidate: z.string(),
-    summary: z.string(),
-    findings: z.array(z.strictObject({ file: z.string(), line: z.int().positive().optional(), text: z.string() })),
-  }),
+  'candidate.recorded': candidateRecorded(policy),
+  'review.returned': review,
   'checks.finished': checksFinished,
-  'judge.approved': z.strictObject({}),
-  'judge.rejected': z.strictObject({}),
 };
 
 type Input = z.infer<typeof input>;
-type Context = { input: Input; candidate: string; base: string; files: string[]; failed: number };
+type Policy = z.infer<typeof policy>;
+type Recorded = Omit<z.infer<(typeof events)['candidate.recorded']>, 'candidateName' | 'baseName'>;
+type Context = Recorded & {
+  input: Input;
+  review: z.infer<typeof review> | null;
+  checks: z.infer<typeof checksFinished> | null;
+  failed: number;
+};
+
+const unread: Policy = { format: 1, attempts: 1, checks: [], testBasis: [], approval: { mode: 'ask', judges: [] } };
+
+const recordCandidate = {
+  type: 'candidate' as const,
+  params: ({ context }: { context: Context }) => ({ ...context.input, policy: POLICY_PATH }),
+};
+
+function takeCandidate(event: EventOf<typeof events>): Partial<Context> {
+  if (event.type !== 'candidate.recorded') return {};
+  const { candidate, base, files, policy, policyVersion } = event;
+  return { candidate, base, files, policy, policyVersion, review: null, checks: null, failed: 0 };
+}
+
+/** What the judge should know could be wrong with trusting the review and the checks. */
+function risks(context: Context): string[] {
+  const found: string[] = [];
+  const findings = context.review?.findings.length ?? 0;
+  if (findings > 0) found.push(`The review reports ${findings} ${findings === 1 ? 'finding' : 'findings'}.`);
+  const basis = context.files.filter((file) => context.policy.testBasis.some((pattern) => matchesGlob(file, pattern)));
+  if (basis.length > 0) found.push(`The candidate changes the test basis, so the checks may prove less than before: ${basis.join(', ')}.`);
+  if (context.files.includes(POLICY_PATH)) {
+    found.push('The candidate changes the policy of this flow. This run follows the policy of the base.');
+  }
+  return found;
+}
+
+function approvalRequest(context: Context): DecisionRequest {
+  const listed = risks(context);
+  const findings = context.review?.findings.length ?? 0;
+  return {
+    point: 'approval',
+    title: `Approve the review of ${context.input.candidate}`,
+    question: `Do the review and the checks show that ${context.input.candidate} is acceptable against ${context.input.base}?`,
+    options: [
+      { id: 'approve', label: 'Approve', effect: 'The run ends as approved for this candidate. A later change to the candidate needs a new review.' },
+      { id: 'reject', label: 'Reject', effect: 'The run ends as rejected.' },
+    ],
+    evidence: {
+      candidate: context.candidate,
+      base: context.base,
+      policyVersion: context.policyVersion,
+      files: context.files,
+      review: context.review,
+      checks: context.checks,
+    },
+    risks: listed,
+    recommendation:
+      findings > 0
+        ? { option: 'reject', reason: 'The review reports findings that are not resolved.' }
+        : { option: 'approve', reason: 'The review reports no findings, and every required check passed.' },
+    binding: { candidate: context.candidate, base: context.base, policyVersion: context.policyVersion },
+    mode: context.policy.approval.mode,
+    judges: context.policy.approval.judges,
+  };
+}
 
 const machine = setup({
   types: {} as { context: Context; input: Input; events: EventOf<typeof events> },
   actions: { ...effects, ...candidateEffect, ...checksEffect },
   guards: {
-    attemptsLeft: ({ context }) => context.failed + 1 < context.input.attempts,
+    attemptsLeft: ({ context }) => context.failed + 1 < context.policy.attempts,
     checksPassed: ({ context, event }) =>
       event.type === 'checks.finished' &&
       event.candidate === context.candidate &&
       event.results.every((result) => result.exitCode === 0),
+    approved: ({ event }) => event.type === 'decision.answered' && event.option === 'approve',
+    unchanged: ({ context, event }) =>
+      event.type === 'candidate.recorded' &&
+      event.candidate === context.candidate &&
+      event.base === context.base &&
+      event.policyVersion === context.policyVersion,
   },
 }).createMachine({
   id: 'pr-review',
   version: '1',
-  context: ({ input }) => ({ input, candidate: '', base: '', files: [], failed: 0 }),
+  description: 'Reviews a candidate against its base without changing it.',
+  context: ({ input }) => ({
+    input,
+    candidate: '',
+    base: '',
+    files: [],
+    policy: unread,
+    policyVersion: '',
+    review: null,
+    checks: null,
+    failed: 0,
+  }),
   initial: 'recording',
   states: {
     recording: {
-      entry: {
-        type: 'candidate',
-        params: ({ context }) => ({ candidate: context.input.candidate, base: context.input.base }),
-      },
+      description: 'records the commits of the candidate and the base, and reads the policy from the base',
+      entry: recordCandidate,
       on: {
-        'candidate.recorded': {
-          target: 'reviewing',
-          actions: assign(({ event }) => ({ candidate: event.candidate, base: event.base, files: event.files })),
-        },
+        'candidate.recorded': { target: 'reviewing', description: 'recorded', actions: assign(({ event }) => takeCandidate(event)) },
       },
     },
     reviewing: {
+      description: 'reviews the changes of the candidate, read-only',
       entry: {
         type: 'task',
         params: ({ context }): Task => ({
@@ -75,31 +168,69 @@ const machine = setup({
         }),
       },
       on: {
-        'review.returned': { target: 'testing' },
+        'review.returned': {
+          target: 'testing',
+          description: 'a valid review of the candidate',
+          actions: assign(({ event }) => {
+            const { type: _, ...returned } = event;
+            return { review: returned };
+          }),
+        },
         'task.failed': [
           {
             guard: 'attemptsLeft',
             target: 'reviewing',
             reenter: true,
+            description: 'no valid review, attempts left',
             actions: assign({ failed: ({ context }) => context.failed + 1 }),
           },
-          { target: 'stopped' },
+          { target: 'stopped', description: 'no valid review, attempt limit reached' },
         ],
       },
     },
     testing: {
+      description: 'runs the required checks on the candidate and records the evidence',
       entry: {
         type: 'checks',
-        params: ({ context }) => ({ candidate: context.candidate, checks: context.input.checks }),
+        params: ({ context }) => ({ candidate: context.candidate, checks: context.policy.checks }),
       },
       on: {
-        'checks.finished': [{ guard: 'checksPassed', target: 'deciding' }, { target: 'rejected' }],
+        'checks.finished': [
+          {
+            guard: 'checksPassed',
+            target: 'deciding',
+            description: 'every check passed',
+            actions: assign(({ event }) => {
+              const { type: _, ...finished } = event;
+              return { checks: finished };
+            }),
+          },
+          { target: 'rejected', description: 'a required check failed' },
+        ],
       },
     },
     deciding: {
+      description: 'approves or rejects from a decision request',
+      entry: { type: 'decision', params: ({ context }) => approvalRequest(context) },
       on: {
-        'judge.approved': { target: 'approved' },
-        'judge.rejected': { target: 'rejected' },
+        'decision.answered': [
+          { guard: 'approved', target: 'confirming', description: 'approve' },
+          { target: 'rejected', description: 'reject' },
+        ],
+      },
+    },
+    confirming: {
+      description: 'confirms that the candidate, the base and the policy are what was approved',
+      entry: recordCandidate,
+      on: {
+        'candidate.recorded': [
+          { guard: 'unchanged', target: 'approved', description: 'unchanged' },
+          {
+            target: 'reviewing',
+            description: 'changed: the approval does not apply',
+            actions: assign(({ event }) => takeCandidate(event)),
+          },
+        ],
       },
     },
     approved: { type: 'final' },

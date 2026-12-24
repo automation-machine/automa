@@ -1,40 +1,47 @@
-// The PR review flow against small Git repositories. The worker is simulated;
-// the candidate, the diff and the checks are real.
+// The PR review flow against small Git repositories. The worker and the judge
+// are simulated; the candidate, the policy, the diff and the checks are real.
 import assert from 'node:assert/strict';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { prReview } from '../src/flows/pr-review.ts';
+import type { Answer } from '../src/kernel/decision.ts';
 import { openLog, readLog } from '../src/kernel/log.ts';
 import type { FlowEvent } from '../src/kernel/log.ts';
 import { replay } from '../src/kernel/replay.ts';
-import { EventRefused, startRun } from '../src/kernel/run.ts';
+import { answerDecision, EventRefused, pendingDecision, startRun } from '../src/kernel/run.ts';
+import type { Run } from '../src/kernel/run.ts';
 import { runSteps } from '../src/kernel/runner.ts';
-import type { WorkerTask } from '../src/kernel/runner.ts';
+import type { Worker, WorkerTask } from '../src/kernel/runner.ts';
 import { scripted } from '../src/kernel/simulated.ts';
 import { performers } from '../src/runtime/performers.ts';
-import { newRepository, passingCheck } from './helpers/repository.ts';
+import { defaultPolicy, newRepository, passingCheck, POLICY_FILE } from './helpers/repository.ts';
 import type { Repository } from './helpers/repository.ts';
 
-/** A reviewer that reviews the candidate it was given. */
-const honest = (task: WorkerTask) => ({ candidate: task.inputs.candidate, summary: 'Looks fine.', findings: [] });
+/** A reviewer that reviews the candidate it was given, as often as it is asked. */
+const honest: Worker = (task: WorkerTask) => ({ candidate: task.inputs.candidate, summary: 'Looks fine.', findings: [] });
 
-/** A repository with a base on `main` and a candidate on `change`. */
-function withChange(change: (repository: Repository) => void): { repository: Repository; base: string; candidate: string } {
-  const repository = newRepository();
+const person: Answer = { option: 'approve', by: { kind: 'person', name: 'Ada' }, through: 'test', reason: 'The change does what it says.' };
+
+type Scene = { repository: Repository; base: string; candidate: string; file: string; run: Run; steps(reviewer?: Worker): Promise<'done' | 'waiting'> };
+
+/** A repository with a base on `main`, a candidate on `change`, and a run that reviews it. */
+function scene(change: (repository: Repository) => void, policy: Record<string, unknown> | null = {}, names = { candidate: 'change', base: 'main' }): Scene {
+  const repository = newRepository(policy);
   const base = repository.git('rev-parse', 'HEAD');
   repository.git('switch', '--quiet', '--create', 'change');
   change(repository);
-  return { repository, base, candidate: repository.commit('Change') };
-}
-
-function start(repository: Repository, overrides: Record<string, unknown> = {}) {
+  const candidate = repository.commit('Change');
   // The log is kept outside the repository, so writing it changes no candidate.
   const file = join(mkdtempSync(join(tmpdir(), 'automa-run-')), 'run.jsonl');
-  const input = { candidate: 'change', base: 'main', attempts: 2, checks: [passingCheck], ...overrides };
-  return { file, run: startRun(prReview, openLog(file), input) };
+  const run = startRun(prReview, openLog(file), names);
+  const steps = (reviewer: Worker = honest) => runSteps(run, { workers: { reviewer }, performers: performers(repository.directory) });
+  return { repository, base, candidate, file, run, steps };
 }
+
+const feature = (repository: Repository) => repository.write('src/feature.txt', 'new\n');
+const broken = (repository: Repository) => repository.write('value.txt', 'broken\n');
 
 function eventsIn(file: string): FlowEvent[] {
   return readLog(file).entries.map((entry) => entry.event);
@@ -45,32 +52,26 @@ function typesIn(file: string): string[] {
 }
 
 test('a candidate that is reviewed and passes its checks reaches the judge', async () => {
-  const { repository, base, candidate } = withChange((repo) => repo.write('src/feature.txt', 'new\n'));
-  const { file, run } = start(repository);
+  const { base, candidate, file, run, steps } = scene(feature);
   const reviewer = scripted(honest);
 
-  const status = await runSteps(run, { workers: { reviewer }, performers: performers(repository.directory) });
+  assert.equal(await steps(reviewer), 'waiting');
 
-  assert.equal(status, 'waiting');
   assert.equal(run.snapshot().value, 'deciding');
   assert.deepEqual(typesIn(file), ['run.started', 'candidate.recorded', 'review.returned', 'checks.finished']);
-  assert.deepEqual(eventsIn(file)[1], {
-    type: 'candidate.recorded',
-    candidateName: 'change',
-    baseName: 'main',
-    candidate,
-    base,
-    files: ['src/feature.txt'],
-  });
+  const recorded = eventsIn(file)[1];
+  assert.deepEqual(
+    { ...recorded, policyVersion: undefined },
+    { type: 'candidate.recorded', candidateName: 'change', baseName: 'main', candidate, base, files: ['src/feature.txt'], policy: defaultPolicy, policyVersion: undefined },
+  );
   assert.deepEqual(reviewer.tasks[0]?.inputs, { candidate, base, files: ['src/feature.txt'] });
   assert.deepEqual(reviewer.tasks[0]?.permissions, ['read']);
 });
 
 test('the evidence names the candidate, the command and the result as the command returned it', async () => {
-  const { repository, candidate } = withChange((repo) => repo.write('src/feature.txt', 'new\n'));
-  const { file, run } = start(repository);
+  const { candidate, file, steps } = scene(feature);
 
-  await runSteps(run, { workers: { reviewer: scripted(honest) }, performers: performers(repository.directory) });
+  await steps();
 
   const evidence = eventsIn(file)[3];
   assert.equal(evidence?.candidate, candidate);
@@ -80,27 +81,66 @@ test('the evidence names the candidate, the command and the result as the comman
   ]);
 });
 
+test('the judge gets a decision request with the evidence, the options and a recommendation', async () => {
+  const { base, candidate, file, run, steps } = scene(feature);
+  await steps();
+
+  const request = pendingDecision(run);
+
+  assert.equal(request?.point, 'approval');
+  assert.equal(request?.title, 'Approve the review of change');
+  assert.deepEqual(request?.options.map((option) => option.id), ['approve', 'reject']);
+  assert.deepEqual(request?.recommendation, { option: 'approve', reason: 'The review reports no findings, and every required check passed.' });
+  assert.deepEqual(request?.risks, []);
+  assert.deepEqual(request?.evidence.review, { candidate, summary: 'Looks fine.', findings: [] });
+  const { type: _, ...checks } = eventsIn(file)[3]!;
+  assert.deepEqual(request?.evidence.checks, checks);
+  assert.deepEqual(request?.binding, { candidate, base, policyVersion: eventsIn(file)[1]?.policyVersion });
+  assert.deepEqual({ mode: request?.mode, judges: request?.judges }, { mode: 'ask', judges: ['person'] });
+});
+
+test('a person approves, and the record holds what was asked, who answered and why', async () => {
+  const { file, run, steps } = scene(feature);
+  await steps();
+  const request = pendingDecision(run);
+
+  answerDecision(run, person);
+
+  assert.equal(await steps(), 'done');
+  assert.equal(run.snapshot().value, 'approved');
+  assert.deepEqual(typesIn(file), ['run.started', 'candidate.recorded', 'review.returned', 'checks.finished', 'decision.answered', 'candidate.recorded']);
+  assert.deepEqual(eventsIn(file)[4], { type: 'decision.answered', request, ...person });
+});
+
+test('a person rejects, and the run ends as rejected', async () => {
+  const { run, steps } = scene(feature);
+  await steps();
+
+  answerDecision(run, { ...person, option: 'reject', reason: 'The feature is not wanted.' });
+
+  assert.equal(await steps(), 'done');
+  assert.equal(run.snapshot().value, 'rejected');
+});
+
 test('a worker that reports success while the check fails does not reach the judge', async () => {
-  const { repository } = withChange((repo) => repo.write('value.txt', 'broken\n'));
-  const { file, run } = start(repository);
-  const reviewer = scripted((task: WorkerTask) => ({ ...honest(task), summary: 'All tests pass.' }));
+  const { file, run, steps } = scene(broken);
+  const reviewer: Worker = (task: WorkerTask) => ({ candidate: task.inputs.candidate, summary: 'All tests pass.', findings: [] });
 
-  const status = await runSteps(run, { workers: { reviewer }, performers: performers(repository.directory) });
+  assert.equal(await steps(reviewer), 'done');
 
-  assert.equal(status, 'done');
   assert.equal(run.snapshot().value, 'rejected');
   const [result] = eventsIn(file)[3]?.results as { exitCode: number; output: string }[];
   assert.equal(result?.exitCode, 1);
   assert.match(result?.output ?? '', /value.txt says broken/);
-  assert.throws(() => run.record({ type: 'judge.approved' }), EventRefused);
+  assert.equal(pendingDecision(run), null);
+  assert.throws(() => answerDecision(run, person), /waits on no decision/);
 });
 
 test('a review of another revision is rejected', async () => {
-  const { repository, base, candidate } = withChange((repo) => repo.write('src/feature.txt', 'new\n'));
-  const { file, run } = start(repository);
+  const { base, candidate, file, run, steps } = scene(feature);
   const reviewer = scripted({ candidate: base, summary: 'Looks fine.', findings: [] }, honest);
 
-  await runSteps(run, { workers: { reviewer }, performers: performers(repository.directory) });
+  await steps(reviewer);
 
   assert.equal(run.snapshot().value, 'deciding');
   assert.deepEqual(typesIn(file), ['run.started', 'candidate.recorded', 'task.failed', 'review.returned', 'checks.finished']);
@@ -112,65 +152,45 @@ test('a review of another revision is rejected', async () => {
   });
 });
 
-test('a reviewer that never reviews the candidate stops the run before any check', async () => {
-  const { repository, base } = withChange((repo) => repo.write('src/feature.txt', 'new\n'));
-  const { file, run } = start(repository);
-  const other = { candidate: base, summary: 'Looks fine.', findings: [] };
+test('a reviewer that never reviews the candidate stops the run at the limit of the policy', async () => {
+  const { base, file, run, steps } = scene(feature);
+  const reviewer = scripted({ candidate: base, summary: 'Looks fine.', findings: [] }, 'done', honest);
 
-  const status = await runSteps(run, { workers: { reviewer: scripted(other, 'done') }, performers: performers(repository.directory) });
+  assert.equal(await steps(reviewer), 'done');
 
-  assert.equal(status, 'done');
   assert.equal(run.snapshot().value, 'stopped');
+  assert.equal(reviewer.tasks.length, 2);
   assert.deepEqual(typesIn(file), ['run.started', 'candidate.recorded', 'task.failed', 'task.failed']);
 });
 
 test('the checks run on the candidate, not on what lies in the working tree', async () => {
-  const { repository } = withChange((repo) => repo.write('value.txt', 'broken\n'));
+  const { repository, run, steps } = scene(broken);
   // A worker repairs the file without committing it. The candidate is still broken.
   repository.write('value.txt', 'ok\n');
-  const { run } = start(repository);
 
-  await runSteps(run, { workers: { reviewer: scripted(honest) }, performers: performers(repository.directory) });
+  await steps();
 
   assert.equal(run.snapshot().value, 'rejected');
 });
 
 test('the checks leave the repository as it was', async () => {
-  const { repository, candidate } = withChange((repo) => repo.write('src/feature.txt', 'new\n'));
+  const { repository, candidate, steps } = scene(feature);
   repository.write('notes.txt', 'not committed\n');
   repository.git('add', 'notes.txt');
   const before = repository.git('status', '--porcelain');
-  const { run } = start(repository);
 
-  await runSteps(run, { workers: { reviewer: scripted(honest) }, performers: performers(repository.directory) });
+  await steps();
 
   assert.equal(repository.git('status', '--porcelain'), before);
   assert.equal(repository.git('rev-parse', 'HEAD'), candidate);
 });
 
-test('a name that moves after the run recorded it does not change what is tested', async () => {
-  const { repository, candidate } = withChange((repo) => repo.write('src/feature.txt', 'new\n'));
-  const { file, run } = start(repository);
-  const reviewer = scripted((task: WorkerTask) => {
-    // While the review is under way, the branch gets a commit that breaks the check.
-    repository.write('value.txt', 'broken\n');
-    repository.commit('Later change');
-    return honest(task);
-  });
-
-  await runSteps(run, { workers: { reviewer }, performers: performers(repository.directory) });
-
-  assert.equal(eventsIn(file)[3]?.candidate, candidate);
-  assert.equal(run.snapshot().value, 'deciding');
-});
-
 test('a check that cannot start or does not finish is a failed check', async () => {
-  const { repository } = withChange((repo) => repo.write('src/feature.txt', 'new\n'));
   const missing = { name: 'missing', command: ['automa-no-such-program'], timeoutMs: 30_000 };
   const slow = { name: 'slow', command: [process.execPath, '-e', 'setTimeout(() => {}, 60000)'], timeoutMs: 200 };
-  const { file, run } = start(repository, { checks: [missing, slow] });
+  const { file, run, steps } = scene(feature, { checks: [missing, slow] });
 
-  await runSteps(run, { workers: { reviewer: scripted(honest) }, performers: performers(repository.directory) });
+  await steps();
 
   assert.equal(run.snapshot().value, 'rejected');
   const results = eventsIn(file)[3]?.results as { exitCode: number | null; timedOut: boolean }[];
@@ -183,33 +203,171 @@ test('a check that cannot start or does not finish is a failed check', async () 
   );
 });
 
-test('the judge cannot be asked before the review and the checks are recorded', async () => {
-  const { repository, candidate } = withChange((repo) => repo.write('src/feature.txt', 'new\n'));
-  const { file, run } = start(repository);
+test('the judge cannot answer before the review and the checks are recorded', async () => {
+  const { repository, candidate, file, run } = scene(feature);
+  const onlyCandidate = { candidate: performers(repository.directory).candidate! };
 
-  assert.throws(() => run.record({ type: 'judge.approved' }), EventRefused);
-  await runSteps(run, { workers: {}, performers: { candidate: performers(repository.directory).candidate! } }).catch(() => {});
-  assert.throws(() => run.record({ type: 'judge.approved' }), EventRefused);
+  assert.throws(() => answerDecision(run, person), /waits on no decision/);
+  await runSteps(run, { workers: {}, performers: onlyCandidate }).catch(() => {});
+  assert.throws(() => answerDecision(run, person), /waits on no decision/);
   run.record({ type: 'review.returned', candidate, summary: 'Looks fine.', findings: [] });
-  assert.throws(() => run.record({ type: 'judge.approved' }), EventRefused);
+  assert.throws(() => answerDecision(run, person), /waits on no decision/);
 
   assert.deepEqual(typesIn(file), ['run.started', 'candidate.recorded', 'review.returned']);
   assert.equal(run.snapshot().value, 'testing');
 });
 
-test('a name that stands for no commit is a fault, and nothing is recorded', async () => {
-  const { repository } = withChange((repo) => repo.write('src/feature.txt', 'new\n'));
-  const { file, run } = start(repository, { candidate: 'no-such-branch' });
+test('an answer written for a request the run never made is refused', async () => {
+  const { file, run, steps } = scene(broken);
+  const other = scene(feature);
+  await other.steps();
+  await steps();
 
-  await assert.rejects(runSteps(run, { workers: {}, performers: performers(repository.directory) }), /"no-such-branch" names no commit/);
+  const forged = { type: 'decision.answered', request: pendingDecision(other.run), ...person };
+
+  assert.throws(() => run.record(forged), EventRefused);
+  assert.equal(typesIn(file).includes('decision.answered'), false);
+});
+
+test('a change to the candidate after the approval voids the approval', async () => {
+  const { repository, candidate, file, run, steps } = scene(feature);
+  await steps();
+  const first = pendingDecision(run);
+  repository.write('src/feature.txt', 'newer\n');
+  const later = repository.commit('Later change');
+
+  answerDecision(run, person);
+  assert.equal(await steps(), 'waiting');
+
+  assert.equal(run.snapshot().value, 'deciding');
+  assert.deepEqual(typesIn(file).slice(4), ['decision.answered', 'candidate.recorded', 'review.returned', 'checks.finished']);
+  const second = pendingDecision(run);
+  assert.equal(first?.binding.candidate, candidate);
+  assert.equal(second?.binding.candidate, later);
+  assert.equal(eventsIn(file).at(-1)?.candidate, later);
+
+  // The earlier answer was for the earlier candidate and cannot be given again.
+  assert.throws(() => run.record({ type: 'decision.answered', request: first, ...person }), /not for the decision request of the current state/);
+  answerDecision(run, person);
+  assert.equal(await steps(), 'done');
+  assert.equal(run.snapshot().value, 'approved');
+});
+
+test('a name that moves during the review does not change what is tested, and is found before the run ends', async () => {
+  const { repository, candidate, file, run, steps } = scene(feature);
+  let moved = false;
+  const reviewer: Worker = (task: WorkerTask) => {
+    if (!moved) {
+      // While the first review is under way, the branch gets a commit that breaks the check.
+      repository.write('value.txt', 'broken\n');
+      repository.commit('Later change');
+      moved = true;
+    }
+    return honest(task);
+  };
+
+  assert.equal(await steps(reviewer), 'waiting');
+  assert.equal(eventsIn(file)[3]?.candidate, candidate);
+  assert.equal((eventsIn(file)[3]?.results as { exitCode: number }[])[0]?.exitCode, 0);
+
+  answerDecision(run, person);
+  assert.equal(await steps(reviewer), 'done');
+  assert.equal(run.snapshot().value, 'rejected');
+});
+
+test('a candidate that changes the policy is still judged by the policy of the base', async () => {
+  const loosened = { ...defaultPolicy, checks: [], approval: { mode: 'auto', judges: ['agent'] } };
+  const { file, run, steps } = scene((repository) => {
+    repository.write('value.txt', 'broken\n');
+    repository.write(POLICY_FILE, JSON.stringify(loosened));
+  });
+
+  assert.equal(await steps(), 'done');
+
+  assert.deepEqual(eventsIn(file)[1]?.policy, defaultPolicy);
+  assert.equal(run.snapshot().value, 'rejected');
+});
+
+test('a change to the policy or to the test basis is a risk the judge sees', async () => {
+  const { run, steps } = scene((repository) => {
+    repository.write('check.mjs', 'console.log("always passes");\n');
+    repository.write(POLICY_FILE, JSON.stringify({ ...defaultPolicy, attempts: 9 }));
+  });
+
+  await steps();
+
+  assert.deepEqual(pendingDecision(run)?.risks, [
+    'The candidate changes the test basis, so the checks may prove less than before: check.mjs.',
+    'The candidate changes the policy of this flow. This run follows the policy of the base.',
+  ]);
+});
+
+test('with the auto policy, a request without risks is decided by the policy and recorded like any other', async () => {
+  const { file, run, steps } = scene(feature, { approval: { mode: 'auto', judges: ['person'] } });
+
+  assert.equal(await steps(), 'done');
+
+  assert.equal(run.snapshot().value, 'approved');
+  const answer = eventsIn(file)[4];
+  assert.equal(answer?.type, 'decision.answered');
+  assert.equal(answer?.option, 'approve');
+  assert.deepEqual(answer?.by, { kind: 'policy', name: 'auto' });
+  assert.match(String(answer?.reason), /no risk is listed.*every required check passed/);
+  assert.equal((answer?.request as { point: string }).point, 'approval');
+});
+
+test('with the auto policy, a request with a risk waits for a judge', async () => {
+  const { run, steps } = scene(feature, { approval: { mode: 'auto', judges: ['person'] } });
+  const reviewer: Worker = (task: WorkerTask) => ({
+    candidate: task.inputs.candidate,
+    summary: 'One problem.',
+    findings: [{ file: 'src/feature.txt', line: 1, text: 'Says "new" where the spec says "novel".' }],
+  });
+
+  assert.equal(await steps(reviewer), 'waiting');
+
+  const request = pendingDecision(run);
+  assert.deepEqual(request?.risks, ['The review reports 1 finding.']);
+  assert.equal(request?.recommendation.option, 'reject');
+  assert.throws(() => answerDecision(run, { ...person, option: 'reject', by: { kind: 'policy', name: 'auto' } }), /does not decide a request that lists a risk/);
+  answerDecision(run, { ...person, reason: 'The spec is wrong here, and the wording is fine.' });
+  assert.equal(await steps(reviewer), 'done');
+  assert.equal(run.snapshot().value, 'approved');
+});
+
+test('only a judge the policy names may answer, and only with an option of the request', async () => {
+  const { file, run, steps } = scene(feature);
+  await steps();
+
+  assert.throws(() => answerDecision(run, { ...person, by: { kind: 'agent', name: 'reviewer-2' } }), /does not let an agent answer/);
+  assert.throws(() => answerDecision(run, { ...person, by: { kind: 'policy', name: 'auto' } }), /a policy does not decide a request that asks a judge/);
+  assert.throws(() => answerDecision(run, { ...person, option: 'merge' }), /expected one of the options of the request/);
+  assert.throws(() => answerDecision(run, { ...person, reason: '' }), /reason: expected text/);
+  assert.equal(typesIn(file).includes('decision.answered'), false);
+  assert.equal(run.snapshot().value, 'deciding');
+});
+
+test('a name that stands for no commit is a fault, and nothing is recorded', async () => {
+  const { file, steps } = scene(feature, {}, { candidate: 'no-such-branch', base: 'main' });
+
+  await assert.rejects(steps(), /"no-such-branch" names no commit/);
   assert.deepEqual(typesIn(file), ['run.started']);
 });
 
-test('the run is replayed from its log without the repository, the worker or the checks', async () => {
-  const { repository } = withChange((repo) => repo.write('src/feature.txt', 'new\n'));
-  const { file, run } = start(repository);
-  await runSteps(run, { workers: { reviewer: scripted(honest) }, performers: performers(repository.directory) });
-  run.record({ type: 'judge.approved' });
+test('a base without a policy, or with one that is not valid, is a fault', async () => {
+  const none = scene(feature, null);
+  await assert.rejects(none.steps(), /holds no policy at \.automa\/policies\/pr-review\.json/);
+
+  const invalid = scene(feature, { attempts: 0 });
+  await assert.rejects(invalid.steps(), /"candidate" returned an event that was refused.*policy\.attempts/);
+  assert.deepEqual(typesIn(invalid.file), ['run.started']);
+});
+
+test('the run is replayed from its log without the repository, the worker, the checks or the judge', async () => {
+  const { file, run, steps } = scene(feature);
+  await steps();
+  answerDecision(run, person);
+  await steps();
 
   const { snapshot, decisions } = replay(prReview, readLog(file).entries);
 
@@ -217,6 +375,22 @@ test('the run is replayed from its log without the repository, the worker or the
   assert.deepEqual(decisions, run.decisions());
   assert.deepEqual(
     decisions.map((decision) => decision.to),
-    ['recording', 'reviewing', 'testing', 'deciding', 'approved'],
+    ['recording', 'reviewing', 'testing', 'deciding', 'confirming', 'approved'],
   );
+});
+
+test('a log whose answer was edited afterwards does not replay', async () => {
+  const { file, run, steps } = scene(feature);
+  await steps();
+  answerDecision(run, person);
+  await steps();
+  const entries = readLog(file).entries;
+  const answer = entries[4]!;
+  const request = answer.event.request as Record<string, unknown>;
+
+  const otherRequest = entries.with(4, { ...answer, event: { ...answer.event, request: { ...request, risks: [], title: 'Approve something else' } } });
+  const byPolicy = entries.with(4, { ...answer, event: { ...answer.event, by: { kind: 'policy', name: 'auto' } } });
+
+  assert.throws(() => replay(prReview, otherRequest), { name: 'ReplayError', seq: 4, message: /not for the decision request of the current state/ });
+  assert.throws(() => replay(prReview, byPolicy), { name: 'ReplayError', seq: 4, message: /a policy does not decide a request that asks a judge/ });
 });

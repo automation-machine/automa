@@ -1,0 +1,94 @@
+{
+  "title": "The policy of the PR review flow",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "format": {
+      "type": "number",
+      "const": 1,
+      "description": "The version of this policy format."
+    },
+    "attempts": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991,
+      "description": "How many times the review may be asked for before the run stops."
+    },
+    "checks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "command": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "timeoutMs": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "name",
+          "command",
+          "timeoutMs"
+        ],
+        "additionalProperties": false
+      },
+      "description": "The checks that must pass. Each is a command with its arguments and the time it may run."
+    },
+    "testBasis": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The files that decide what the checks prove, as glob patterns. A candidate that changes one is a risk the judge sees."
+    },
+    "approval": {
+      "type": "object",
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": [
+            "ask",
+            "auto"
+          ],
+          "description": "\"ask\" waits for a judge. \"auto\" takes the recommendation when no risk is listed, and asks otherwise."
+        },
+        "judges": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "person",
+              "agent"
+            ]
+          },
+          "description": "Who may answer when a judge is asked."
+        }
+      },
+      "required": [
+        "mode",
+        "judges"
+      ],
+      "additionalProperties": false,
+      "description": "The control point where the review is approved or rejected."
+    }
+  },
+  "required": [
+    "format",
+    "attempts",
+    "checks",
+    "testBasis",
+    "approval"
+  ],
+  "additionalProperties": false
+}

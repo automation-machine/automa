@@ -2,6 +2,7 @@
 // computes: it calls no worker, runs no check and reads no clock.
 import { initialTransition, transition } from 'xstate';
 import type { AnyMachineSnapshot, StateValue } from 'xstate';
+import { answersPending, DECISION_ANSWERED } from './decision.ts';
 import { checkEvent, checkInput, RUN_STARTED } from './flow.ts';
 import type { Flow } from './flow.ts';
 import { LOG_FORMAT } from './log.ts';
@@ -49,7 +50,7 @@ export function replay(flow: Flow, entries: readonly LogEntry[]): Replay {
   let { snapshot, decision } = begin(flow, first);
   const decisions = [decision];
   for (const entry of rest) {
-    ({ snapshot, decision } = advance(flow, snapshot, entry));
+    ({ snapshot, decision } = advance(flow, snapshot, decision.effects, entry));
     decisions.push(decision);
   }
   return { snapshot, decisions };
@@ -74,11 +75,14 @@ export function begin(flow: Flow, entry: LogEntry): { snapshot: AnyMachineSnapsh
   return { snapshot, decision: { seq: entry.seq, event: start.type, from: null, to: snapshot.value, effects: actions.map(toEffect) } };
 }
 
-/** Takes one recorded event from a state to the next. */
-export function advance(flow: Flow, from: AnyMachineSnapshot, entry: LogEntry): { snapshot: AnyMachineSnapshot; decision: Decision } {
+/** Takes one recorded event from a state to the next. `pending` is what that state asked for. */
+export function advance(flow: Flow, from: AnyMachineSnapshot, pending: readonly Effect[], entry: LogEntry): { snapshot: AnyMachineSnapshot; decision: Decision } {
   const checked = checkEvent(flow, entry.event);
   if (!checked.ok) {
     throw new ReplayError(entry.seq, `"${entry.event.type}" is not valid: ${checked.issues.join('; ')}`);
+  }
+  if (entry.event.type === DECISION_ANSWERED && !answersPending(checked.event, pending)) {
+    throw new ReplayError(entry.seq, 'the answer is not for the decision request of the current state');
   }
   if (!from.can(checked.event)) {
     const state = JSON.stringify(from.value);

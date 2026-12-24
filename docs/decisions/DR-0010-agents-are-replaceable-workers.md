@@ -13,7 +13,7 @@ The predecessor stayed ignorant of the actor: it saw only what its commands reco
 
 **A worker is whoever performs the task inside a step:** a person, an agent in any harness, or a program.
 
-**The runtime talks to a worker through one contract.** A task states its objective, its inputs, the permissions it has and the form of the result. The result comes back as data that the runtime validates, including its references to the input it was given.
+**The runtime talks to a worker through one contract.** A task tells the worker what to achieve, from what, with which permissions and in which form to answer. The result comes back as data that the runtime validates, including its references to the input it was given. [How the kernel runs a flow](../kernel.md#a-task) describes the task.
 
 **A flow names a role, not a product.** A step asks for a reviewer or an implementer. Configuration maps the role to a harness and a model, such as Claude Code, Codex CLI or a person. Changing the mapping does not change the flow or its policy. The run's log records which worker performed each task, including the harness and model of an agent.
 

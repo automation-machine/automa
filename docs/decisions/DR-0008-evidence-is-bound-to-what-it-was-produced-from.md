@@ -15,7 +15,7 @@ A passing test says something only about the code it ran against, with the tests
 
 **Evidence is produced by the runtime.** Required tests are run by trusted code in an isolated environment. The result is recorded as the runner returned it; a worker's statement about a result is not evidence.
 
-**Every piece of evidence names its inputs.** It records the candidate revision or snapshot it was produced from, the base, the spec, the versions of the flow and the policy, and the test basis: the test commands, the tests and their configuration.
+**Every piece of evidence names its inputs:** what it was produced from, by which rules, and with which test basis. [How the kernel runs a flow](../kernel.md#checks-and-evidence) describes what is recorded.
 
 **A reference to another input is a rejection.** A review that is well formed but refers to another revision is rejected, as is a report whose inputs do not match the candidate under decision.
 

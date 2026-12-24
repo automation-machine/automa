@@ -11,7 +11,8 @@
   "scripts": {
     "test": "node --test \"test/**/*.test.ts\"",
     "typecheck": "tsc --noEmit",
-    "check": "npm run typecheck && npm test"
+    "check": "npm run typecheck && npm test",
+    "docs": "node scripts/docs.ts"
   },
   "dependencies": {
     "xstate": "^5.33.5",

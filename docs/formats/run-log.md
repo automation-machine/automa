@@ -42,6 +42,18 @@ The runtime records `task.failed` when a worker's task gave no valid result.
 | `reason` | `invalid-result` when the worker returned a result that was not valid, `other-input` when the result named other inputs than the task gave, `worker-failed` when the worker returned none |
 | `issues` | What was wrong, as a list of texts |
 
+## A judge's answer
+
+The runtime records `decision.answered` when a judge, or the policy, answers a decision request.
+
+| Field of `decision.answered` | Meaning |
+|---|---|
+| `request` | The decision request that was answered, in full. [How the kernel runs a flow](../kernel.md#a-control-point) describes its fields |
+| `option` | The id of the option that was chosen |
+| `by` | Who answered: a `kind`, which is `person`, `agent` or `policy`, and a `name`. The identity is declared, not verified |
+| `through` | How the answer arrived, such as a command or a policy |
+| `reason` | Why the option was chosen |
+
 ## Other events
 
 Every other event is defined by the flow, which gives each event type one definition of its fields. An event the flow does not define is not recorded.
@@ -67,12 +79,13 @@ A replay refuses a log when:
 - the format is not one the runtime reads,
 - the flow or its version is not the one the run started on,
 - an event is not valid by its definition,
+- an answer is not for the decision request of the state it arrives in,
 - an event is one that the flow does not allow in the state it arrives in, or
 - an event follows a final state.
 
 ## What the schema does not state
 
-The schema describes one line and the two events of the runtime. It cannot state that `seq` counts up without a gap, or that the flow allows each event; the reader and the replay check those. The fields of a flow's own events are described by that flow's definitions.
+The schema describes one line and the three events of the runtime. It cannot state that `seq` counts up without a gap, or that the flow allows each event; the reader and the replay check those. The fields of a flow's own events are described by that flow's definitions.
 
 ## Changing the format
 
