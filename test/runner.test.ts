@@ -63,6 +63,7 @@ const machine = setup({
 const flow = defineFlow({
   machine,
   input: z.strictObject({ candidate: z.string(), attempts: z.int().min(1) }),
+  accepted: { state: 'approved', binding: (context) => ({ candidate: context.candidate }) },
   events: {
     'review.returned': z.strictObject({
       candidate: z.string(),
@@ -273,7 +274,14 @@ test('a role without a worker is a fault in the configuration, not an event', as
 });
 
 test('a flow cannot define an event of the runtime', () => {
-  assert.throws(() => defineFlow({ machine, input: z.null(), events: { 'task.failed': z.strictObject({}) } }), /event of the runtime/);
+  assert.throws(() => defineFlow({ machine, input: z.null(), accepted: flow.accepted, events: { 'task.failed': z.strictObject({}) } }), /event of the runtime/);
+});
+
+test('a flow names a final state as its accepted state', () => {
+  const binding = () => ({});
+
+  assert.throws(() => defineFlow({ ...flow, accepted: { state: 'deciding', binding } }), /"deciding" is not a final state/);
+  assert.throws(() => defineFlow({ ...flow, accepted: { state: 'merged', binding } }), /"merged" is not a final state/);
 });
 
 test('a log that already holds a run cannot start another', () => {

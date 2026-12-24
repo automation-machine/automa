@@ -55,6 +55,7 @@ const machine = setup({
 const flow = defineFlow({
   machine,
   input: z.strictObject({ candidate: z.string() }),
+  accepted: { state: 'approved', binding: (context) => ({ candidate: context.candidate }) },
   events: {
     'review.returned': z.strictObject({ candidate: z.string() }),
     'judge.approved': z.strictObject({}),
@@ -167,9 +168,10 @@ test('a flow that starts an actor itself is refused', () => {
       id: 'review',
       version: '1',
       initial: 'reviewing',
-      states: { reviewing: { invoke: { src: fromPromise(async () => 'reviewed') } } },
+      states: { reviewing: { invoke: { src: fromPromise(async () => 'reviewed') } }, done: { type: 'final' } },
     }),
     input: z.null(),
+    accepted: { state: 'done', binding: () => ({}) },
     events: {},
   });
 

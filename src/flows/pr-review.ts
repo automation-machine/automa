@@ -270,4 +270,12 @@ const machine = setup({
   },
 });
 
-export const prReview = defineFlow({ machine, input, events });
+export const prReview = defineFlow({
+  machine,
+  input,
+  events,
+  accepted: {
+    state: 'approved',
+    binding: (context: Context) => ({ candidate: context.candidate, policyVersion: context.policyVersion }),
+  },
+});

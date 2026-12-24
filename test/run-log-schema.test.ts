@@ -27,6 +27,7 @@ const flow = defineFlow({
     },
   }),
   input: z.strictObject({ candidate: z.string() }),
+  accepted: { state: 'done', binding: () => ({}) },
   events: { 'review.returned': z.strictObject({ candidate: z.string() }) },
 });
 
@@ -78,7 +79,12 @@ test('every line the code writes is valid by the schema', () => {
   log.append(runStarted(flow, { candidate: 'abc123' }));
   log.append({ type: 'review.returned', candidate: 'abc123' });
   log.append({ type: 'task.failed', role: 'reviewer', reason: 'other-input', issues: ['candidate: expected string'] });
-  log.append(runStarted(defineFlow({ machine: createMachine({ id: 'unversioned' }), input: z.null(), events: {} })));
+  log.append(runStarted(defineFlow({
+      machine: createMachine({ id: 'unversioned', initial: 'done', states: { done: { type: 'final' } } }),
+      input: z.null(),
+      events: {},
+      accepted: { state: 'done', binding: () => ({}) },
+    })));
 
   const lines = readFileSync(file, 'utf8').trimEnd().split('\n');
   assert.equal(lines.length, 4);

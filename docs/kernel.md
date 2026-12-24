@@ -145,6 +145,24 @@ The tests use a simulated host that keeps publications in memory and can fail be
 
 [The format of a run's log](formats/run-log.md) describes the file.
 
+## The integration check
+
+Locally, the runtime gives order and a record; it cannot stop a worker that commits and pushes without it. The refusal is enforced where work is integrated, by a check that reads the log of a run ([DR-0009: A refusal is enforced where work is integrated](decisions/DR-0009-a-refusal-is-enforced-where-work-is-integrated.md)). The check is given the flow, the log, and the names of the candidate and the base. It reports problems, and a candidate may be integrated only when it reports none.
+
+| What is checked | What it catches |
+|---|---|
+| The log replays against the flow | A step that was removed or reordered, an event that is not valid, an answer that was changed, a judge the policy does not name |
+| The run ended in the flow's accepted state | A run that still waits, or that ended as rejected or stopped |
+| The run was accepted for the commit that is integrated | A candidate that changed after the approval |
+| The run followed the policy that the base holds now | A run that a worker made against a base of its own with a looser policy, and a policy that changed on the base since the run |
+| What the log says about the repository is what the repository says | A log in which the policy or the changed files were rewritten |
+
+A flow names its accepted state and what an accepted run is bound to. For the PR review flow that is `approved`, the commit of the candidate and the version of the policy.
+
+**The base may move.** A new commit on the base does not void an approval as long as the policy file is unchanged: the review and the checks were about the candidate's own commit, which is the same.
+
+**What the check does not show.** It does not run the checks again, so it takes a recorded result as the log gives it. It does not verify who a judge was, because the identity is declared. A log that someone writes by hand, and that is consistent with the flow and the repository in every line, passes. The check therefore protects as far as the log is kept where a worker cannot write it. Where the log is kept is not decided yet.
+
 ## A simulated worker
 
 A simulated worker returns what a script says, turn by turn. The tests use it to make a worker misbehave in a known way, so the control rules are proven without a model ([DR-0010: Agents are replaceable workers](decisions/DR-0010-agents-are-replaceable-workers.md)).
@@ -159,11 +177,13 @@ A simulated worker returns what a script says, turn by turn. The tests use it to
 | `src/kernel/run.ts` | Starting and resuming a run, and recording an event |
 | `src/kernel/decision.ts` | The decision request and the answer |
 | `src/kernel/runner.ts` | The step runner |
+| `src/kernel/integration.ts` | Checking a run against a flow and what is integrated |
 | `src/kernel/diagram.ts` | Drawing a flow as a diagram |
 | `src/kernel/simulated.ts` | The simulated worker |
 | `src/runtime/candidate.ts` | Recording the candidate |
 | `src/runtime/checks.ts` | Running the checks |
 | `src/runtime/host.ts` | Publishing a decision to the host |
+| `src/runtime/integration.ts` | The integration check in a repository |
 | `src/runtime/simulated-host.ts` | The simulated host |
 | `src/flows/pr-review.ts` | The PR review flow and its policy |
 | `src/flows/document.ts` | The generated documents of the flows |

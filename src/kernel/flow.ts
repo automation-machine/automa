@@ -40,6 +40,12 @@ export type Flow = {
   input: Schema;
   /** The events the flow accepts, by type. Each definition covers the fields beside `type`. */
   events: Record<string, Schema>;
+  /**
+   * The final state in which the work of a run is accepted, and what an
+   * accepted run is bound to, such as the commit of the candidate. Only a run
+   * that ended there, for exactly that, lets work be integrated.
+   */
+  accepted: { state: string; binding: (context: any) => Record<string, string> };
 };
 
 /**
@@ -84,6 +90,9 @@ export type Checked = { ok: true; event: FlowEvent } | { ok: false; issues: stri
 export function defineFlow(flow: Flow): Flow {
   for (const type of [RUN_STARTED, TASK_FAILED, DECISION_ANSWERED]) {
     if (type in flow.events) throw new Error(`"${type}" is an event of the runtime, and a flow cannot define it`);
+  }
+  if (flow.machine.states[flow.accepted.state]?.type !== 'final') {
+    throw new Error(`The accepted state "${flow.accepted.state}" is not a final state of the flow`);
   }
   return flow;
 }
