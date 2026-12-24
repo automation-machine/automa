@@ -5,7 +5,9 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 export function git(repository: string, args: string[], env: Record<string, string> = {}): string {
-  return execFileSync('git', args, {
+  // A machine may be set to convert line endings when files are written out.
+  // The runtime works with the bytes of a commit, so that is turned off here.
+  return execFileSync('git', ['-c', 'core.autocrlf=false', ...args], {
     cwd: repository,
     encoding: 'utf8',
     env: { ...process.env, ...env },

@@ -116,6 +116,20 @@ for (const [name, harness, identity] of [
   });
 }
 
+test('the candidate is exported with the bytes of its commit, whatever line endings the machine is set to', async () => {
+  // As on a Windows machine whose Git converts line endings on checkout.
+  Object.assign(process.env, { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'core.autocrlf', GIT_CONFIG_VALUE_0: 'true' });
+  try {
+    const { file, record, run } = await review(claude(), 'ok', broken);
+
+    assert.equal(record().value, 'broken\n');
+    assert.equal(run.snapshot().value, 'rejected');
+    assert.equal(eventsIn(file)[2]?.type, 'review.returned');
+  } finally {
+    for (const name of ['GIT_CONFIG_COUNT', 'GIT_CONFIG_KEY_0', 'GIT_CONFIG_VALUE_0']) delete process.env[name];
+  }
+});
+
 test('Claude Code is started with only the tools that read, and with nothing of the user\'s own configuration', async () => {
   const { record } = await review(claude({ model: 'claude-sonnet-5-6' }));
 
