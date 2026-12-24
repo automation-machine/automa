@@ -1,9 +1,9 @@
 ---
-status: proposed
+status: accepted
 ---
 # DR-0015: A policy is a JSON file read from the base
 
-Proposed on December 24, 2026, with the control point of the PR review flow.
+Accepted by an Automa maintainer on December 24, 2026 ("DR-0013 - DR-0016 er accepterede"). It was written with the control point of the PR review flow.
 
 ## Context
 

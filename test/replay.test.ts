@@ -188,6 +188,15 @@ test('a log in another format is refused', () => {
   assert.throws(() => replay(flow, entriesOf(unversioned as FlowEvent)), /the log has format undefined/);
 });
 
+test('a run has an identifier, and no two runs have the same', () => {
+  const other = runStarted(flow, { candidate: 'abc123' });
+  const { run: _, ...unnamed } = started;
+
+  assert.equal(replay(flow, entriesOf(started)).id, started.run);
+  assert.notEqual(other.run, started.run);
+  assert.throws(() => replay(flow, entriesOf(unnamed as FlowEvent)), /the run has no identifier/);
+});
+
 test('a run cannot be started twice', () => {
   assert.throws(() => replay(flow, entriesOf(started, started)), { name: 'ReplayError', seq: 1, message: /already started/ });
 });

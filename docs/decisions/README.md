@@ -32,6 +32,7 @@ Records DR-0001 to DR-0006 were agreed when this repository was started. Records
 | [DR-0010: Agents are replaceable workers](DR-0010-agents-are-replaceable-workers.md) | proposed |
 | [DR-0011: Durable documentation in known places](DR-0011-durable-documentation-in-known-places.md) | accepted |
 | [DR-0012: A run's log is a file of JSON lines](DR-0012-a-runs-log-is-a-file-of-json-lines.md) | accepted |
-| [DR-0013: The kernel validates events through Standard Schema](DR-0013-the-kernel-validates-events-through-standard-schema.md) | proposed |
-| [DR-0014: Automa's own flows define their events with Zod](DR-0014-automas-own-flows-define-their-events-with-zod.md) | proposed |
-| [DR-0015: A policy is a JSON file read from the base](DR-0015-a-policy-is-a-json-file-read-from-the-base.md) | proposed |
+| [DR-0013: The kernel validates events through Standard Schema](DR-0013-the-kernel-validates-events-through-standard-schema.md) | accepted |
+| [DR-0014: Automa's own flows define their events with Zod](DR-0014-automas-own-flows-define-their-events-with-zod.md) | accepted |
+| [DR-0015: A policy is a JSON file read from the base](DR-0015-a-policy-is-a-json-file-read-from-the-base.md) | accepted |
+| [DR-0016: An action outside the repository has a key the host is asked for](DR-0016-an-action-outside-the-repository-has-a-key-the-host-is-asked-for.md) | accepted |

@@ -9,7 +9,7 @@ A run's log is the ordered record of everything the run acted on. The state of t
 One file holds one run. The text is UTF-8, and each line is one JSON object followed by a line feed.
 
 ```json
-{"seq":0,"at":"2026-12-24T10:00:00.000Z","event":{"type":"run.started","format":1,"flow":"review","version":"1","input":{"candidate":"abc123"}}}
+{"seq":0,"at":"2026-12-24T10:00:00.000Z","event":{"type":"run.started","format":1,"run":"5f0c2a8e-1c0b-4c57-9d53-2f4a1c7e9b10","flow":"review","version":"1","input":{"candidate":"abc123"}}}
 {"seq":1,"at":"2026-12-24T10:00:07.412Z","event":{"type":"review.returned","candidate":"abc123"}}
 ```
 
@@ -28,6 +28,7 @@ The first line starts the run, and no later line does.
 | Field of `run.started` | Meaning |
 |---|---|
 | `format` | The version of this format, `1` |
+| `run` | The identifier of the run. Nothing else has it |
 | `flow` | The identifier of the flow the run follows |
 | `version` | The version of that flow, or `null` when the flow states none |
 | `input` | What the run is about, as the flow defines it, or `null` |
@@ -63,7 +64,7 @@ Every other event is defined by the flow, which gives each event type one defini
 - An event is recorded only when it is valid by its definition and the flow allows it in the current state.
 - An event is recorded when its line is complete. The writer appends the line with its line feed and asks the operating system to store it before the runtime acts on the event.
 - An event holds only what JSON can record. A value that would be lost or changed when written, such as `undefined`, a date object or `NaN`, is refused before anything is written.
-- A log has one writer at a time.
+- A log has one writer at a time. A writer appends only when the file is as it left it, and stops with an error otherwise.
 
 ## Reading
 

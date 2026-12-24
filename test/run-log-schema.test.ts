@@ -122,6 +122,7 @@ const broken: [string, unknown[]][] = [
   ['an answer by an unknown kind of judge', [start, { ...answered, event: { ...answered.event, by: { kind: 'robot', name: 'R2' } } }]],
   ['an answer to a request with one option', [start, { ...answered, event: { ...answered.event, request: { ...request, options: [request.options[0]] } } }]],
   ['an answer to a request with an unknown field', [start, { ...answered, event: { ...answered.event, request: { ...request, urgent: true } } }]],
+  ['a start without a run identifier', [{ ...start, event: { ...start.event, run: undefined } }]],
   ['a start without a flow', [{ ...start, event: { ...start.event, flow: undefined } }]],
 ];
 

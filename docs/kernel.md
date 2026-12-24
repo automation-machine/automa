@@ -47,6 +47,7 @@ A flow starts nothing itself. A statechart that uses XState's own actors, delays
 | `decision` | A judge | The run waits at a control point until a judge answers the decision request, or the policy answers it |
 | `candidate` | The runtime | Records the commits that the names of the candidate and the base stand for, the files the candidate changes, and the policy of the base |
 | `checks` | The runtime | Runs the required checks on the candidate and records the evidence |
+| `publish` | The runtime | Publishes a decision to the host, once |
 
 The kernel knows `task` and `decision`. The other effects are performed by trusted code of the runtime that the runner is given, and each returns one event. More effects are added the same way.
 
@@ -128,7 +129,19 @@ The request is not stored on its own. It is what the current state asks for, so 
 
 ## A run
 
-The state of a run is what its log replays to. The only way to change it is to record an event, and an event is recorded only when it is valid and the current state allows it; otherwise it is refused and nothing is written. A run that was interrupted is taken up by replaying its log, and the effect of its current state is performed again.
+The state of a run is what its log replays to. The only way to change it is to record an event, and an event is recorded only when it is valid and the current state allows it; otherwise it is refused and nothing is written. 
+## Taking up an interrupted run
+
+A run can stop at any moment. It is taken up by replaying its log, and the runtime then performs again what the state it stopped in asks for.
+
+- **Work inside the repository is done again.** A review is asked for again and the checks are run again; neither changes anything.
+- **A control point still waits.** The decision request is rebuilt from the log and is the same as before.
+- **An action at the host is not repeated.** Every step of every run has a key, made from the identifier of the run and the place of the step in its log. Before the runtime publishes, it asks the host for that key. If the host already holds the publication, from an attempt that stopped before it was recorded, the runtime records it as found and publishes nothing ([DR-0016: An action outside the repository has a key the host is asked for](decisions/DR-0016-an-action-outside-the-repository-has-a-key-the-host-is-asked-for.md)).
+- **A failure of the host is a fault.** The run stops with the error and stays in its state, and it publishes when it is taken up.
+
+A log has one writer. A writer appends only when the file is as it left it, so a second process that writes to the same run is stopped with an error and records nothing.
+
+The tests use a simulated host that keeps publications in memory and can fail before or after it has stored one.
 
 [The format of a run's log](formats/run-log.md) describes the file.
 
@@ -150,5 +163,7 @@ A simulated worker returns what a script says, turn by turn. The tests use it to
 | `src/kernel/simulated.ts` | The simulated worker |
 | `src/runtime/candidate.ts` | Recording the candidate |
 | `src/runtime/checks.ts` | Running the checks |
+| `src/runtime/host.ts` | Publishing a decision to the host |
+| `src/runtime/simulated-host.ts` | The simulated host |
 | `src/flows/pr-review.ts` | The PR review flow and its policy |
 | `src/flows/document.ts` | The generated documents of the flows |

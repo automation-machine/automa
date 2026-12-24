@@ -1,5 +1,6 @@
 // Rebuilds the state and the decisions of a run from its log. A replay only
 // computes: it calls no worker, runs no check and reads no clock.
+import { randomUUID } from 'node:crypto';
 import { initialTransition, transition } from 'xstate';
 import type { AnyMachineSnapshot, StateValue } from 'xstate';
 import { answersPending, DECISION_ANSWERED } from './decision.ts';
@@ -21,7 +22,7 @@ export type Decision = {
   effects: Effect[];
 };
 
-export type Replay = { snapshot: AnyMachineSnapshot; decisions: Decision[] };
+export type Replay = { id: string; snapshot: AnyMachineSnapshot; decisions: Decision[] };
 
 export class ReplayError extends Error {
   override name = 'ReplayError';
@@ -32,10 +33,10 @@ export class ReplayError extends Error {
   }
 }
 
-/** The first event of a run of this flow. `input` is what the run is about. */
-export function runStarted(flow: Flow, input?: unknown): FlowEvent {
+/** The first event of a run of this flow. `input` is what the run is about, and `run` identifies the run. */
+export function runStarted(flow: Flow, input?: unknown, run: string = randomUUID()): FlowEvent {
   const { id, version } = flow.machine;
-  return { type: RUN_STARTED, format: LOG_FORMAT, flow: id, version: version ?? null, input: input ?? null };
+  return { type: RUN_STARTED, format: LOG_FORMAT, run, flow: id, version: version ?? null, input: input ?? null };
 }
 
 /**
@@ -53,7 +54,7 @@ export function replay(flow: Flow, entries: readonly LogEntry[]): Replay {
     ({ snapshot, decision } = advance(flow, snapshot, decision.effects, entry));
     decisions.push(decision);
   }
-  return { snapshot, decisions };
+  return { id: String(first.event.run), snapshot, decisions };
 }
 
 /** Starts a run from the first entry of its log. */
@@ -65,6 +66,9 @@ export function begin(flow: Flow, entry: LogEntry): { snapshot: AnyMachineSnapsh
   }
   if (start.format !== LOG_FORMAT) {
     throw new ReplayError(entry.seq, `the log has format ${String(start.format)}, and this runtime reads format ${LOG_FORMAT}`);
+  }
+  if (typeof start.run !== 'string' || start.run === '') {
+    throw new ReplayError(entry.seq, 'the run has no identifier');
   }
   if (start.flow !== id || start.version !== (version ?? null)) {
     throw new ReplayError(entry.seq, `the run follows ${describe(start.flow, start.version)}, not ${describe(id, version)}`);

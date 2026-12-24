@@ -10,6 +10,7 @@ flowchart TB
   testing["Runtime: runs the required checks on the candidate and records the evidence"]
   deciding{{"Judge: approves or rejects from a decision request"}}
   confirming["Runtime: confirms that the candidate, the base and the policy are what was approved"]
+  publishing["Runtime: publishes the approval to the host, once"]
   approved(["approved"])
   rejected(["rejected"])
   stopped(["stopped"])
@@ -21,12 +22,13 @@ flowchart TB
   testing -- "a required check failed" --> rejected
   deciding -- "approve" --> confirming
   deciding -- "reject" --> rejected
-  confirming -- "unchanged" --> approved
+  confirming -- "unchanged" --> publishing
   confirming -- "changed: the approval does not apply" --> reviewing
+  publishing -- "published" --> approved
   classDef runtime fill:#bfdbfe,color:#000
   classDef worker fill:#fde68a,color:#000
   classDef judge fill:#fecaca,color:#000
-  class recording,testing,confirming runtime
+  class recording,testing,confirming,publishing runtime
   class reviewing worker
   class deciding judge
 ```

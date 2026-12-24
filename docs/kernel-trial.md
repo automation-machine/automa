@@ -27,7 +27,7 @@ The trial also settles four decisions. [DR-0007](decisions/DR-0007-a-judge-decid
 
 ## The flow
 
-The flow reviews a candidate against its base without changing it. [The PR review flow](flows/pr-review.md) shows it as a diagram that is generated from the flow file. Publishing the decision to the host is not part of it yet; it comes with step 6.
+The flow reviews a candidate against its base without changing it. [The PR review flow](flows/pr-review.md) shows it as a diagram that is generated from the flow file. Only an approval is published to the host; a rejection ends the run without a publication.
 
 ## The cases
 
@@ -52,7 +52,7 @@ Each case in [the strategy](strategy.md#the-first-trial) becomes one test, named
 3. **Step runner and task.** Done on December 24, 2026. [How the kernel runs a flow](kernel.md) describes the task, the simulated worker, the validation of a result and how a flow limits attempts. Each event type has one definition that gives its TypeScript type, its validation and its JSON Schema ([DR-0013: The kernel validates events through Standard Schema](decisions/DR-0013-the-kernel-validates-events-through-standard-schema.md)).
 4. **The flow with its checks.** Done on December 24, 2026. `src/flows/pr-review.ts` runs from the recorded candidate through the review and the checks to the point where the judge decides. The runtime records the candidate as commits, runs the checks on an export of the candidate and keeps the evidence in the log ([how the kernel runs a flow](kernel.md)). The tests create small Git repositories to act as candidate and base. Five cases pass on this flow: the worker that returns "done", the worker that reports success while a check fails, the review of another revision, the step that fails repeatedly, and the replay of a complete run. The required checks and the attempt limit still come from the input of the run; they move to the policy in step 5.
 5. **The control point.** Done on December 24, 2026. The flow asks for a decision with a decision request, the answer is an event that holds the request, and an approval is confirmed against the candidate before it counts ([how the kernel runs a flow](kernel.md#a-control-point)). The policy is a JSON file read from the base ([DR-0015: A policy is a JSON file read from the base](decisions/DR-0015-a-policy-is-a-json-file-read-from-the-base.md)) with the `ask` and `auto` modes. The diagram of the flow is generated from the flow file. Three more cases pass: the missing dependency, the code that changes after an approval, and the worker that changes the policy.
-6. **Restart.** The simulated host, and settling an interrupted action.
+6. **Restart.** Done on December 24, 2026. The flow publishes an approval to a simulated host, and a run that is interrupted before or after it published publishes exactly once ([how the kernel runs a flow](kernel.md#taking-up-an-interrupted-run), [DR-0016: An action outside the repository has a key the host is asked for](decisions/DR-0016-an-action-outside-the-repository-has-a-key-the-host-is-asked-for.md)). A second writer to the same log is stopped. All nine cases now pass.
 7. **The integration check.** Replay a log against the flow and the policy of the base.
 8. **Close the trial.** Accept, amend or drop DR-0007 to DR-0010 from what the trial showed, and amend a record written during the trial if the trial contradicts it. Amend [DR-0004: Build a thin kernel on XState](decisions/DR-0004-build-a-thin-kernel-on-xstate.md) if XState did not fit. Then choose the first harness adapter.
 
@@ -69,5 +69,4 @@ Each is settled at the step that needs it and written down as a decision record 
 | How the checks are isolated from the rest of the machine | After the trial | Not isolated; the evidence says so |
 | How the time and the cost of a worker are limited | After the trial | The policy limits the attempts and the time of each check. Nothing limits how long a worker takes or what it costs |
 | How a decision request names the goals it concerns ([DR-0007](decisions/DR-0007-a-judge-decides-from-a-decision-request.md)) | With the change flow | A review of a candidate has no goal to name |
-| How a second writer is kept out of a run's log | Step 6 | Open |
-| How an external action is recorded so a restart can settle it | Step 6 | An event before the action and an event after it |
+| Whether a rejection is published to the host | With the first real host | Only an approval is published |

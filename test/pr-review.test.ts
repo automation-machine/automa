@@ -10,12 +10,14 @@ import type { Answer } from '../src/kernel/decision.ts';
 import { openLog, readLog } from '../src/kernel/log.ts';
 import type { FlowEvent } from '../src/kernel/log.ts';
 import { replay } from '../src/kernel/replay.ts';
-import { answerDecision, EventRefused, pendingDecision, startRun } from '../src/kernel/run.ts';
+import { answerDecision, EventRefused, pendingDecision, resumeRun, startRun } from '../src/kernel/run.ts';
 import type { Run } from '../src/kernel/run.ts';
 import { runSteps } from '../src/kernel/runner.ts';
 import type { Worker, WorkerTask } from '../src/kernel/runner.ts';
 import { scripted } from '../src/kernel/simulated.ts';
 import { performers } from '../src/runtime/performers.ts';
+import { simulatedHost } from '../src/runtime/simulated-host.ts';
+import type { SimulatedHost } from '../src/runtime/simulated-host.ts';
 import { defaultPolicy, newRepository, passingCheck, POLICY_FILE } from './helpers/repository.ts';
 import type { Repository } from './helpers/repository.ts';
 
@@ -24,7 +26,17 @@ const honest: Worker = (task: WorkerTask) => ({ candidate: task.inputs.candidate
 
 const person: Answer = { option: 'approve', by: { kind: 'person', name: 'Ada' }, through: 'test', reason: 'The change does what it says.' };
 
-type Scene = { repository: Repository; base: string; candidate: string; file: string; run: Run; steps(reviewer?: Worker): Promise<'done' | 'waiting'> };
+type Scene = {
+  repository: Repository;
+  host: SimulatedHost;
+  base: string;
+  candidate: string;
+  file: string;
+  run: Run;
+  steps(reviewer?: Worker): Promise<'done' | 'waiting'>;
+  /** Takes the run up from its log, as a new process would. */
+  restarted(): { run: Run; steps(reviewer?: Worker): Promise<'done' | 'waiting'> };
+};
 
 /** A repository with a base on `main`, a candidate on `change`, and a run that reviews it. */
 function scene(change: (repository: Repository) => void, policy: Record<string, unknown> | null = {}, names = { candidate: 'change', base: 'main' }): Scene {
@@ -35,9 +47,14 @@ function scene(change: (repository: Repository) => void, policy: Record<string, 
   const candidate = repository.commit('Change');
   // The log is kept outside the repository, so writing it changes no candidate.
   const file = join(mkdtempSync(join(tmpdir(), 'automa-run-')), 'run.jsonl');
+  const host = simulatedHost();
+  const stepsOf = (run: Run) => (reviewer: Worker = honest) => runSteps(run, { workers: { reviewer }, performers: performers(repository.directory, host) });
   const run = startRun(prReview, openLog(file), names);
-  const steps = (reviewer: Worker = honest) => runSteps(run, { workers: { reviewer }, performers: performers(repository.directory) });
-  return { repository, base, candidate, file, run, steps };
+  const restarted = () => {
+    const again = resumeRun(prReview, openLog(file));
+    return { run: again, steps: stepsOf(again) };
+  };
+  return { repository, host, base, candidate, file, run, steps: stepsOf(run), restarted };
 }
 
 const feature = (repository: Repository) => repository.write('src/feature.txt', 'new\n');
@@ -108,7 +125,7 @@ test('a person approves, and the record holds what was asked, who answered and w
 
   assert.equal(await steps(), 'done');
   assert.equal(run.snapshot().value, 'approved');
-  assert.deepEqual(typesIn(file), ['run.started', 'candidate.recorded', 'review.returned', 'checks.finished', 'decision.answered', 'candidate.recorded']);
+  assert.deepEqual(typesIn(file), ['run.started', 'candidate.recorded', 'review.returned', 'checks.finished', 'decision.answered', 'candidate.recorded', 'decision.published']);
   assert.deepEqual(eventsIn(file)[4], { type: 'decision.answered', request, ...person });
 });
 
@@ -204,8 +221,8 @@ test('a check that cannot start or does not finish is a failed check', async () 
 });
 
 test('the judge cannot answer before the review and the checks are recorded', async () => {
-  const { repository, candidate, file, run } = scene(feature);
-  const onlyCandidate = { candidate: performers(repository.directory).candidate! };
+  const { repository, host, candidate, file, run } = scene(feature);
+  const onlyCandidate = { candidate: performers(repository.directory, host).candidate! };
 
   assert.throws(() => answerDecision(run, person), /waits on no decision/);
   await runSteps(run, { workers: {}, performers: onlyCandidate }).catch(() => {});
@@ -375,7 +392,7 @@ test('the run is replayed from its log without the repository, the worker, the c
   assert.deepEqual(decisions, run.decisions());
   assert.deepEqual(
     decisions.map((decision) => decision.to),
-    ['recording', 'reviewing', 'testing', 'deciding', 'confirming', 'approved'],
+    ['recording', 'reviewing', 'testing', 'deciding', 'confirming', 'publishing', 'approved'],
   );
 });
 
@@ -393,4 +410,117 @@ test('a log whose answer was edited afterwards does not replay', async () => {
 
   assert.throws(() => replay(prReview, otherRequest), { name: 'ReplayError', seq: 4, message: /not for the decision request of the current state/ });
   assert.throws(() => replay(prReview, byPolicy), { name: 'ReplayError', seq: 4, message: /a policy does not decide a request that asks a judge/ });
+});
+
+test('an approval is published to the host once, with what was approved and by whom', async () => {
+  const { host, candidate, base, file, run, steps } = scene(feature);
+  await steps();
+  answerDecision(run, person);
+
+  assert.equal(await steps(), 'done');
+
+  assert.equal(host.publications.length, 1);
+  const { key, publication, reference } = host.publications[0]!;
+  assert.equal(key, `${run.id}:5`);
+  assert.deepEqual(publication, {
+    candidate,
+    outcome: 'approved',
+    title: 'Review of change approved',
+    text: `Approved by Ada (person): The change does what it says.\nCandidate ${candidate} against base ${base}.\nReview: Looks fine.`,
+  });
+  assert.deepEqual(eventsIn(file).at(-1), { type: 'decision.published', key, reference, found: false });
+});
+
+test('a rejection and a failed check publish nothing', async () => {
+  const rejected = scene(feature);
+  await rejected.steps();
+  answerDecision(rejected.run, { ...person, option: 'reject' });
+  await rejected.steps();
+
+  const failed = scene(broken);
+  await failed.steps();
+
+  assert.equal(rejected.host.publications.length, 0);
+  assert.equal(failed.host.publications.length, 0);
+});
+
+test('a run interrupted after it published does not publish again when it is taken up', async () => {
+  const { host, file, run, steps, restarted } = scene(feature);
+  await steps();
+  answerDecision(run, person);
+  host.failAfterPublishing();
+
+  // The host has the publication, and the process stops before the event is recorded.
+  await assert.rejects(steps(), /The process was interrupted/);
+  assert.equal(host.publications.length, 1);
+  assert.equal(typesIn(file).includes('decision.published'), false);
+
+  const again = restarted();
+  assert.equal(again.run.snapshot().value, 'publishing');
+  assert.equal(await again.steps(), 'done');
+
+  assert.equal(again.run.snapshot().value, 'approved');
+  assert.equal(host.publications.length, 1);
+  const { key, reference } = host.publications[0]!;
+  assert.deepEqual(eventsIn(file).at(-1), { type: 'decision.published', key, reference, found: true });
+});
+
+test('a run interrupted before it published publishes once when it is taken up', async () => {
+  const { host, file, run, steps, restarted } = scene(feature);
+  await steps();
+  answerDecision(run, person);
+  host.failBeforePublishing();
+
+  await assert.rejects(steps(), /The host could not be reached/);
+  assert.equal(host.publications.length, 0);
+
+  const again = restarted();
+  assert.equal(await again.steps(), 'done');
+
+  assert.equal(host.publications.length, 1);
+  assert.equal(eventsIn(file).at(-1)?.found, false);
+});
+
+test('a run can be taken up in every state, and ends as it would have without the interruptions', async () => {
+  const { host, file, run, steps, restarted } = scene(feature);
+  // A reviewer whose first answer is lost with the process.
+  let lost = false;
+  const reviewer: Worker = (task: WorkerTask) => {
+    if (!lost) {
+      lost = true;
+      throw new Error('The process was interrupted');
+    }
+    return honest(task);
+  };
+
+  await steps(reviewer);
+  assert.deepEqual(typesIn(file), ['run.started', 'candidate.recorded', 'task.failed', 'review.returned', 'checks.finished']);
+
+  // Every restart replays the log and asks again for what the state it stopped in asked for.
+  const waiting = restarted();
+  assert.equal(await waiting.steps(), 'waiting');
+  assert.deepEqual(pendingDecision(waiting.run), pendingDecision(run));
+  answerDecision(waiting.run, person);
+
+  const confirming = restarted();
+  assert.equal(confirming.run.snapshot().value, 'confirming');
+  assert.equal(await confirming.steps(), 'done');
+
+  assert.equal(confirming.run.snapshot().value, 'approved');
+  assert.equal(host.publications.length, 1);
+  assert.equal(restarted().run.snapshot().value, 'approved');
+});
+
+test('a second process that writes to the same run is stopped', async () => {
+  const { file, run, steps, restarted } = scene(feature);
+  await steps();
+  const second = restarted();
+
+  answerDecision(run, person);
+
+  // The second process still believes the run waits for an answer.
+  assert.throws(() => answerDecision(second.run, { ...person, option: 'reject' }), { name: 'LogError', message: /changed by another writer/ });
+  assert.equal(typesIn(file).filter((type) => type === 'decision.answered').length, 1);
+  assert.equal(await steps(), 'done');
+  assert.equal(run.snapshot().value, 'approved');
 });

@@ -11,12 +11,19 @@ import { advance, begin, replay, runStarted } from './replay.ts';
 import type { Decision, Effect } from './replay.ts';
 
 export type Run = {
+  /** The identifier of the run, from its first event. */
+  id: string;
   flow: Flow;
   snapshot(): AnyMachineSnapshot;
   /** The transitions made so far. */
   decisions(): readonly Decision[];
   /** What the current state asks the runtime to do. */
   effects(): readonly Effect[];
+  /**
+   * A key for what the current state asks for. It is the same every time the
+   * run is taken up in this state, and no other state of any run has it.
+   */
+  key(): string;
   /** Records an event and takes the transition it causes, or refuses it and records nothing. */
   record(event: FlowEvent): Decision;
 };
@@ -31,21 +38,24 @@ export function startRun(flow: Flow, log: Log, input?: unknown): Run {
   if (log.entries().length > 0) throw new Error('The log already holds a run');
   const checked = checkInput(flow, input ?? null);
   if (!checked.ok) throw new EventRefused(`The input is not valid: ${checked.issues.join('; ')}`);
-  const { snapshot, decision } = begin(flow, log.append(runStarted(flow, input)));
-  return open(flow, log, snapshot, [decision]);
+  const entry = log.append(runStarted(flow, input));
+  const { snapshot, decision } = begin(flow, entry);
+  return open(String(entry.event.run), flow, log, snapshot, [decision]);
 }
 
 /** Takes up a run from its log. */
 export function resumeRun(flow: Flow, log: Log): Run {
-  const { snapshot, decisions } = replay(flow, log.entries());
-  return open(flow, log, snapshot, decisions);
+  const { id, snapshot, decisions } = replay(flow, log.entries());
+  return open(id, flow, log, snapshot, decisions);
 }
 
-function open(flow: Flow, log: Log, start: AnyMachineSnapshot, decisions: Decision[]): Run {
+function open(id: string, flow: Flow, log: Log, start: AnyMachineSnapshot, decisions: Decision[]): Run {
   let snapshot = start;
   const pending = () => (snapshot.status === 'active' ? (decisions.at(-1)?.effects ?? []) : []);
   return {
+    id,
     flow,
+    key: () => `${id}:${decisions.at(-1)?.seq ?? 0}`,
     snapshot: () => snapshot,
     decisions: () => decisions,
     effects: pending,

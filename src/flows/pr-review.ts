@@ -9,6 +9,7 @@ import { defineFlow, effects } from '../kernel/flow.ts';
 import type { EventOf, Task } from '../kernel/flow.ts';
 import { candidateEffect, candidateRecorded } from '../runtime/candidate.ts';
 import { check, checksEffect, checksFinished } from '../runtime/checks.ts';
+import { decisionPublished, publishEffect } from '../runtime/host.ts';
 
 /** Where a project keeps the policy of this flow. */
 export const POLICY_PATH = '.automa/policies/pr-review.json';
@@ -46,6 +47,7 @@ const events = {
   'candidate.recorded': candidateRecorded(policy),
   'review.returned': review,
   'checks.finished': checksFinished,
+  'decision.published': decisionPublished,
 };
 
 type Input = z.infer<typeof input>;
@@ -55,6 +57,8 @@ type Context = Recorded & {
   input: Input;
   review: z.infer<typeof review> | null;
   checks: z.infer<typeof checksFinished> | null;
+  /** Who approved, and why. */
+  approval: { by: string; reason: string } | null;
   failed: number;
 };
 
@@ -68,7 +72,7 @@ const recordCandidate = {
 function takeCandidate(event: EventOf<typeof events>): Partial<Context> {
   if (event.type !== 'candidate.recorded') return {};
   const { candidate, base, files, policy, policyVersion } = event;
-  return { candidate, base, files, policy, policyVersion, review: null, checks: null, failed: 0 };
+  return { candidate, base, files, policy, policyVersion, review: null, checks: null, approval: null, failed: 0 };
 }
 
 /** What the judge should know could be wrong with trusting the review and the checks. */
@@ -116,7 +120,7 @@ function approvalRequest(context: Context): DecisionRequest {
 
 const machine = setup({
   types: {} as { context: Context; input: Input; events: EventOf<typeof events> },
-  actions: { ...effects, ...candidateEffect, ...checksEffect },
+  actions: { ...effects, ...candidateEffect, ...checksEffect, ...publishEffect },
   guards: {
     attemptsLeft: ({ context }) => context.failed + 1 < context.policy.attempts,
     checksPassed: ({ context, event }) =>
@@ -143,6 +147,7 @@ const machine = setup({
     policyVersion: '',
     review: null,
     checks: null,
+    approval: null,
     failed: 0,
   }),
   initial: 'recording',
@@ -214,7 +219,14 @@ const machine = setup({
       entry: { type: 'decision', params: ({ context }) => approvalRequest(context) },
       on: {
         'decision.answered': [
-          { guard: 'approved', target: 'confirming', description: 'approve' },
+          {
+            guard: 'approved',
+            target: 'confirming',
+            description: 'approve',
+            actions: assign(({ event }) =>
+              event.type === 'decision.answered' ? { approval: { by: `${event.by.name} (${event.by.kind})`, reason: event.reason } } : {},
+            ),
+          },
           { target: 'rejected', description: 'reject' },
         ],
       },
@@ -224,13 +236,32 @@ const machine = setup({
       entry: recordCandidate,
       on: {
         'candidate.recorded': [
-          { guard: 'unchanged', target: 'approved', description: 'unchanged' },
+          { guard: 'unchanged', target: 'publishing', description: 'unchanged' },
           {
             target: 'reviewing',
             description: 'changed: the approval does not apply',
             actions: assign(({ event }) => takeCandidate(event)),
           },
         ],
+      },
+    },
+    publishing: {
+      description: 'publishes the approval to the host, once',
+      entry: {
+        type: 'publish',
+        params: ({ context }) => ({
+          candidate: context.candidate,
+          outcome: 'approved',
+          title: `Review of ${context.input.candidate} approved`,
+          text: [
+            `Approved by ${context.approval?.by ?? 'nobody'}: ${context.approval?.reason ?? ''}`,
+            `Candidate ${context.candidate} against base ${context.base}.`,
+            `Review: ${context.review?.summary ?? ''}`,
+          ].join('\n'),
+        }),
+      },
+      on: {
+        'decision.published': { target: 'approved', description: 'published' },
       },
     },
     approved: { type: 'final' },

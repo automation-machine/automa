@@ -1,9 +1,9 @@
 ---
-status: proposed
+status: accepted
 ---
 # DR-0014: Automa's own flows define their events with Zod
 
-Proposed on December 24, 2026, with the PR review flow.
+Accepted by an Automa maintainer on December 24, 2026 ("DR-0013 - DR-0016 er accepterede"). It was written with the PR review flow.
 
 ## Context
 

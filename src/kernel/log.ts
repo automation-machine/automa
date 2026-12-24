@@ -1,6 +1,6 @@
 // The log of a run: an append-only file with one JSON object on each line.
 // The format is described in docs/formats/run-log.md.
-import { closeSync, existsSync, fsyncSync, openSync, readFileSync, truncateSync, writeSync } from 'node:fs';
+import { closeSync, existsSync, fstatSync, fsyncSync, openSync, readFileSync, statSync, truncateSync, writeSync } from 'node:fs';
 
 /** The version of the log format this code reads and writes. */
 export const LOG_FORMAT = 1;
@@ -40,12 +40,14 @@ export function readLog(file: string): { entries: LogEntry[]; incomplete: number
 
 /**
  * Opens a log for one writer. An interrupted final line is removed, so the
- * next entry starts on a line of its own.
+ * next entry starts on a line of its own. The writer refuses to append when
+ * the file is not as it left it, which is how a second writer is found.
  */
 export function openLog(file: string, options: { now?: () => Date } = {}): Log {
   const now = options.now ?? (() => new Date());
   const { entries, incomplete } = readLog(file);
   if (incomplete > 0) truncateSync(file, readFileSync(file).length - incomplete);
+  let size = existsSync(file) ? statSync(file).size : 0;
 
   return {
     entries: () => entries,
@@ -57,7 +59,8 @@ export function openLog(file: string, options: { now?: () => Date } = {}): Log {
       }
       const handle = openSync(file, 'a');
       try {
-        writeSync(handle, line + '\n');
+        if (fstatSync(handle).size !== size) throw new LogError(`${file} was changed by another writer`);
+        size += writeSync(handle, line + '\n');
         fsyncSync(handle);
       } finally {
         closeSync(handle);

@@ -142,6 +142,7 @@
       "required": [
         "type",
         "format",
+        "run",
         "flow",
         "version",
         "input"
@@ -154,6 +155,11 @@
         "format": {
           "description": "The version of this log format.",
           "const": 1
+        },
+        "run": {
+          "description": "The identifier of the run.",
+          "type": "string",
+          "minLength": 1
         },
         "flow": {
           "description": "The identifier of the flow the run follows.",

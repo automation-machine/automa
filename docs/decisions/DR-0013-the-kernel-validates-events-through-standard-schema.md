@@ -1,9 +1,9 @@
 ---
-status: proposed
+status: accepted
 ---
 # DR-0013: The kernel validates events through Standard Schema
 
-Proposed on December 24, 2026, with the step runner.
+Accepted by an Automa maintainer on December 24, 2026 ("DR-0013 - DR-0016 er accepterede"). It was written with the step runner.
 
 ## Context
 
