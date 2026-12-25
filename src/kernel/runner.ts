@@ -130,6 +130,13 @@ async function performTask(run: Run, task: Task, worker: Worker): Promise<void> 
     failed('invalid-result', checked.issues);
     return;
   }
+  // The event that is recorded must carry what it is about. A definition that
+  // has no field for a bound input, or drops it, is a fault of the flow.
+  const dropped = Object.entries(task.binding).filter(([field, value]) => checked.event[field] !== value);
+  if (dropped.length > 0) {
+    const fields = dropped.map(([field]) => `"${field}"`).join(', ');
+    throw new RunnerError(`The task binds its result to ${fields}, and the definition of "${task.result}" does not keep it`);
+  }
   run.record(checked.event);
 }
 

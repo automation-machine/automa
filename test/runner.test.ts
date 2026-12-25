@@ -211,6 +211,19 @@ test('a result that does not name its input gets it from the runtime', async () 
   assert.deepEqual(readLog(file).entries[1]?.event, { ...review, type: 'review.returned', worker: simulated });
 });
 
+test('a flow whose event has no place for what the task binds it to is a fault, and nothing is recorded', async () => {
+  // This definition drops the field it does not know, where the others refuse it.
+  const loose = defineFlow({ ...flow, events: { ...flow.events, 'review.returned': z.object({ findings: z.array(z.unknown()) }) } });
+  const { file, log } = newLog();
+  const run = startRun(loose, log, input);
+
+  await assert.rejects(runSteps(run, { workers: { reviewer: scripted(review) } }), {
+    name: 'RunnerError',
+    message: 'The task binds its result to "candidate", and the definition of "review.returned" does not keep it',
+  });
+  assert.deepEqual(typesIn(file), ['run.started']);
+});
+
 test('a run about something the flow does not define is not started', () => {
   const { file, log } = newLog();
 

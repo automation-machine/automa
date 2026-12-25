@@ -17,6 +17,8 @@ A passing test says something only about the code it ran against, with the tests
 
 **Every piece of evidence names its inputs:** what it was produced from, by which rules, and with which test basis. [How the kernel runs a flow](../kernel.md#checks-and-evidence) describes what is recorded.
 
+**The runtime names the inputs on a result.** It knows what it gave a worker, so it writes that on the result itself, and a worker does not repeat it. Amended on December 25, 2026: an agent that had to repeat a commit copied its 40 characters wrongly, and its review was rejected for it.
+
 **A reference to another input is a rejection.** A review that is well formed but refers to another revision is rejected, as is a report whose inputs do not match the candidate under decision.
 
 **A changed input voids what depends on it.** When the candidate changes after a review or an approval, the runtime computes the diff again and repeats the affected checks. Until a narrower rule has been proven, every check is repeated on the changed candidate.
