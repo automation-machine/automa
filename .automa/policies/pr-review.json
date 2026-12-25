@@ -1,7 +1,7 @@
 {
   "format": 1,
   "attempts": 2,
-  "reviewTimeoutMs": 600000,
+  "reviewTimeoutMs": 1200000,
   "checks": [
     { "name": "install", "run": "npm ci", "timeoutMs": 300000 },
     { "name": "check", "run": "npm run check", "timeoutMs": 900000 }
