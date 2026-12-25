@@ -85,7 +85,7 @@ This sequence was run on December 24 and 25, 2026 with OpenCode and GLM 5.3 as t
 
 ## Automa reviews its own changes
 
-The Automa repository has its own policy and workers file. The policy requires `npm ci` and `npm run check` and asks a person to decide. Changes go directly to `main` while Automa is in draft, so there is no pull request to comment on, and the approval stays on the computer that ran the flow. Commit a change, then review it against what is already pushed:
+The Automa repository has its own policy and workers file. The policy requires `npm ci` and `npm run check`. It approves a change by itself when the reviewer reports no fault and both checks pass. It asks a person when there is a fault, or when the change touches the policy, `package.json`, `package-lock.json`, `tsconfig.json` or a CI workflow. A change to a test does not ask a person, because nearly every change has one, so a weakened test is found only if the reviewer sees it. Changes go directly to `main` while Automa is in draft, so there is no pull request to comment on, and the approval stays on the computer that ran the flow. Commit a change, then review it against what is already pushed:
 
 ```sh
 node src/cli.ts start pr-review --candidate main --base origin/main

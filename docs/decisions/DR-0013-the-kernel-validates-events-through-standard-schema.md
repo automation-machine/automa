@@ -34,4 +34,5 @@ XState is the kernel's only dependency, and [DR-0004: Build a thin kernel on XSt
 - A flow can change its schema library without a change to the kernel or to the log.
 - Automa's own flows must still choose a library. That choice is made with the PR review flow and can be changed later at the cost of rewriting the definitions.
 - A definition that validates asynchronously is refused, because a replay computes without waiting.
+- An event that a task is bound to must declare a field for each bound input. Where a definition gives a JSON Schema, the kernel refuses one that leaves the field out, even if it would let unknown fields through, because the documented format must say what a result is about.
 - A JSON Schema is available only where the chosen library provides one through the interface.

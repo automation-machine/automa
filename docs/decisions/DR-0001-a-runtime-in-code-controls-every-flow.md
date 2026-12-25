@@ -25,7 +25,7 @@ The predecessor delivered each step of a flow to an agent as an instruction. The
 
 **The runtime runs the required checks itself.** A required test is run by trusted code, and its result is recorded independently of what the worker says.
 
-**Attempts, time and cost are bounded.** Missing, invalid or outdated evidence never leads to approval. When the attempts are used up, the flow stops and shows the reason and the evidence that is missing.
+**Attempts, time and cost are bounded.** A time limit counts only while the computer is awake (added on December 25, 2026), so putting a laptop on standby does not fail a review. A run can therefore last longer by the clock on the wall than its limits say. Missing, invalid or outdated evidence never leads to approval. When the attempts are used up, the flow stops and shows the reason and the evidence that is missing.
 
 **A restart is safe.** Attempts are recorded, and an interrupted external action is settled before it is tried again, so a resumed run does not open the same pull request or post the same comment twice.
 
