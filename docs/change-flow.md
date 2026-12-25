@@ -62,6 +62,25 @@ An acceptance criterion has an ID, such as `EXPORT-003`, that is never reused. T
 
 **Proposed:** the runtime moves the local base branch to the accepted candidate and does not push. If the base has moved in the meantime, the candidate is brought up to date, and the checks and the review run again. Pushing stays with the person until the flow has been used on real changes. The alternative is to stop at an accepted branch that a person merges.
 
+## What comes from OpenSpec and Cliewen
+
+The behavior is taken over and written again ([DR-0006: Start from scratch and cover what Cliewen does](decisions/DR-0006-start-from-scratch-and-cover-cliewen.md)). The files and the commands are not, so a project cannot run its OpenSpec or Cliewen setup in Automa.
+
+| Kept | From | Here |
+|---|---|---|
+| Agree on the change before the code is written | Both | The plan and its approval |
+| Accepted specs, one for each capability | Both | `docs/specs/` |
+| Acceptance criteria with lasting IDs that tests name | Cliewen | The spec, and the runtime's check of the link |
+| Small changes go around the plan | Both | The PR review flow |
+| An agent review that repeats until the faults are corrected | Cliewen | The way back from the reviewer to the implementer |
+| Acceptance of exactly one candidate | Cliewen | The approval is bound to the content |
+
+| Left out | Why |
+|---|---|
+| A folder for each change, and the archive | The branch and the log of the run hold the same |
+| A separate design document for each change | A lasting choice goes into a decision record, and the rest is in the plan |
+| Instructions that tell an agent which step comes next | The runtime decides that |
+
 ## What the runtime enforces
 
 - **The implementer cannot change what it is measured by.** The runtime writes the approved criteria itself. A result that edits a spec, a policy or a log is refused.
@@ -90,6 +109,7 @@ Each becomes a test with simulated workers before a real agent runs the flow. Th
 
 - Plans across several changes, and selecting the next piece of work.
 - Investigations that end without a delivery.
+- A choice between several workers for the same role. `.automa/workers.json` names one worker for each role, so the planner, the implementer and the reviewer can already be different agents.
 - Evidence for each criterion from a test report. The first version knows that a test names the criterion and that all the checks passed.
 - Isolation of the implementer from the rest of the computer. An agent that writes and runs commands can do more harm than one that reads, so this has to be settled before the flow is recommended to others.
 
@@ -99,4 +119,4 @@ Each becomes a test with simulated workers before a real agent runs the flow. Th
 2. A worker that writes: a checkout of its own, what it may change, and the commit by the runtime.
 3. The flow with simulated workers and the hard cases.
 4. Writing with the adapters for OpenCode and Claude Code.
-5. A small real change to Automa, made through the flow.
+5. A small real change to Automa, made through the flow. From then on, a change to Automa's accepted behavior takes the flow, and what is awkward in use is corrected before more is built.

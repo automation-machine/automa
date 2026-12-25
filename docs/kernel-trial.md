@@ -113,6 +113,7 @@ Each is settled when the work that needs it is done, and written down as a decis
 | How a candidate is identified when it is not a commit | After the trial | The trial uses commits only |
 | How the checks are isolated from the rest of the machine | After the trial | Not isolated; the evidence says so |
 | How the cost of a worker is limited | After the trial | The policy limits the attempts, the time of each review and the time of each check. Nothing limits what a worker costs |
+| How a project with many agents chooses among them for a role, for example by the kind of task, with a preferred order and a substitute when one fails | When a comparison of workers shows what they are good at | One worker for each role in `.automa/workers.json` |
 | How a decision request names the goals it concerns ([DR-0007](decisions/DR-0007-a-judge-decides-from-a-decision-request.md)) | With the change flow | A review of a candidate has no goal to name |
 | Whether the integration check runs the checks again instead of trusting the recorded result | After the trial | It trusts the log |
 | Whether a rejection is published to the host | Before the flow is used on real pull requests | Only an approval is published |
