@@ -62,6 +62,16 @@ An acceptance criterion has an ID, such as `EXPORT-003`, that is never reused. T
 
 **Proposed:** the runtime moves the local base branch to the accepted candidate and does not push. If the base has moved in the meantime, the candidate is brought up to date, and the checks and the review run again. Pushing stays with the person until the flow has been used on real changes. The alternative is to stop at an accepted branch that a person merges.
 
+## The frame around a change
+
+A project's vision, goals and strategy set the frame for its changes, in Automa's own repository and in a project that uses Automa ([DR-0011: Durable documentation in known places](decisions/DR-0011-durable-documentation-in-known-places.md)). The flow uses them in three places:
+
+- **The planner** gets the vision, the goals and the strategy from the runtime. Its plan names the goal it serves, or says that it serves none.
+- **The judge** sees that goal in the decision request, and where the plan goes outside the vision or the order of the strategy.
+- **The reviewer** gets the plan with its goal, so the result is held against the purpose as well as the criteria.
+
+A project without these documents can still use the flow. The decision request then says that there was nothing to hold the plan against.
+
 ## What comes from OpenSpec and Cliewen
 
 The behavior is taken over and written again ([DR-0006: Start from scratch and cover what Cliewen does](decisions/DR-0006-start-from-scratch-and-cover-cliewen.md)). The files and the commands are not, so a project cannot run its OpenSpec or Cliewen setup in Automa.
@@ -103,6 +113,8 @@ Each becomes a test with simulated workers before a real agent runs the flow. Th
 | Two changes use the same acceptance ID | The second is refused before it is integrated |
 | The base moves while the change is under way | The checks and the review run again on the updated candidate |
 | The process stops while an agent writes | The unfinished work is discarded, and the task is given again |
+| A plan names a goal that does not exist | The plan is refused before a judge is asked |
+| The project has no vision or goals | The flow runs, and the decision request says so |
 | The user has uncommitted work | It is left as it is, and the integration waits |
 
 ## Left out of the first version
@@ -111,6 +123,7 @@ Each becomes a test with simulated workers before a real agent runs the flow. Th
 - Investigations that end without a delivery.
 - A choice between several workers for the same role. `.automa/workers.json` names one worker for each role, so the planner, the implementer and the reviewer can already be different agents.
 - Evidence for each criterion from a test report. The first version knows that a test names the criterion and that all the checks passed.
+- Help to write a first vision and first goals. An agent can ask and suggest, and only the owner can state them.
 - Isolation of the implementer from the rest of the computer. An agent that writes and runs commands can do more harm than one that reads, so this has to be settled before the flow is recommended to others.
 
 ## Order of the work
