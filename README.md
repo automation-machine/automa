@@ -28,6 +28,7 @@ npm run check
 | [The commands](docs/commands.md) | What a person types to start a run, answer a decision request and check a candidate |
 | [The harness adapters](docs/adapters.md) | How an agent in Claude Code or OpenCode takes a worker role, and what the runtime does around it |
 | [The integration check](docs/integration-check.md) | The command a project runs before a candidate is integrated, with an example for GitHub Actions |
+| [The change flow](docs/change-flow.md) | A proposal for the next flow, from a request to an integrated change |
 | [The kernel and its first trial](docs/kernel-trial.md) | The plan for the first code: what is built, the cases it must pass and the order |
 | [Decisions](docs/decisions/README.md) | The choices behind the design, each with its reasons |
 | [Glossary](docs/glossary.md) | The words Automa uses, each defined once |

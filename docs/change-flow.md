@@ -1,0 +1,102 @@
+# The change flow: a proposal
+
+**Status: proposal.** Written on December 25, 2026. Nothing here is built. The four choices below wait for an Automa maintainer; the rest follows from accepted decisions.
+
+The change flow takes a change from a request to an integrated result. The PR review flow judges work that already exists. This flow also plans the work and has an agent do it. It is step 3 of [the strategy](strategy.md).
+
+## The flow
+
+```mermaid
+flowchart TB
+  P["Worker: reads the request and the documentation, and proposes a plan with acceptance criteria"] --> A{{"Judge: approves the plan"}}
+  A -- "revise" --> P
+  A -- "reject" --> X(["rejected"])
+  A -- "approve" --> S["Runtime: writes the approved criteria into the spec, on a branch of its own"]
+  S --> I["Worker: implements the plan with its tests"]
+  I --> C["Runtime: verifies what the worker changed, commits it and runs the checks"]
+  C -- "not in order, attempts left" --> I
+  C -- "in order" --> R["Worker: another agent reviews the result against the plan"]
+  R -- "faults, attempts left" --> I
+  R -- "no faults, or no attempts left" --> J{{"Judge: accepts the result"}}
+  C -- "attempt limit reached" --> T(["stopped"])
+  J -- "change" --> I
+  J -- "reject" --> X
+  J -- "accept" --> G["Runtime: integrates the candidate that was accepted"]
+  G --> D(["integrated"])
+  classDef runtime fill:#bfdbfe,color:#000
+  classDef worker fill:#fde68a,color:#000
+  classDef judge fill:#fecaca,color:#000
+  class S,C,G runtime
+  class P,I,R worker
+  class A,J judge
+```
+
+The agents correct faults between themselves. A judge sees the result when the reviewer has no faults left to report, or when the attempts are used up.
+
+## The choices
+
+### 1. Where a person is asked
+
+The predecessor asked a person twice in every change: to approve the plan and to accept the result. In practice that makes a person the bottleneck.
+
+**Proposed:** a person approves the plan, and the policy accepts the result when the checks pass, the reviewer reports no fault and no risk is listed. The plan is short to read, and a wrong direction is cheapest to correct there. A project can set either point to `ask` or `auto`.
+
+### 2. What happens to small changes
+
+Both predecessors ended with two routes, because a full plan for a typo made people go around the process. One question separated them: does the change alter accepted behavior?
+
+**Proposed:** keep the question, and add no third flow. A change that alters accepted behavior takes the change flow. A correction, a refactoring or an edit of a text is made directly and takes the PR review flow that exists. Whoever starts the work chooses, and the choice is not recorded as a decision.
+
+### 3. What a change leaves in the repository
+
+OpenSpec keeps a folder for each change with a proposal, a design, tasks and a copy of the spec changes, which are merged into the specs afterwards. Cliewen wrote such a folder and deleted it again. In a sample from its first user, the two full changes wrote 144 lines of it for 76 lines of lasting documentation.
+
+**Proposed:** no folder. Two things remain after a change:
+
+- **The spec**, one Markdown file for each capability under `docs/specs/`, with its acceptance criteria. The change edits it on its branch, and Git shows the difference.
+- **The log of the run**, which already holds the plan, the answers, the review and the evidence.
+
+An acceptance criterion has an ID, such as `EXPORT-003`, that is never reused. The name of a test that shows the criterion contains the ID.
+
+### 4. How far the runtime goes when a result is accepted
+
+**Proposed:** the runtime moves the local base branch to the accepted candidate and does not push. If the base has moved in the meantime, the candidate is brought up to date, and the checks and the review run again. Pushing stays with the person until the flow has been used on real changes. The alternative is to stop at an accepted branch that a person merges.
+
+## What the runtime enforces
+
+- **The implementer cannot change what it is measured by.** The runtime writes the approved criteria itself. A result that edits a spec, a policy or a log is refused.
+- **The implementer works in a checkout of its own.** The runtime commits the result. The user's working tree is not touched until the accepted change is integrated.
+- **Every new criterion has a test that names it.** The runtime checks the link. Whether the test shows the behavior is a question for the reviewer.
+- **The reviewer is another worker than the implementer** and gets the plan together with the changes.
+
+## Hard cases
+
+Each becomes a test with simulated workers before a real agent runs the flow. The cases of [the first trial](strategy.md#the-first-trial) also apply.
+
+| Case | Expected behavior |
+|---|---|
+| The implementer starts before the plan is approved | Not possible: the flow gives out no such task |
+| The implementer loosens an acceptance criterion | The result is refused |
+| The implementer changes the policy or writes a log | The result is refused |
+| A new criterion has no test that names it | The result goes back to the implementer |
+| The implementer and the reviewer never agree | The flow stops trying at the limit and asks a person |
+| The plan is revised after an approval | The earlier approval does not apply |
+| Two changes use the same acceptance ID | The second is refused before it is integrated |
+| The base moves while the change is under way | The checks and the review run again on the updated candidate |
+| The process stops while an agent writes | The unfinished work is discarded, and the task is given again |
+| The user has uncommitted work | It is left as it is, and the integration waits |
+
+## Left out of the first version
+
+- Plans across several changes, and selecting the next piece of work.
+- Investigations that end without a delivery.
+- Evidence for each criterion from a test report. The first version knows that a test names the criterion and that all the checks passed.
+- Isolation of the implementer from the rest of the computer. An agent that writes and runs commands can do more harm than one that reads, so this has to be settled before the flow is recommended to others.
+
+## Order of the work
+
+1. The format of a spec and its acceptance criteria.
+2. A worker that writes: a checkout of its own, what it may change, and the commit by the runtime.
+3. The flow with simulated workers and the hard cases.
+4. Writing with the adapters for OpenCode and Claude Code.
+5. A small real change to Automa, made through the flow.
