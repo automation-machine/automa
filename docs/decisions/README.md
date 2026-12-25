@@ -40,4 +40,4 @@ Records DR-0001 to DR-0006 were agreed when this repository was started. Records
 | [DR-0018: The runtime verifies that a worker only read](DR-0018-the-runtime-verifies-that-a-worker-only-read.md) | accepted |
 | [DR-0019: A project's workers are named in a file in the repository](DR-0019-a-projects-workers-are-named-in-a-file-in-the-repository.md) | accepted |
 | [DR-0020: GitHub is reached through the gh command](DR-0020-github-is-reached-through-the-gh-command.md) | accepted |
-| [DR-0021: A check is a command line in a checkout of the candidate](DR-0021-a-check-is-a-command-line-in-a-checkout-of-the-candidate.md) | proposed |
+| [DR-0021: A check is a command line in a checkout of the candidate](DR-0021-a-check-is-a-command-line-in-a-checkout-of-the-candidate.md) | accepted |

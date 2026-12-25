@@ -1,9 +1,9 @@
 ---
-status: proposed
+status: accepted
 ---
 # DR-0021: A check is a command line in a checkout of the candidate
 
-Proposed on December 25, 2026, when the PR review flow was first set up for Automa itself.
+Accepted by an Automa maintainer on December 25, 2026 ("DR-0021 er accepteret"), after the flow had run `npm ci` and `npm run check` on Automa itself. It was written when the PR review flow was first set up for Automa.
 
 ## Context
 
