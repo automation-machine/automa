@@ -29,7 +29,7 @@ Automa is not published yet. In a clone of Automa, the command is `node src/cli.
 ## What the check needs
 
 - **Git and the history.** The check reads the base and the commits a run recorded. A shallow clone that lacks them fails the check.
-- **The candidate as it is, not merged.** The approval is bound to the content of the candidate. A merge commit that a host builds for a pull request has other content.
+- **The candidate's own commit.** The approval is bound to the content of the candidate, and a merge commit that a host builds for a pull request has other content.
 - **The logs committed.** A log that lies in the working tree and is not part of the candidate's commit does not count.
 - **A policy on the base** for each flow that a run follows.
 
@@ -64,7 +64,7 @@ jobs:
 Three choices in it matter:
 
 - **`pull_request_target` takes the workflow from the base.** With `pull_request`, the workflow file comes from the pull request, and a candidate could change the check that judges it.
-- **The head commit is checked out**, not the merge commit GitHub builds, with the full history.
+- **The head commit is checked out, with the full history.** The merge commit that GitHub builds has other content.
 - **Nothing from the candidate is run.** The check reads files and Git objects. It does not install the project or run its tests, which is what makes it safe to run on a workflow that comes from the base.
 
 A project then makes the job `check` a required status check for its integration branch.

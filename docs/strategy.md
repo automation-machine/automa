@@ -1,6 +1,6 @@
 # Strategy
 
-How Automa gets from an empty repository to [the vision](vision.md). The strategy orders the work and may change as trials show what holds.
+How Automa gets from an empty repository to [the vision](vision.md). The strategy gives the order of the work, and it changes when a trial shows that something does not hold.
 
 The vision covers all intellectual work, and Automa is the general engine for it. The strategy reaches it through one kind of work first: Automa is built and proven on software development, and the first product it is used on is Automa itself. What is specific to software development goes into its flows and stays out of the kernel, and nothing is built for a kind of work that has no flow yet. A second flow or a second product shows which parts are generic (step 5).
 
@@ -8,7 +8,7 @@ The vision covers all intellectual work, and Automa is the general engine for it
 
 The predecessor built Automa on top of OpenSpec: an agent ran OpenSpec's workflow, and Automa attached instructions and records at OpenSpec's hook points. A step reached the agent as an instruction, so the agent could skip it, and Automa could only report the gap afterwards. In a trial on December 23, 2026, an agent read the guidance to check an approval, did not run the check and continued on an edited plan.
 
-The cause is who holds the control, not the quality of the instructions. This repository turns the control around ([DR-0001: A runtime in code controls every flow](decisions/DR-0001-a-runtime-in-code-controls-every-flow.md)).
+Better instructions would not have helped, because the agent held the control. In this repository the runtime holds it ([DR-0001: A runtime in code controls every flow](decisions/DR-0001-a-runtime-in-code-controls-every-flow.md)).
 
 ## Order of the work
 
@@ -22,10 +22,9 @@ flowchart TB
 
 1. **Foundation.** The owner confirmed the vision on December 23, 2026 and [the goals](goals/README.md) on December 24, 2026. A `proposed` decision that describes a mechanism stays `proposed` until a trial has run it against hard cases: DR-0007 to DR-0010 were accepted on December 24, 2026, when the PR review trial closed. [DR-0011: Durable documentation in known places](decisions/DR-0011-durable-documentation-in-known-places.md) describes no mechanism and was accepted on December 24, 2026.
 2. **Kernel, proven by one trial.** Done on December 24, 2026; [the kernel and its first trial](kernel-trial.md#what-the-trial-showed) says what the trial showed. The smallest runtime that can run one flow: a statechart, an append-only event log and a step runner ([DR-0004: Build a thin kernel on XState](decisions/DR-0004-build-a-thin-kernel-on-xstate.md)). Its first flow is a read-only PR review with a simulated agent, so the control rules are tested without model access. The cases below are its acceptance test, and [the kernel and its first trial](kernel-trial.md) plans the work.
-3. **The change flow.** From intent to an accepted and integrated change, with plan approval and acceptance as control points. This is where Automa covers Cliewen. [The change flow](change-flow.md) describes the design and how far it is.
-   Automa is developed with its own flows as soon as they can be used, so its maintainers are also its first users.
+3. **The change flow.** From intent to an accepted and integrated change, with plan approval and acceptance as control points. This is where Automa covers Cliewen. [The change flow](change-flow.md) describes the design and how far it is. Automa is developed with its own flows as soon as they can be used, so its maintainers are also its first users.
 4. **More flows.** Discovery that ends without a delivery, release, and a flow that a project writes itself.
-5. **A framework, if earned.** The kernel stays a module inside Automa until a second and third flow show which parts are generic. Only then is it extracted under its own name.
+5. **A framework, if the flows show a need for one.** The kernel stays a module inside Automa until a second and third flow show which parts are generic. It is then extracted under its own name.
 
 ### The first trial
 
@@ -41,7 +40,7 @@ flowchart TB
 | The process is interrupted after an external action | A restart settles the status of the action before trying again |
 | Every requirement is met | The right candidate is approved, and the decision can be replayed |
 
-All nine cases pass as tests. A real agent is the next integration: the first harness adapter comes before the change flow, because it is what proves the parts of DR-0009 and DR-0010 that a simulated worker cannot. A correction after a review is a separate step with its own permissions, and after it the runtime computes the diff again and repeats every check on the changed candidate.
+All nine cases pass as tests. Real agents followed on December 24, 2026, through [the harness adapters](adapters.md), because a simulated worker cannot prove every part of DR-0009 and DR-0010. A correction after a review is a separate step with its own permissions, and after it the runtime computes the diff again and repeats every check on the changed candidate.
 
 ## What comes from the predecessors
 

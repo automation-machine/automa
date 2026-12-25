@@ -19,7 +19,7 @@ Candidates were assessed on December 23, 2026 from their documentation and from 
 | [agent-workflow](https://github.com/carlosmartinezt/agent-workflow) | A small Node runner for code steps and prompt steps | One person's project |
 | Temporal, Restate, DBOS | Durable execution | Need a server or Postgres, and do not address agents, evidence or judges |
 
-What none of them covers is Automa's own subject: evidence bound to a candidate, a policy the worker cannot write, judges as control points and decisions that can be replayed.
+None of them covers what Automa is for: evidence bound to a candidate, a policy the worker cannot write, judges as control points and decisions that can be replayed.
 
 ## Decision
 

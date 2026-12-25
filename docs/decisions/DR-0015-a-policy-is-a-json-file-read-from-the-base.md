@@ -31,5 +31,5 @@ A policy holds what a project chooses for a flow: who judges each control point,
 
 - A flow is still a TypeScript file ([DR-0005: Native TypeScript on Node](DR-0005-native-typescript-on-node.md)); only its settings are JSON.
 - A replay needs no repository: the policy the run followed is in its log.
-- A project must commit a policy before it can run a flow. A command that writes a first policy is a later convenience.
+- A project must commit a policy before it can run a flow. A command that writes a first policy can come later.
 - The policy cannot express a rule that needs code. Such a rule belongs in the flow.

@@ -11,8 +11,8 @@ A review step is read-only ([DR-0009: A refusal is enforced where work is integr
 
 ## Considered options
 
-- **Rely on the tool restrictions of the harness.** Little code. The guarantee then differs from harness to harness and rests on each one's configuration.
-- **Run every worker in a sandbox or a container.** The strongest. It needs setup on every machine, which Automa cannot require.
+- **Rely on the tool restrictions of the harness.** This needs little code, but the guarantee then differs from harness to harness and rests on each one's configuration.
+- **Run every worker in a sandbox or a container.** This is the strongest guarantee, but it needs setup on every machine, which Automa cannot require.
 - **Give the worker a copy of the candidate and compare it afterwards.** Chosen.
 
 ## Decision
@@ -21,7 +21,7 @@ A review step is read-only ([DR-0009: A refusal is enforced where work is integr
 
 **The runtime compares the directory with the commit when the worker is done.** A file that was changed, added or removed fails the task, whatever the harness was told and whatever the worker answered.
 
-**An adapter still restricts its harness as far as the harness allows.** That keeps an agent from trying; the comparison is what the record relies on.
+**An adapter still restricts its harness as far as the harness allows.** The restriction keeps an agent from trying, and the comparison is what the record relies on.
 
 [The harness adapters](../adapters.md) describes both.
 

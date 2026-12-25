@@ -27,12 +27,12 @@ A passing test says something only about the code it ran against, with the tests
 
 **Records do not invalidate themselves.** Evidence and the run's log are bookkeeping. A candidate is identified by its content without them, so writing and committing them does not change the candidate they describe ([DR-0017: A run's log is kept on the branch it is about](DR-0017-a-runs-log-is-kept-on-the-branch-it-is-about.md)).
 
-**Missing, invalid or outdated evidence never approves.**
+**Missing, invalid or outdated evidence never leads to an approval.**
 
 ## Consequences
 
 - An approval can be replayed: the record names everything the decision was made from.
-- Repeating every check after a correction costs time. A narrower rule is a later optimization that must show it loses nothing.
+- Repeating every check after a correction costs time. A narrower rule can come later, if it is shown to miss nothing.
 - A new commit on the base does not void what was shown about a candidate, as long as the policy is unchanged: the review and the checks were about the candidate's own content.
 - The PR review trial proved the binding of a review, of the checks and of an approval, and that a changed candidate repeats every step ([the kernel and its first trial](../kernel-trial.md#what-the-trial-showed)). Two parts are decided and not yet proven: acceptance criteria agreed before the code is written, which belongs to the change flow, and isolation of the checks, which the evidence today records as absent.
 - Evidence supports a judge's decision. Whether it is sufficient stays the judge's call ([DR-0007: A judge decides from a decision request](DR-0007-a-judge-decides-from-a-decision-request.md)).

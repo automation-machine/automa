@@ -22,7 +22,7 @@ Python was considered as the alternative on December 24, 2026, because it is the
 
 The maintainer also prefers a strongly typed language, and has from personal experience seen Python code become hard to keep in order as a framework grows.
 
-The cost of the choice is that a project writes its own flows in TypeScript, also when its team works in Python.
+The cost of the choice is that a project writes its own flows in TypeScript, even when its team works in Python.
 
 ## Decision
 

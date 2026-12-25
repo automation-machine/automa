@@ -7,7 +7,7 @@ Accepted by an Automa maintainer on December 24, 2026 ("Jeg accepterer DR-0007 -
 
 ## Context
 
-The predecessor stayed ignorant of the actor: it saw only what its commands recorded and what was left in the repository, and the user's agent host drove the work. With [DR-0001: A runtime in code controls every flow](DR-0001-a-runtime-in-code-controls-every-flow.md), the runtime hands out the tasks, so it must be able to reach a worker. The aim behind the old record still holds: agents and models are replaced often, and the rules of a flow must not change when they are.
+The predecessor did not know who did the work. It saw only what its commands recorded and what was left in the repository, and the user's agent host drove the work. With [DR-0001: A runtime in code controls every flow](DR-0001-a-runtime-in-code-controls-every-flow.md), the runtime hands out the tasks, so it must be able to reach a worker. The aim behind the old record still holds: agents and models are replaced often, and the rules of a flow must not change when they are.
 
 ## Decision
 

@@ -7,11 +7,11 @@ Accepted by an Automa maintainer on December 23, 2026 ("OK. Vi er enige.").
 
 ## Context
 
-The predecessor delivered each step of a flow to an agent as an instruction. The agent chose the next action, so it could skip a step, and Automa could only report the gap afterwards. In a trial on December 23, 2026, an agent read the guidance to check an approval, did not run the check and continued on an edited plan. Better instructions and more records do not remove this: as long as the agent holds the control, a required step is a request.
+The predecessor delivered each step of a flow to an agent as an instruction. The agent chose the next action, so it could skip a step, and Automa could only report the gap afterwards. In a trial on December 23, 2026, an agent read the guidance to check an approval, did not run the check and continued on an edited plan. Better instructions and more records do not change this, because an agent that holds the control can still skip a required step.
 
 ## Considered options
 
-- **Keep the agent in control and check afterwards.** The least new code. A skipped step is found late, and nothing prevents it.
+- **Keep the agent in control and check afterwards.** This needs the least new code, but a skipped step is found late, and nothing prevents it.
 - **Let a runtime control execution and keep OpenSpec underneath.** Two models of status and dependencies would have to agree, and OpenSpec's workflows are skills that an agent runs.
 - **Let a runtime in code control every flow.** Chosen.
 
@@ -25,7 +25,9 @@ The predecessor delivered each step of a flow to an agent as an instruction. The
 
 **The runtime runs the required checks itself.** A required test is run by trusted code, and its result is recorded independently of what the worker says.
 
-**Attempts, time and cost are bounded.** A time limit counts only while the computer is awake (added on December 25, 2026), so putting a laptop on standby does not fail a review. A run can therefore last longer by the clock on the wall than its limits say. Missing, invalid or outdated evidence never leads to approval. When the attempts are used up, the flow stops and shows the reason and the evidence that is missing.
+**Attempts, time and cost are bounded.** When the attempts are used up, the flow stops and shows the reason and the evidence that is missing. Missing, invalid or outdated evidence never leads to approval.
+
+A time limit counts only while the computer is awake, so a review does not fail because a laptop was put on standby. A run can therefore last longer than its limits say. Added on December 25, 2026.
 
 **A restart is safe.** Attempts are recorded, and an interrupted external action is settled before it is tried again, so a resumed run does not open the same pull request or post the same comment twice.
 

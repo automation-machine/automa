@@ -19,7 +19,7 @@ Everything Automa does must also work on a user's machine. It may not depend on 
 
 ## Decision
 
-**Locally, the runtime gives order and a record.** It runs the flow and refuses a transition that the flow does not allow. It does not claim to stop a worker that acts outside it.
+**Locally, the runtime gives order and a record.** It runs the flow and refuses a transition that the flow does not allow. It cannot stop a worker that acts outside it.
 
 **The refusal is enforced at integration.** A check that anyone can run, on any CI, replays a run's log against the flow and the repository: the recorded events lead to the accepted state, the evidence names the candidate being integrated, and the flow and the policy are the trusted versions. A project makes that check required for its integration branch. Automa ships the check and a worked example; the rule on the host belongs to the project.
 
@@ -31,7 +31,7 @@ Everything Automa does must also work on a user's machine. It may not depend on 
 
 ## Consequences
 
-- A project without a required check gets order and traceability, and no enforcement. Automa says this plainly.
+- A project without a required check gets order and traceability, and no enforcement.
 - The same check serves a solo developer on one computer and a factory.
 - The guarantee depends on the integrity of the host's rule and of the trusted revision. Signing the records is a later question.
 - Whoever can write to the branch can write a log. The check finds a log that is inconsistent with the flow or the repository. It does not find one that is consistent in every line, and it trusts a recorded check result without running the check again.

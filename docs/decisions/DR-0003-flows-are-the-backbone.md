@@ -7,7 +7,7 @@ Accepted by an Automa maintainer on December 23, 2026 ("flows er backbone"). It 
 
 ## Context
 
-A process that exists only as prose cannot be run, checked or changed deliberately. People who discuss Automa need a common object to point at, and a software factory needs a route that is explicit and versioned.
+A process that exists only as prose cannot be run, checked or changed deliberately. People who discuss Automa need something specific to point at, and a software factory needs a route that is written down and has a version.
 
 ## Decision
 
@@ -15,7 +15,7 @@ A process that exists only as prose cannot be run, checked or changed deliberate
 
 **Each flow is defined once, in its own file.** The runtime executes that definition. The diagram and any guidance for a worker are generated from it and never written by hand, so the documentation cannot drift from what runs.
 
-**Two kinds of flows.**
+**There are two kinds of flows.**
 
 | Kind | What it describes | Example |
 |---|---|---|

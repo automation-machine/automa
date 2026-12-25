@@ -7,7 +7,7 @@ Accepted by an Automa maintainer on December 24, 2026 ("ja til begge"), after a 
 
 ## Context
 
-A flow names a role, and configuration maps the role to a harness and a model ([DR-0010: Agents are replaceable workers](DR-0010-agents-are-replaceable-workers.md)). Until now the mapping was written in code. A project needs a place to say it, and a team needs to see and change it like anything else it agrees on.
+A flow names a role, and configuration maps the role to a harness and a model ([DR-0010: Agents are replaceable workers](DR-0010-agents-are-replaceable-workers.md)). A project needs a place to say which harness and model it uses, where a team can see it and change it like anything else it agrees on.
 
 ## Considered options
 

@@ -7,7 +7,7 @@ Accepted by an Automa maintainer on December 23, 2026 ("Vi kopierer intet over 1
 
 ## Context
 
-Automa has two predecessors: the Go tool [Cliewen](https://github.com/cliewen/cliewen), and [openspec-schemas](https://github.com/automation-machine/openspec-schemas), which rebuilt it as schemas and a CLI on OpenSpec. Both assume that an agent holds the control. Turning the control around inside the second one would leave code, decisions and documentation written for the opposite assumption next to the new ones. Automa has no users yet, so starting again costs nothing but the work.
+Automa has two predecessors: the Go tool [Cliewen](https://github.com/cliewen/cliewen), and [openspec-schemas](https://github.com/automation-machine/openspec-schemas), which rebuilt it as schemas and a CLI on OpenSpec. Both assume that an agent holds the control. Moving the control to a runtime inside the second one would leave code, decisions and documentation that assume the opposite next to the new ones. Automa has no users yet, so the only cost of starting again is the work.
 
 ## Decision
 
@@ -17,7 +17,7 @@ Automa has two predecessors: the Go tool [Cliewen](https://github.com/cliewen/cl
 
 **Automa covers what Cliewen does.** The capabilities that the Go tool gave its projects are listed in [the strategy](../strategy.md#capabilities-to-cover-from-cliewen), and each lands as a step, a check or a record in a flow. Behavior is ported, not code.
 
-**Flows decide the shape.** A capability from a predecessor is added where a flow needs it. It is not added because a predecessor had it.
+**Flows decide the shape.** A capability from a predecessor is added where a flow needs it, and only then.
 
 **Work on the predecessor stops.** The openspec-schemas repository stays available as a reference, with its unfinished work left as it is.
 

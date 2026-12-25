@@ -27,7 +27,7 @@ Example: in a team of three, an agent implements a change (worker), a colleague 
 | Step | One state of a workflow in which something is done: a task for a worker, a check or a wait for a judge. |
 | Transition | The move from one state of a flow to the next. Only the runtime authorizes and records it. |
 | Control point | A step where the flow waits for a judge. |
-| Decision request | What a judge decides from: a title, a question, the options with their effects, evidence, risks and a recommendation, with the goals it concerns. |
+| Decision request | What a judge decides from: a title, a question, the options with their effects and the arguments for and against each, evidence, risks and a recommendation, with the goals it concerns. |
 | Policy | The settings of a flow that a project chooses: who judges each control point, which checks are required, and the limits on attempts, time and cost. |
 
 ## Running a flow

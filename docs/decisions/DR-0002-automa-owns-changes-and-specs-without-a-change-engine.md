@@ -19,13 +19,13 @@ The predecessor ran on OpenSpec as its change engine: OpenSpec owned the format 
 
 Automa has no change engine underneath it. It owns the format of what its flows track: changes, specs, acceptance criteria, decisions and evidence.
 
-Spec-driven development with change proposals is one flow that Automa ships. It may take from OpenSpec what works well there: a proposal, spec changes, a design and tasks, and accepted specs kept per capability. Automa does not become a new OpenSpec: it adds no artifact because OpenSpec has it, and a project can use flows that involve no spec at all.
+Spec-driven development with change proposals is one flow that Automa ships. It may take from OpenSpec what works well there: a proposal, spec changes, a design and tasks, and accepted specs kept per capability. Automa does not become a new OpenSpec: that OpenSpec has an artifact is no reason to add it, and a project can use flows that involve no spec at all.
 
 Formats stay readable and documented, so a project's knowledge remains usable without Automa ([DR-0011: Durable documentation in known places](DR-0011-durable-documentation-in-known-places.md)).
 
 ## Consequences
 
-- No adapter, no minimum OpenSpec version and no review of each OpenSpec release.
+- Automa needs no adapter and no minimum OpenSpec version, and it does not have to follow OpenSpec's releases.
 - Automa must define and maintain its own formats for changes and specs. They are designed with the change flow, not before it.
 - A project that uses OpenSpec today cannot adopt Automa by installing schemas. Importing an OpenSpec project is a migration that is designed when a project needs it.
 - The predecessor's hook points, schemas and lifecycle actions have no successor here.

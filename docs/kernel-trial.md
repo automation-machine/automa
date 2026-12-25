@@ -1,6 +1,6 @@
 # The kernel and its first trial
 
-This is the plan for step 2 of [the strategy](strategy.md): build the smallest runtime that can run one flow, and prove it with the PR review trial. The trial passed on December 24, 2026, and the plan is kept as the record of it.
+This was the plan for step 2 of [the strategy](strategy.md): build the smallest runtime that can run one flow, and prove it with the PR review trial. The trial passed on December 24, 2026, and the plan is kept as a record. [How the kernel runs a flow](kernel.md) describes the kernel as it is now.
 
 The trial also settled four decisions. [DR-0007](decisions/DR-0007-a-judge-decides-from-a-decision-request.md), [DR-0008](decisions/DR-0008-evidence-is-bound-to-what-it-was-produced-from.md), [DR-0009](decisions/DR-0009-a-refusal-is-enforced-where-work-is-integrated.md) and [DR-0010](decisions/DR-0010-agents-are-replaceable-workers.md) described mechanisms that had not been tried. They stayed `proposed` until the trial had run them against its hard cases.
 

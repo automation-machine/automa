@@ -1,6 +1,6 @@
 # How the kernel runs a flow
 
-The kernel is the smallest part of the runtime: it keeps the log of a run, decides from the flow which step is allowed next, hands a worker the task of that step and records what came back. Around it, the runtime has the code that works in a repository: recording the candidate and running the checks. This document describes both as they are built so far. [The kernel and its first trial](kernel-trial.md) lists what is still to come.
+The kernel is the smallest part of the runtime: it keeps the log of a run, decides from the flow which step is allowed next, hands a worker the task of that step and records what came back. Around it, the runtime has the code that works in a repository: recording the candidate and running the checks. This document describes both as they are built so far. [The kernel and its first trial](kernel-trial.md#choices-that-are-still-open) lists the choices that are still open.
 
 ## One step
 
@@ -23,7 +23,7 @@ flowchart TB
   class W worker
 ```
 
-The loop ends when the flow reaches a final state. The diagram of a flow itself is generated from its statechart, so it cannot say something else than the flow does; see [the PR review flow](flows/pr-review.md).
+The loop ends when the flow reaches a final state. The diagram of a flow, such as [the PR review flow](flows/pr-review.md), is generated from its statechart, so the two always agree.
 
 ## A flow
 
@@ -133,11 +133,12 @@ The request is not stored on its own. It is what the current state asks for, so 
 
 **The policy answers only in `auto` mode, and only a request that lists no risk.** It takes the recommendation and is recorded like any other judge, as the kind `policy`. A request with a risk waits for a judge in either mode.
 
-**An approval is confirmed before it counts.** After an approval, the flow records the candidate again. If the content of the candidate or the policy is no longer what the judge approved, the approval does not apply: the run goes back to the review with the new candidate, and the log keeps the earlier answer with the request it was given for.
+**An approval is confirmed before it counts.** After an approval, the flow records the candidate again. If the content of the candidate or the policy is no longer what the judge approved, the approval does not apply: the run goes back to the checks and the review with the new candidate, and the log keeps the earlier answer with the request it was given for.
 
 ## A run
 
-The state of a run is what its log replays to. The only way to change it is to record an event, and an event is recorded only when it is valid and the current state allows it; otherwise it is refused and nothing is written. 
+The state of a run is what its log replays to. The only way to change it is to record an event, and an event is recorded only when it is valid and the current state allows it; otherwise it is refused and nothing is written.
+
 ## Taking up an interrupted run
 
 A run can stop at any moment. It is taken up by replaying its log, and the runtime then performs again what the state it stopped in asks for.
@@ -159,7 +160,7 @@ The log of a run is the file `.automa/runs/<run>.jsonl` in the repository, on th
 
 ## The integration check
 
-Locally, the runtime gives order and a record; it cannot stop a worker that commits and pushes without it. The refusal is enforced where work is integrated, by a check that reads the logs of runs ([DR-0009: A refusal is enforced where work is integrated](decisions/DR-0009-a-refusal-is-enforced-where-work-is-integrated.md)). [The integration check](integration-check.md) describes the command and how a project uses it.
+On a developer's computer, the runtime cannot stop a worker that commits and pushes without it. The refusal is enforced where work is integrated, by a check that reads the logs of runs ([DR-0009: A refusal is enforced where work is integrated](decisions/DR-0009-a-refusal-is-enforced-where-work-is-integrated.md)). [The integration check](integration-check.md) describes the command and how a project uses it.
 
 The check is given the names of the candidate and the base. It reads every log that the candidate's commit holds, and the candidate may be integrated when one of them passes all of this:
 

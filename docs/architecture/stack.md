@@ -57,7 +57,7 @@ A tool is a program that must be installed where Automa runs.
 
 ## Development dependencies
 
-Needed to work on Automa, not to run it.
+These are needed to work on Automa. A user of Automa does not need them.
 
 | Package | Used for |
 |---|---|

@@ -48,6 +48,6 @@ The runtime enforces the last row. Instructions for agents, such as `AGENTS.md`,
 ## Consequences
 
 - A project can remove Automa and keep its vision, goals, strategy, decisions and specs as they are.
-- A document that nothing hands to a worker or a judge is not doing its job. How the runtime selects the slice for a task is designed with the change flow.
+- A document that is never handed to a worker or a judge has no effect on the work. How the runtime selects the slice for a task is designed with the change flow.
 - An existing project adopts Automa by having the missing documents established. Inferred content is marked for a judge to confirm.
 - Decision records hold a project's choices. Steps of Automa's own process are not written as decision records in a user's project.

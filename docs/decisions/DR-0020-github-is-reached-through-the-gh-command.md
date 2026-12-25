@@ -31,5 +31,5 @@ An approval is published to the host where the work is integrated, once ([DR-001
 
 - `gh` must be installed and signed in where a flow publishes to GitHub. It is on GitHub's own runners.
 - The comment is written in the name of whoever is signed in to `gh`, not in Automa's name. It holds the summary of the review as the reviewer wrote it, so an agent's text is published under that person's name.
-- A comment is not a review in GitHub's sense. It does not approve the pull request for GitHub's own rules; the integration check does that work.
+- GitHub does not count a comment as a review, so it does not approve the pull request under GitHub's own rules. The integration check decides whether the candidate may be integrated.
 - Another host needs its own adapter with the same two operations: find a publication by its key, and publish.

@@ -1,6 +1,6 @@
 # The harness adapters
 
-An adapter connects the runtime to something outside it. Two adapters connect it to an agent harness, Claude Code and OpenCode, so that an agent can take a worker role, and one connects it to GitHub as a host. Both were run on December 24, 2026 with the PR review flow, on a candidate with a fault that its own check did not catch, and both reviewers found it.
+An adapter connects the runtime to something outside it. Two adapters connect it to an agent harness, Claude Code and OpenCode, so that an agent can take a worker role, and one connects it to GitHub as a host. Both harnesses reviewed the same candidate on December 24, 2026. It had a fault that its own check did not catch, and both found it.
 
 A project says which harness and model takes which role in `.automa/workers.json` ([the commands](commands.md)). A flow does not know which harness reviews. Replacing one adapter with the other changes neither the flow, nor the policy, nor the events of the run; only the worker named in the log differs ([DR-0010: Agents are replaceable workers](decisions/DR-0010-agents-are-replaceable-workers.md)).
 
@@ -26,7 +26,7 @@ The steps around the harness are the same for every adapter and live in `src/run
 ## What is the same for every harness
 
 - **The prompt.** The objective of the task, its inputs, the changes of the candidate against its base, and the JSON Schema of the answer. The runtime writes the commit on the result, so the agent does not copy it ([DR-0008: Evidence is bound to what it was produced from](decisions/DR-0008-evidence-is-bound-to-what-it-was-produced-from.md)).
-- **The directory.** The agent reads the committed candidate, not the working tree, and never has the repository itself.
+- **The directory.** The agent reads a copy of the committed candidate. It has neither the working tree nor the repository.
 - **The comparison afterwards.** A worker that changed anything in a task that only let it read has failed ([DR-0018: The runtime verifies that a worker only read](decisions/DR-0018-the-runtime-verifies-that-a-worker-only-read.md)).
 - **The time limit.** The policy says how long a review may take. Time the computer spends on standby does not count. When the time is up, the runtime stops the harness and records a failed task.
 - **The record.** The log names the worker with its harness and model on the result of every task. The decision request a judge is given does not.
@@ -59,7 +59,7 @@ OpenCode has no option for a structured answer. The form is part of the prompt, 
 
 ## GitHub
 
-An adapter also connects the runtime to a host. `src/adapters/github.ts` publishes an approval to GitHub by running `gh` ([DR-0020: GitHub is reached through the gh command](decisions/DR-0020-github-is-reached-through-the-gh-command.md)). It was run against GitHub on December 25, 2026, on [a pull request made for the trial](https://github.com/automation-machine/automa/pull/1): the approval was published as a comment, and a run whose last event was removed and that was then taken up found the comment and did not write another.
+An adapter also connects the runtime to a host. `src/adapters/github.ts` publishes an approval to GitHub by running `gh` ([DR-0020: GitHub is reached through the gh command](decisions/DR-0020-github-is-reached-through-the-gh-command.md)). It was run against GitHub on December 25, 2026, on [a pull request made for the trial](https://github.com/automation-machine/automa/pull/1): the approval was published as a comment. To imitate an interruption, the last event was then removed from the log and the run was taken up again. It found the comment and did not write another.
 
 | Call | Why |
 |---|---|
