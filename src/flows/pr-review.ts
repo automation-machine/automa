@@ -41,7 +41,18 @@ const review = z.strictObject({
   /** The commit the reviewer read. */
   candidate: z.string(),
   summary: z.string(),
-  findings: z.array(z.strictObject({ file: z.string(), line: z.int().positive().optional(), text: z.string() })),
+  findings: z
+    .array(
+      z.strictObject({
+        severity: z
+          .enum(['fault', 'remark'])
+          .describe('"fault" when something is wrong and should be corrected before the candidate is integrated. "remark" for anything else worth saying.'),
+        file: z.string(),
+        line: z.int().positive().optional(),
+        text: z.string(),
+      }),
+    )
+    .describe('What the reviewer found. Empty when there is nothing to say.'),
 });
 
 const events = {
@@ -76,11 +87,16 @@ function takeCandidate(event: EventOf<typeof events>): Partial<Context> {
   return { candidate, base, content, files, policy, policyVersion, review: null, checks: null, approval: null, failed: 0 };
 }
 
+/** How many of the reviewer's findings say that something is wrong. A remark is not counted. */
+function faultsIn(context: Context): number {
+  return context.review?.findings.filter((finding) => finding.severity === 'fault').length ?? 0;
+}
+
 /** What the judge should know could be wrong with trusting the review and the checks. */
 function risks(context: Context): string[] {
   const found: string[] = [];
-  const findings = context.review?.findings.length ?? 0;
-  if (findings > 0) found.push(`The review reports ${findings} ${findings === 1 ? 'finding' : 'findings'}.`);
+  const faults = faultsIn(context);
+  if (faults > 0) found.push(`The review reports ${faults} ${faults === 1 ? 'fault' : 'faults'}.`);
   const basis = context.files.filter((file) => context.policy.testBasis.some((pattern) => matchesGlob(file, pattern)));
   if (basis.length > 0) found.push(`The candidate changes the test basis, so the checks may prove less than before: ${basis.join(', ')}.`);
   if (context.files.includes(POLICY_PATH)) {
@@ -91,7 +107,8 @@ function risks(context: Context): string[] {
 
 function approvalRequest(context: Context): DecisionRequest {
   const listed = risks(context);
-  const findings = context.review?.findings.length ?? 0;
+  const faults = faultsIn(context);
+  const remarks = (context.review?.findings.length ?? 0) - faults;
   return {
     point: 'approval',
     title: `Approve the review of ${context.input.candidate}`,
@@ -110,9 +127,12 @@ function approvalRequest(context: Context): DecisionRequest {
     },
     risks: listed,
     recommendation:
-      findings > 0
-        ? { option: 'reject', reason: 'The review reports findings that are not resolved.' }
-        : { option: 'approve', reason: 'The review reports no findings, and every required check passed.' },
+      faults > 0
+        ? { option: 'reject', reason: 'The review reports faults that are not corrected.' }
+        : {
+            option: 'approve',
+            reason: `The review reports no faults${remarks === 0 ? '' : ` and ${remarks} ${remarks === 1 ? 'remark' : 'remarks'}`}, and every required check passed.`,
+          },
     binding: { content: context.content, policyVersion: context.policyVersion },
     mode: context.policy.approval.mode,
     judges: context.policy.approval.judges,
@@ -134,7 +154,7 @@ const machine = setup({
   },
 }).createMachine({
   id: 'pr-review',
-  version: '1',
+  version: '2',
   description: 'Reviews a candidate against its base without changing it.',
   context: ({ input }) => ({
     input,
@@ -164,7 +184,8 @@ const machine = setup({
         type: 'task',
         params: ({ context }): Task => ({
           role: 'reviewer',
-          objective: 'Review the changes of the candidate against the base and report what you find.',
+          objective:
+            'Review the changes of the candidate against the base and report what you find. Report a fault only for something that is wrong and should be corrected before the candidate is integrated. Report anything else worth saying as a remark.',
           inputs: { candidate: context.candidate, base: context.base, files: context.files },
           permissions: ['read'],
           binding: { candidate: context.candidate },

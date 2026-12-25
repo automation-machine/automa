@@ -45,7 +45,9 @@ test('a run is started, reviewed by the agent of the role, and waits with a requ
 
   assert.match(text(), /^Started run [0-9a-f-]{36} of the flow pr-review\./);
   assert.match(text(), /Decision needed: Approve the review of change/);
-  assert.match(text(), /"summary": "Reviewed by the fake harness\."/);
+  assert.match(text(), /\n  review:\n(    .*\n)*    summary: Reviewed by the fake harness\.\n    findings: none\n/);
+  assert.match(text(), /\n      - name: value\n(        .*\n)*        exitCode: 0\n/);
+  assert.equal(text().includes('{'), false);
   assert.match(text(), /Risks: none listed\./);
   assert.match(text(), /Recommendation: approve\./);
   assert.match(text(), /Answer with: automa answer [0-9a-f-]{36} --option <approve\|reject> --reason "<why>"/);

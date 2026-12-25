@@ -13,6 +13,7 @@ import { runSteps } from './kernel/runner.ts';
 import { git } from './runtime/git.ts';
 import { checkIntegration } from './runtime/integration.ts';
 import { localHost } from './runtime/local-host.ts';
+import { render } from './render.ts';
 import { performers } from './runtime/performers.ts';
 import { newRunLog, RUNS_DIRECTORY } from './runtime/runs.ts';
 import { loadWorkers, WORKERS_PATH } from './runtime/workers.ts';
@@ -131,7 +132,7 @@ function printRequest(context: Context, run: Run, request: DecisionRequest): voi
   print(request.question);
   print('');
   print('Evidence:');
-  for (const line of JSON.stringify(request.evidence, null, 2).split('\n')) print(`  ${line}`);
+  for (const line of render(request.evidence, '  ')) print(line);
   print('');
   print(request.risks.length === 0 ? 'Risks: none listed.' : 'Risks:');
   for (const risk of request.risks) print(`  - ${risk}`);

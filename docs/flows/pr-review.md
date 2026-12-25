@@ -1,7 +1,7 @@
 <!-- Generated from src/flows/pr-review.ts by `npm run docs`. Do not edit. -->
 # The PR review flow
 
-Reviews a candidate against its base without changing it. Flow `pr-review`, version 1.
+Reviews a candidate against its base without changing it. Flow `pr-review`, version 2.
 
 ```mermaid
 flowchart TB
@@ -32,5 +32,7 @@ flowchart TB
   class reviewing worker
   class deciding judge
 ```
+
+The reviewer reports findings. A finding is a fault, when something is wrong and should be corrected before the candidate is integrated, or a remark, for anything else worth saying. Only a fault is a risk: it turns the recommendation to reject and keeps the policy from deciding. Remarks are shown to the judge and change nothing.
 
 A project sets the policy of this flow in `.automa/policies/pr-review.json`. The run reads it from the base, never from the candidate. [pr-review-policy.schema.json](../formats/pr-review-policy.schema.json) describes the file.

@@ -20,6 +20,8 @@ export function documents(): Record<string, string> {
       diagram(prReview),
       '```',
       '',
+      'The reviewer reports findings. A finding is a fault, when something is wrong and should be corrected before the candidate is integrated, or a remark, for anything else worth saying. Only a fault is a risk: it turns the recommendation to reject and keeps the policy from deciding. Remarks are shown to the judge and change nothing.',
+      '',
       `A project sets the policy of this flow in \`${POLICY_PATH}\`. The run reads it from the base, never from the candidate. [pr-review-policy.schema.json](../formats/pr-review-policy.schema.json) describes the file.`,
       '',
     ].join('\n'),

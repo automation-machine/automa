@@ -113,7 +113,7 @@ A control point is a state that asks for a decision. Its decision request is wha
 | `title`, `question` | What is asked, for a reader who knows no identifier |
 | `options` | The choices, each with what follows from it |
 | `evidence` | What the run established: for a review, the commits, the files, the review and the results of the checks |
-| `risks` | What could be wrong with trusting the evidence, such as a candidate that changes the test basis |
+| `risks` | What could be wrong with trusting the evidence, such as a fault the reviewer reports or a candidate that changes the test basis. A remark of the reviewer is evidence and not a risk |
 | `recommendation` | One of the options, with the reason |
 | `binding` | What the answer is bound to: the content of the candidate and the policy |
 | `mode`, `judges` | From the policy: whether a judge is asked, and who may answer |
@@ -207,6 +207,7 @@ A simulated worker returns what a script says, turn by turn. The tests use it to
 | `src/runtime/workers.ts` | Which worker takes which role in a repository |
 | `src/runtime/local-host.ts` | A host that publishes on this computer only |
 | `src/commands.ts` | The commands |
+| `src/render.ts` | Writing data as lines a person can read |
 | `src/cli.ts` | The command line |
 | `src/runtime/simulated-host.ts` | The simulated host |
 | `src/flows/pr-review.ts` | The PR review flow and its policy |

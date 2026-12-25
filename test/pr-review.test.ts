@@ -53,7 +53,7 @@ test('the judge gets a decision request with the evidence, the options and a rec
   assert.equal(request?.point, 'approval');
   assert.equal(request?.title, 'Approve the review of change');
   assert.deepEqual(request?.options.map((option) => option.id), ['approve', 'reject']);
-  assert.deepEqual(request?.recommendation, { option: 'approve', reason: 'The review reports no findings, and every required check passed.' });
+  assert.deepEqual(request?.recommendation, { option: 'approve', reason: 'The review reports no faults, and every required check passed.' });
   assert.deepEqual(request?.risks, []);
   assert.deepEqual(request?.evidence.review, { candidate, summary: 'Looks fine.', findings: [] });
   const { type: _, ...checks } = eventsIn(file)[3]!;
@@ -303,18 +303,50 @@ test('with the auto policy, a request with a risk waits for a judge', async () =
   const reviewer: Worker = (task: WorkerTask) => ({
     candidate: task.inputs.candidate,
     summary: 'One problem.',
-    findings: [{ file: 'src/feature.txt', line: 1, text: 'Says "new" where the spec says "novel".' }],
+    findings: [{ severity: 'fault', file: 'src/feature.txt', line: 1, text: 'Says "new" where the spec says "novel".' }],
   });
 
   assert.equal(await steps(reviewer), 'waiting');
 
   const request = pendingDecision(run);
-  assert.deepEqual(request?.risks, ['The review reports 1 finding.']);
+  assert.deepEqual(request?.risks, ['The review reports 1 fault.']);
   assert.equal(request?.recommendation.option, 'reject');
   assert.throws(() => answerDecision(run, { ...person, option: 'reject', by: { kind: 'policy', name: 'auto' } }), /does not decide a request that lists a risk/);
   answerDecision(run, { ...person, reason: 'The spec is wrong here, and the wording is fine.' });
   assert.equal(await steps(reviewer), 'done');
   assert.equal(run.snapshot().value, 'approved');
+});
+
+test('a remark is shown to the judge and is not a risk, so the policy may still decide', async () => {
+  const reviewer: Worker = (task: WorkerTask) => ({
+    candidate: task.inputs.candidate,
+    summary: 'Fine, with two notes.',
+    findings: [
+      { severity: 'remark', file: 'src/feature.txt', line: 1, text: 'A longer name would read better.' },
+      { severity: 'remark', file: 'src/feature.txt', text: 'Consider a test for the empty case.' },
+    ],
+  });
+  const asked = scene(feature);
+  const auto = scene(feature, { approval: { mode: 'auto', judges: ['person'] } });
+
+  assert.equal(await asked.steps(reviewer), 'waiting');
+  assert.equal(await auto.steps(reviewer), 'done');
+
+  const request = pendingDecision(asked.run);
+  assert.deepEqual(request?.risks, []);
+  assert.deepEqual(request?.recommendation, { option: 'approve', reason: 'The review reports no faults and 2 remarks, and every required check passed.' });
+  assert.equal((request?.evidence.review as { findings: unknown[] }).findings.length, 2);
+  assert.equal(auto.run.snapshot().value, 'approved');
+});
+
+test('a finding without a severity is not a valid review', async () => {
+  const reviewer = scripted((task: WorkerTask) => ({ candidate: task.inputs.candidate, summary: 'One note.', findings: [{ file: 'a.txt', text: 'Hm.' }] }));
+  const { file, steps } = scene(feature, { attempts: 1 });
+
+  await steps(reviewer);
+
+  assert.equal(eventsIn(file)[2]?.reason, 'invalid-result');
+  assert.match(String((eventsIn(file)[2]?.issues as string[])[0]), /^findings\.0\.severity: /);
 });
 
 test('only a judge the policy names may answer, and only with an option of the request', async () => {

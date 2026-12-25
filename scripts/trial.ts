@@ -77,9 +77,9 @@ for (const { seq, event } of readLog(file).entries) {
 }
 const request = pendingDecision(run);
 if (request !== null) {
-  const review = request.evidence.review as { summary: string; findings: { file: string; line?: number; text: string }[] };
+  const review = request.evidence.review as { summary: string; findings: { severity: string; file: string; line?: number; text: string }[] };
   console.log(`\nSummary: ${review.summary}`);
-  for (const finding of review.findings) console.log(`- ${finding.file}${finding.line === undefined ? '' : `:${finding.line}`} ${finding.text}`);
+  for (const finding of review.findings) console.log(`- ${finding.severity} in ${finding.file}${finding.line === undefined ? '' : `:${finding.line}`}: ${finding.text}`);
   console.log(`\nRisks: ${JSON.stringify(request.risks)}`);
   console.log(`Recommendation: ${request.recommendation.option}. ${request.recommendation.reason}`);
 }

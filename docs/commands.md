@@ -45,8 +45,28 @@ Started run f6542f5c-79ed-4cfc-9740-d1d7179c61a0 of the flow pr-review.
 
 Decision needed: Approve the review of change
 Do the review and the checks show that change is acceptable against main?
-...
-Recommendation: approve. The review reports no findings, and every required check passed.
+
+Evidence:
+  files: greet.mjs
+  review:
+    summary: The candidate adds a default value to the name that greet() takes. ...
+    findings:
+      - severity: remark
+        file: greet.mjs
+        line: 1
+        text: The new default is not covered by a test. ...
+  checks:
+    isolated: false
+    results:
+      - name: test
+        command: node check.mjs
+        exitCode: 0
+        timedOut: false
+        output: ok
+
+Risks: none listed.
+
+Recommendation: approve. The review reports no faults and 1 remark, and every required check passed.
 
 Answer with: automa answer f6542f5c-79ed-4cfc-9740-d1d7179c61a0 --option <approve|reject> --reason "<why>"
 
@@ -61,7 +81,7 @@ Accepted by run f6542f5c-79ed-4cfc-9740-d1d7179c61a0, recorded in .automa/runs/f
 The candidate may be integrated.
 ```
 
-This sequence was run on December 24, 2026 with OpenCode and GLM 5.3 as the reviewer.
+This sequence was run on December 24 and 25, 2026 with OpenCode and GLM 5.3 as the reviewer. The evidence is shortened here.
 
 ## What each command does
 
@@ -69,7 +89,7 @@ This sequence was run on December 24, 2026 with OpenCode and GLM 5.3 as the revi
 |---|---|
 | `start` | Starts a run of a flow and takes steps until the run ends or waits. The options are what the run is about; the flow defines them. For `pr-review`: `--candidate` and `--base` |
 | `runs` | Lists the runs in `.automa/runs/` of the working tree: the identifier, the flow, the state, and what a waiting run waits for |
-| `show` | Prints the decision request a run waits on: the question, the evidence, the risks, the recommendation and the options |
+| `show` | Prints the decision request a run waits on: the question, the evidence, the risks, the recommendation and the options. The evidence is written as indented lines, one field on each, whatever the flow put there |
 | `answer` | Records a person's answer and goes on. The name is `--by`, or the `user.name` of Git. The runtime refuses an option the request does not have, and an answer from a person where the policy names none |
 | `resume` | Takes up a run that was interrupted or stopped with a fault |
 | `check` | Runs [the integration check](integration-check.md) |
@@ -80,5 +100,4 @@ A fault, such as a role without a worker or a harness that is not installed, sto
 
 - **A real host.** An approval is published on this computer only, as a file in the repository's Git directory. Nothing is posted to a pull request.
 - **An answer from a judge agent.** `answer` records a person.
-- **A readable view of the evidence.** It is printed as the data the flow recorded.
 - **A command that writes a first policy and workers file.**
