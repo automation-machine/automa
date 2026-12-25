@@ -47,7 +47,7 @@ A flow starts nothing itself. A statechart that uses XState's own actors, delays
 | `decision` | A judge | The run waits at a control point until a judge answers the decision request, or the policy answers it |
 | `candidate` | The runtime | Records the commits that the names of the candidate and the base stand for, the files the candidate changes, and the policy of the base |
 | `checks` | The runtime | Runs the required checks on the candidate and records the evidence |
-| `publish` | The runtime | Publishes a decision to the host, once |
+| `publish` | The runtime | Publishes a decision to the host the policy names, once |
 
 The kernel knows `task` and `decision`. The other effects are performed by trusted code of the runtime that the runner is given, and each returns one event. More effects are added the same way.
 
@@ -200,7 +200,7 @@ A simulated worker returns what a script says, turn by turn. The tests use it to
 | `src/runtime/checks.ts` | Running the checks |
 | `src/runtime/host.ts` | Publishing a decision to the host |
 | `src/runtime/workspace.ts` | A worker that reads a candidate through an agent harness |
-| `src/adapters/` | The adapters for Claude Code and OpenCode |
+| `src/adapters/` | The adapters for Claude Code, OpenCode and GitHub |
 | `src/runtime/runs.ts` | Where the logs are kept, and the content of a candidate |
 | `src/runtime/integration.ts` | The integration check in a repository |
 | `src/flows/index.ts` | The flows Automa ships |

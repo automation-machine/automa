@@ -44,7 +44,7 @@ export function scene(change: (repository: Repository) => void, policy: Record<s
   // The log is kept in the repository, under .automa/runs/, and is not part of the candidate.
   const { id, file } = newRunLog(repository.directory);
   const host = simulatedHost();
-  const stepsOf = (run: Run) => (reviewer: Worker = honest) => runSteps(run, { workers: { reviewer }, performers: performers(repository.directory, host) });
+  const stepsOf = (run: Run) => (reviewer: Worker = honest) => runSteps(run, { workers: { reviewer }, performers: performers(repository.directory, { local: host }) });
   const run = startRun(prReview, openLog(file), names, id);
   const restarted = () => {
     const again = resumeRun(prReview, openLog(file));

@@ -64,7 +64,7 @@ console.log(`Repository: ${repository.directory}\nReviewer:   ${JSON.stringify(h
 const started = Date.now();
 const status = await runSteps(run, {
   workers: { reviewer: readsCandidate(repository.directory, harness) },
-  performers: performers(repository.directory, simulatedHost()),
+  performers: performers(repository.directory, { local: simulatedHost() }),
 });
 
 console.log(`The run is ${status} in state ${JSON.stringify(run.snapshot().value)} after ${Math.round((Date.now() - started) / 1000)} s.\n`);

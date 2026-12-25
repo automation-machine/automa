@@ -58,6 +58,14 @@
       },
       "description": "The files that decide what the checks prove, as glob patterns. A candidate that changes one is a risk the judge sees."
     },
+    "host": {
+      "type": "string",
+      "enum": [
+        "github",
+        "local"
+      ],
+      "description": "Where an approval is published. \"github\" writes a comment on the pull request of the candidate. \"local\" keeps it on the computer that ran the flow."
+    },
     "approval": {
       "type": "object",
       "properties": {
@@ -95,6 +103,7 @@
     "reviewTimeoutMs",
     "checks",
     "testBasis",
+    "host",
     "approval"
   ],
   "additionalProperties": false

@@ -31,6 +31,7 @@ export const defaultPolicy = {
   reviewTimeoutMs: 30_000,
   checks: [passingCheck],
   testBasis: ['check.mjs'],
+  host: 'local',
   approval: { mode: 'ask', judges: ['person'] },
 };
 

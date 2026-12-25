@@ -98,6 +98,6 @@ A fault, such as a role without a worker or a harness that is not installed, sto
 
 ## What is not there yet
 
-- **A real host.** An approval is published on this computer only, as a file in the repository's Git directory. Nothing is posted to a pull request.
+- **A run against GitHub.** A policy with `"host": "github"` publishes an approval as a comment on the pull request of the candidate. The adapter is tested with a stand-in and has not been run against GitHub. With `"host": "local"`, an approval is kept as a file in the repository's Git directory on this computer.
 - **An answer from a judge agent.** `answer` records a person.
 - **A command that writes a first policy and workers file.**

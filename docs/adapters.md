@@ -1,6 +1,6 @@
 # The harness adapters
 
-An adapter connects the runtime to one agent harness, so that an agent can take a worker role. Automa has two, for Claude Code and for OpenCode. Both were run on December 24, 2026 with the PR review flow, on a candidate with a fault that its own check did not catch, and both reviewers found it.
+An adapter connects the runtime to something outside it. Two adapters connect it to an agent harness, Claude Code and OpenCode, so that an agent can take a worker role, and one connects it to GitHub as a host. Both were run on December 24, 2026 with the PR review flow, on a candidate with a fault that its own check did not catch, and both reviewers found it.
 
 A project says which harness and model takes which role in `.automa/workers.json` ([the commands](commands.md)). A flow does not know which harness reviews. Replacing one adapter with the other changes neither the flow, nor the policy, nor the events of the run; only the worker named in the log differs ([DR-0010: Agents are replaceable workers](decisions/DR-0010-agents-are-replaceable-workers.md)).
 
@@ -56,6 +56,20 @@ The steps around the harness are the same for every adapter and live in `src/run
 | `--model provider/model` | The model is always named; `#variant` selects a reasoning effort |
 
 OpenCode has no option for a structured answer. The form is part of the prompt, and the adapter takes the JSON object in the last text of the answer.
+
+## GitHub
+
+An adapter also connects the runtime to a host. `src/adapters/github.ts` publishes an approval to GitHub by running `gh` ([DR-0020: GitHub is reached through the gh command](decisions/DR-0020-github-is-reached-through-the-gh-command.md)). It has been tested with a stand-in for `gh` and has not yet been run against GitHub.
+
+| Call | Why |
+|---|---|
+| `gh api repos/{owner}/{repo}/commits/<commit>/pulls` | Finds the open pull request that holds the candidate's commit. `gh` fills in the repository it runs in |
+| `gh api repos/{owner}/{repo}/issues/<number>/comments --paginate` | Looks for a comment that carries the key of the step, before anything is written |
+| `gh api --method POST repos/{owner}/{repo}/issues/<number>/comments --input -` | Writes the comment. The text goes in as data on standard input |
+
+The comment starts with a hidden line, `<!-- automa:<key> -->`, followed by the title and the text of the approval: who approved and why, the commits, and the summary of the review.
+
+A policy chooses the host with `host`: `github`, or `local` for a file on the computer that ran the flow.
 
 ## What is not there yet
 

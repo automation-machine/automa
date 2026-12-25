@@ -5,6 +5,7 @@ import { runChecks } from './checks.ts';
 import { publishDecision } from './host.ts';
 import type { Host } from './host.ts';
 
-export function performers(repository: string, host: Host): Record<string, Performer> {
-  return { candidate: recordCandidate(repository), checks: runChecks(repository), publish: publishDecision(host) };
+/** `hosts` holds the hosts a decision can be published to, by name. */
+export function performers(repository: string, hosts: Record<string, Host>): Record<string, Performer> {
+  return { candidate: recordCandidate(repository), checks: runChecks(repository), publish: publishDecision(hosts) };
 }

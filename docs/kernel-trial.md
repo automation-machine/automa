@@ -115,4 +115,4 @@ Each is settled when the work that needs it is done, and written down as a decis
 | How the cost of a worker is limited | After the trial | The policy limits the attempts, the time of each review and the time of each check. Nothing limits what a worker costs |
 | How a decision request names the goals it concerns ([DR-0007](decisions/DR-0007-a-judge-decides-from-a-decision-request.md)) | With the change flow | A review of a candidate has no goal to name |
 | Whether the integration check runs the checks again instead of trusting the recorded result | After the trial | It trusts the log |
-| Whether a rejection is published to the host | With the first real host | Only an approval is published |
+| Whether a rejection is published to the host | After the GitHub adapter has run against GitHub | Only an approval is published |

@@ -23,6 +23,9 @@ export const policy = z.strictObject({
   testBasis: z
     .array(z.string())
     .describe('The files that decide what the checks prove, as glob patterns. A candidate that changes one is a risk the judge sees.'),
+  host: z
+    .enum(['github', 'local'])
+    .describe('Where an approval is published. "github" writes a comment on the pull request of the candidate. "local" keeps it on the computer that ran the flow.'),
   approval: z
     .strictObject({
       mode: z.enum(['ask', 'auto']).describe('"ask" waits for a judge. "auto" takes the recommendation when no risk is listed, and asks otherwise.'),
@@ -74,7 +77,7 @@ type Context = Recorded & {
   failed: number;
 };
 
-const unread: Policy = { format: 1, attempts: 1, reviewTimeoutMs: 1, checks: [], testBasis: [], approval: { mode: 'ask', judges: [] } };
+const unread: Policy = { format: 1, attempts: 1, reviewTimeoutMs: 1, checks: [], testBasis: [], host: 'local', approval: { mode: 'ask', judges: [] } };
 
 const recordCandidate = {
   type: 'candidate' as const,
@@ -154,7 +157,7 @@ const machine = setup({
   },
 }).createMachine({
   id: 'pr-review',
-  version: '2',
+  version: '3',
   description: 'Reviews a candidate against its base without changing it.',
   context: ({ input }) => ({
     input,
@@ -271,6 +274,7 @@ const machine = setup({
       entry: {
         type: 'publish',
         params: ({ context }) => ({
+          host: context.policy.host,
           candidate: context.candidate,
           outcome: 'approved',
           title: `Review of ${context.input.candidate} approved`,

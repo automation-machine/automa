@@ -4,6 +4,7 @@
 // answer is no or something failed, 2 when it was called wrongly.
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { gitHub } from './adapters/github.ts';
 import { flows } from './flows/index.ts';
 import type { DecisionRequest } from './kernel/decision.ts';
 import { openLog, readLog } from './kernel/log.ts';
@@ -105,7 +106,7 @@ export function check(context: Context, options: Options): number {
 async function advance(context: Context, run: Run): Promise<number> {
   const { repository } = context;
   try {
-    await runSteps(run, { workers: loadWorkers(repository), performers: performers(repository, localHost(repository)) });
+    await runSteps(run, { workers: loadWorkers(repository), performers: performers(repository, { local: localHost(repository), github: gitHub(repository) }) });
   } catch (error) {
     context.print(`The run stopped with a fault in state ${JSON.stringify(run.snapshot().value)}: ${messageOf(error)}`);
     if (/^No worker takes the role/.test(messageOf(error))) context.print(`Say which agent takes the role in ${WORKERS_PATH}.`);

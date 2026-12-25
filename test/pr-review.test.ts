@@ -169,7 +169,7 @@ test('a check that cannot start or does not finish is a failed check', async () 
 
 test('the judge cannot answer before the review and the checks are recorded', async () => {
   const { repository, host, candidate, file, run } = scene(feature);
-  const onlyCandidate = { candidate: performers(repository.directory, host).candidate! };
+  const onlyCandidate = { candidate: performers(repository.directory, { local: host }).candidate! };
 
   assert.throws(() => answerDecision(run, person), /waits on no decision/);
   await runSteps(run, { workers: {}, performers: onlyCandidate }).catch(() => {});
@@ -425,7 +425,7 @@ test('an approval is published to the host once, with what was approved and by w
     title: 'Review of change approved',
     text: `Approved by Ada (person): The change does what it says.\nCandidate ${candidate} against base ${base}.\nReview: Looks fine.`,
   });
-  assert.deepEqual(eventsIn(file).at(-1), { type: 'decision.published', key, reference, found: false });
+  assert.deepEqual(eventsIn(file).at(-1), { type: 'decision.published', host: 'local', key, reference, found: false });
 });
 
 test('a rejection and a failed check publish nothing', async () => {
@@ -459,7 +459,7 @@ test('a run interrupted after it published does not publish again when it is tak
   assert.equal(again.run.snapshot().value, 'approved');
   assert.equal(host.publications.length, 1);
   const { key, reference } = host.publications[0]!;
-  assert.deepEqual(eventsIn(file).at(-1), { type: 'decision.published', key, reference, found: true });
+  assert.deepEqual(eventsIn(file).at(-1), { type: 'decision.published', host: 'local', key, reference, found: true });
 });
 
 test('a run interrupted before it published publishes once when it is taken up', async () => {
