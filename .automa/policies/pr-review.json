@@ -1,0 +1,9 @@
+{
+  "format": 1,
+  "attempts": 2,
+  "reviewTimeoutMs": 300000,
+  "checks": [{ "name": "node", "command": ["node", "--version"], "timeoutMs": 30000 }],
+  "testBasis": [],
+  "host": "github",
+  "approval": { "mode": "ask", "judges": ["person"] }
+}

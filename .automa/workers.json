@@ -1,0 +1,1 @@
+{ "format": 1, "roles": { "reviewer": { "harness": "opencode", "model": "openrouter/z-ai/glm-5.3", "name": "glm-reviewer" } } }
