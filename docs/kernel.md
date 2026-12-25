@@ -61,11 +61,11 @@ A state that asks for nothing waits for an event from outside.
 | `objective` | What the worker is to achieve |
 | `inputs` | What the worker works from |
 | `permissions` | What the worker may do, such as `read` |
-| `binding` | The inputs the result must name, such as the candidate |
+| `binding` | The inputs the result is about, such as the candidate. The runtime writes them on the result |
 | `timeoutMs` | How long the worker may take. When the time is up, the runtime tells the worker to stop and records a failed task |
 | `result` | The event that a valid result becomes |
 
-The worker also receives `form`: the JSON Schema of that event's fields, which is the form its result must have. A worker gets a copy of the task, so it cannot change what the runtime holds.
+The worker also receives `form`: the JSON Schema its result must have. It is the definition of that event without the fields of `binding`, which the runtime fills in. A worker gets a copy of the task, so it cannot change what the runtime holds.
 
 ## A result
 
@@ -73,7 +73,7 @@ A result is data. The runner makes it an event only when it is valid:
 
 - The task names the event. A worker cannot choose another by returning a `type`.
 - A result that is not valid by the event's definition is recorded as `task.failed` with reason `invalid-result` and what was wrong.
-- A result that names another input than the task's `binding` was produced from something else. It is recorded as `task.failed` with reason `other-input`. A review of another revision is rejected this way, however well formed it is.
+- The runtime writes the task's `binding` on the result, so a worker does not repeat it. A result that states another value was produced from something else. It is recorded as `task.failed` with reason `other-input`, and a review of another revision is rejected this way, however well formed it is.
 - A worker that fails, or does not answer in time, is recorded as `task.failed` with reason `worker-failed`.
 - The runtime names the worker on the result: its name, its harness and its model. A worker cannot name another.
 

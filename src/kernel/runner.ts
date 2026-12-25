@@ -101,7 +101,7 @@ async function performTask(run: Run, task: Task, worker: Worker): Promise<void> 
         reject(new Error(`The worker did not answer within ${task.timeoutMs} ms`));
       }, task.timeoutMs);
     });
-    const given = { ...structuredClone(task), form: eventSchemas(run.flow)[task.result] ?? null };
+    const given = { ...structuredClone(task), form: formOf(eventSchemas(run.flow)[task.result] ?? null, Object.keys(task.binding)) };
     result = await Promise.race([Promise.resolve().then(() => worker(given, { signal: limit.signal })), outOfTime]);
   } catch (error) {
     failed('worker-failed', [error instanceof Error ? error.message : String(error)]);
@@ -113,19 +113,34 @@ async function performTask(run: Run, task: Task, worker: Worker): Promise<void> 
     failed('invalid-result', ['the result is not an object']);
     return;
   }
-  // The task names the event, and the runtime names the worker. A worker cannot choose either.
-  const checked = checkEvent(run.flow, { ...result, type: task.result, worker: identity });
-  if (!checked.ok) {
-    failed('invalid-result', checked.issues);
-    return;
-  }
-  // A result must name the inputs it was produced from.
+  // The runtime knows what it gave the worker, so it names those inputs on the
+  // result itself. A worker does not have to repeat them, and a result that
+  // states another value was produced from something else.
+  const stated = result as Record<string, unknown>;
   const other = Object.entries(task.binding)
-    .filter(([field, value]) => checked.event[field] !== value)
-    .map(([field, value]) => `${field}: the result names ${JSON.stringify(checked.event[field])}, and the task was for ${JSON.stringify(value)}`);
+    .filter(([field, value]) => Object.hasOwn(stated, field) && stated[field] !== value)
+    .map(([field, value]) => `${field}: the result names ${JSON.stringify(stated[field])}, and the task was for ${JSON.stringify(value)}`);
   if (other.length > 0) {
     failed('other-input', other);
     return;
   }
+  // The task names the event, and the runtime names the worker. A worker cannot choose either.
+  const checked = checkEvent(run.flow, { ...stated, ...task.binding, type: task.result, worker: identity });
+  if (!checked.ok) {
+    failed('invalid-result', checked.issues);
+    return;
+  }
   run.record(checked.event);
+}
+
+/** The form a worker answers in: the definition of the event without the fields the runtime fills in. */
+function formOf(schema: Record<string, unknown> | null, filled: string[]): Record<string, unknown> | null {
+  if (schema === null) return null;
+  const properties = typeof schema.properties === 'object' && schema.properties !== null ? (schema.properties as Record<string, unknown>) : {};
+  const required = Array.isArray(schema.required) ? schema.required : [];
+  return {
+    ...schema,
+    properties: Object.fromEntries(Object.entries(properties).filter(([name]) => !filled.includes(name))),
+    required: required.filter((name) => !filled.includes(name)),
+  };
 }

@@ -80,7 +80,5 @@ function promptFor(task: WorkerTask, diff: string): string {
     '',
     'Answer with one JSON object and nothing else. It must be valid by this JSON Schema:',
     JSON.stringify(task.form ?? {}, null, 2),
-    '',
-    `Repeat these values exactly in your answer, so it is known what you worked from: ${JSON.stringify(task.binding)}`,
   ].join('\n');
 }

@@ -8,7 +8,6 @@ const behavior = process.env.FAKE_HARNESS ?? 'ok';
 let prompt = '';
 for await (const chunk of process.stdin) prompt += chunk;
 
-const binding = JSON.parse(/Repeat these values exactly in your answer[^:]*: (\{.*\})/.exec(prompt)?.[1] ?? '{}');
 if (process.env.FAKE_HARNESS_RECORD) {
   const record = {
     kind,
@@ -29,7 +28,7 @@ if (behavior === 'crashes') {
   process.exit(3);
 }
 
-const review = { ...binding, summary: 'Reviewed by the fake harness.', findings: [] };
+const review = { summary: 'Reviewed by the fake harness.', findings: [] };
 if (kind === 'claude') {
   if (behavior === 'refuses') {
     console.log(JSON.stringify({ type: 'result', subtype: 'error_max_turns', is_error: true, result: 'Ran out of turns' }));

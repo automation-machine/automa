@@ -112,10 +112,12 @@ test('a task states its objective, inputs, permissions and the form of its resul
   assert.deepEqual(task?.inputs, { candidate: 'abc123' });
   assert.deepEqual(task?.permissions, ['read']);
 
+  // The form leaves out what the runtime fills in itself: the candidate the task was for.
   const form = new Ajv2020({ strict: true }).compile(task?.form ?? {});
-  assert.equal(form(review), true);
-  assert.equal(form({ candidate: 'abc123' }), false);
-  assert.deepEqual(task?.form, eventSchemas(flow)['review.returned']);
+  assert.equal(form({ findings: review.findings }), true);
+  assert.equal(form({}), false);
+  assert.deepEqual(Object.keys(eventSchemas(flow)['review.returned']?.properties as object), ['candidate', 'findings']);
+  assert.deepEqual(Object.keys(task?.form?.properties as object), ['findings']);
 });
 
 test('a worker that returns "done" takes the run nowhere', async () => {
@@ -197,6 +199,16 @@ test('a result that names another input than the task gave is rejected', async (
     reason: 'other-input',
     issues: ['candidate: the result names "def456", and the task was for "abc123"'],
   });
+});
+
+test('a result that does not name its input gets it from the runtime', async () => {
+  const { file, log } = newLog();
+  const run = startRun(flow, log, input);
+
+  await runSteps(run, { workers: { reviewer: scripted({ findings: review.findings }) } });
+
+  assert.equal(run.snapshot().value, 'deciding');
+  assert.deepEqual(readLog(file).entries[1]?.event, { ...review, type: 'review.returned', worker: simulated });
 });
 
 test('a run about something the flow does not define is not started', () => {

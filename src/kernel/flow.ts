@@ -51,8 +51,9 @@ export type Flow = {
 /**
  * What the runtime hands a worker inside a step. `result` names the event
  * that a valid result becomes; the definition of that event is the form of
- * the result. `binding` holds the inputs the result must name: a result that
- * names another value was produced from something else and is rejected.
+ * the result. `binding` holds the inputs the result is about. The runtime
+ * writes them on the result, so a worker need not repeat them; a result that
+ * states another value was produced from something else and is rejected.
  */
 export type Task = {
   role: string;

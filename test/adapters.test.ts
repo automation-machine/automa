@@ -142,7 +142,7 @@ test('Claude Code is started with only the tools that read, and with nothing of 
   assert.equal(after('--output-format'), 'json');
   assert.equal(args.includes('--strict-mcp-config') && args.includes('--no-session-persistence') && args.includes('--print'), true);
   const form = JSON.parse(after('--json-schema') ?? '{}');
-  assert.deepEqual(Object.keys(form.properties), ['candidate', 'summary', 'findings']);
+  assert.deepEqual(Object.keys(form.properties), ['summary', 'findings']);
   // Claude Code refuses a schema that names its dialect.
   assert.equal('$schema' in form, false);
   assert.equal(args.includes('--dangerously-skip-permissions'), false);
