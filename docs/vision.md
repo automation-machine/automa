@@ -8,7 +8,9 @@
 
 The vision has a name of its own, Automation Machine: the automation of intellectual work. Automa is the machine being built toward it and the technology it rests on.
 
-Automa is an engine that controls work through flows, and a flow can be changed or written for a different kind of task. Automa itself is not specific to software development. A software factory is one thing that is built on it, and software development is one of the first domains it is applied to. What belongs to one domain is put in that domain's flows, and the engine stays general.
+Automa is an engine that controls work through flows, and a flow can be changed or written for a different kind of task. Automa itself is not specific to software development. A software factory is one thing that is built on it, and software development is one of the first kinds of work it is used for. What belongs to one kind of work is put in its flows, and the engine stays general.
+
+Automa has no domain of its own to cover. The domain comes from the system Automa is used on, and each system has its own domain or domains. This repository builds Automa, so here the domain is Automa. A team that uses Automa on a booking system works in the domain of booking.
 
 Automa is not meant as a better software development process. The rest of this document describes Automa mostly through software development, because that is where it is built and tried first.
 
@@ -55,7 +57,7 @@ Agents are expected to take over more of the judge role over time, and they need
 
 ## Whom it serves
 
-In its first domain, software development: individual developers and teams who build and maintain software with agents. Architects and reviewers who must understand the consequences of a change before accepting it. Operators of a software factory who need agents to stay inside a process. New contributors, agents and auditors who must recover the reasoning later, even if the original team and tools are gone. Each later domain brings its own workers, judges and owners.
+In software development, its first kind of work: individual developers and teams who build and maintain software with agents. Architects and reviewers who must understand the consequences of a change before accepting it. Operators of a software factory who need agents to stay inside a process. New contributors, agents and auditors who must recover the reasoning later, even if the original team and tools are gone. Each system Automa is used on brings its own domain, workers, judges and owners.
 
 ## The problem
 
@@ -93,8 +95,8 @@ The runtime can enforce the first two. The third needs a judge and can still be 
 
 ## Open questions
 
-- Where does the line go between the engine and the flows for software development? The engine is meant to be general, yet candidate, base and evidence are defined today as revisions of a repository and what was produced from them. A second domain will show what has to move.
-- Which domain comes after software development, and what must work there before Automa can be said to serve it?
+- Where does the line go between the engine and the flows for software development? The engine is meant to be general, yet candidate, base and evidence are defined today as revisions of a repository and what was produced from them. A second kind of work will show what has to move.
+- Which kind of work comes after software development, and what must work there before Automa can be said to serve it?
 
 - Where is a refusal enforced when an agent has the same file permissions as the runtime? [DR-0009: A refusal is enforced where work is integrated](decisions/DR-0009-a-refusal-is-enforced-where-work-is-integrated.md) proposes an answer.
 - How can a project assess whether an automated reviewer is sufficiently independent of the agent that produced the work?

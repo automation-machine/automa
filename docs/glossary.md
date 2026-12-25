@@ -62,7 +62,8 @@ Example: in a team of three, an agent implements a change (worker), a colleague 
 | Term | Meaning |
 |---|---|
 | Durable documentation | What a project keeps: the vision, goals, strategy, decision records, specs and glossary, under `docs/` by default. |
-| Automation Machine | The name of the overall vision: the automation of intellectual work. Automa is the engine built toward it. It controls work through flows and is not specific to software development, which is one of the first domains it is applied to. |
+| Automation Machine | The name of the overall vision: the automation of intellectual work. Automa is the engine built toward it. It controls work through flows and is not specific to software development, which is one of the first kinds of work it is used for. |
+| Domain | The subject of the system that Automa is used on. Each system has its own domain or domains, and its flows and durable documentation describe them. In this repository the system is Automa, so the domain is Automa. |
 | Vision | What the product is, whom it serves and what is in and out of scope. The owner states it. |
 | Goal | An outcome the owner wants, with who wants it, why, and what success looks like. |
 | Strategy | How a project gets from where it is to its vision: the order of the work and what is left out. A project may have none. |
