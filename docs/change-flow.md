@@ -98,6 +98,7 @@ The behavior is taken over and written again ([DR-0006: Start from scratch and c
 - **The implementer cannot change what it is measured by.** The runtime writes the approved criteria itself. A result that edits a spec, a policy or a log is refused.
 - **The implementer works in a checkout of its own.** The runtime commits the result. The user's working tree is not touched until the accepted change is integrated.
 - **Every new criterion has a test that names it.** The runtime checks the link. Whether the test shows the behavior is a question for the reviewer.
+- **A judge gets the whole basis for a decision.** The runtime writes out the goal, the criteria and the decisions that a plan refers to, with their titles and text. A plan that had alternatives gives the arguments for and against each ([DR-0007: A judge decides from a decision request](decisions/DR-0007-a-judge-decides-from-a-decision-request.md)).
 - **The reviewer is another worker than the implementer** and gets the plan together with the changes.
 
 ## Hard cases
@@ -117,6 +118,8 @@ Each becomes a test with simulated workers before a real agent runs the flow. Th
 | The process stops while an agent writes | The unfinished work is discarded, and the task is given again |
 | A change edits the vision or a goal under an `auto` policy | The owner is asked |
 | A plan names a goal that does not exist | The plan is refused before a judge is asked |
+| A plan refers to a criterion or a decision that does not exist | The plan is refused before a judge is asked |
+| A decision request has an option without arguments for and against | The request is refused |
 | The project has no vision or goals | The flow runs, and the decision request says so |
 | The user has uncommitted work | It is left as it is, and the integration waits |
 
@@ -132,7 +135,8 @@ Each becomes a test with simulated workers before a real agent runs the flow. Th
 ## Order of the work
 
 1. The format of a spec and its acceptance criteria. Done on December 25, 2026: [the format of a spec](formats/spec.md), tried on two capabilities of Automa in `docs/specs/`.
-2. A worker that writes: a checkout of its own, what it may change, and the commit by the runtime.
-3. The flow with simulated workers and the hard cases.
-4. Writing with the adapters for OpenCode and Claude Code.
-5. A small real change to Automa, made through the flow. From then on, a change to Automa's accepted behavior takes the flow, and what is awkward in use is corrected before more is built.
+2. The whole basis in a decision request: arguments for and against each option, and references written out by the runtime. The PR review flow gets it too. Today its request names the commits and the files and does not show the changes themselves.
+3. A worker that writes: a checkout of its own, what it may change, and the commit by the runtime.
+4. The flow with simulated workers and the hard cases.
+5. Writing with the adapters for OpenCode and Claude Code.
+6. A small real change to Automa, made through the flow. From then on, a change to Automa's accepted behavior takes the flow, and what is awkward in use is corrected before more is built.

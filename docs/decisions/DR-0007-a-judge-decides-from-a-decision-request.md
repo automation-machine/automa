@@ -21,6 +21,14 @@ A judge is whoever decides at a control point: a person, a judge agent or a poli
 
 **A decision request holds what a judge needs to decide without the conversation:** what is asked, the options with the effect of each, the evidence, the risks and a recommendation with its reason. It names the goals the decision concerns and carries the parts of the vision and the strategy that bear on it ([DR-0011: Durable documentation in known places](DR-0011-durable-documentation-in-known-places.md)). [How the kernel runs a flow](../kernel.md#a-control-point) describes the request and the answer as they are built.
 
+**The request carries the whole basis for the decision.** Added on December 25, 2026. A judge, and an agent most of all, knows only what the request says. An agent that has to guess what a reference stands for may guess wrongly and still answer with confidence.
+
+- A reference has an identifier and a title, and what matters in it is written out. "EXPORT-003" alone tells a judge nothing. "EXPORT-003: A month without invoices gives an empty file", followed by the behavior, does.
+- Each option says what speaks for it and what speaks against it.
+- What is unknown or was not checked is said.
+
+The runtime writes out what a reference stands for from the source itself, so the text is not an agent's retelling, and it refuses a request with an option that has no arguments for or against. The same holds for the task a worker is given.
+
 **The answer is an event in the run's log.** It records the chosen option, who answered, whether that was a person, an agent or a policy, through what, and why. The identity is declared, not verified.
 
 **Decisions are kept as material for judge agents.** The request and its answer are stored together, so a later reader sees what the judge saw and what the judge chose. A judge agent can learn from the decisions people have made, including where they went against the recommendation. A project moves a control point from a person to a judge agent by changing its policy. Before it does, it can try the judge agent on the stored requests without showing it the recorded answers, and compare the two.

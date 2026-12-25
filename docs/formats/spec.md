@@ -1,6 +1,6 @@
 # The format of a spec
 
-A spec states the accepted behavior of one capability: what the system does that someone relies on. It is written so that a person can approve it, an agent can build from it and a test can be linked to it. [The change flow](../change-flow.md) changes specs, and anyone can read them without Automa.
+A spec states the accepted behavior of one capability: what the system does that someone relies on. It is written so that a person can approve it, an agent can build from it and a test can be linked to it. [The change flow](../change-flow.md) changes specs, and anyone can read them without Automa. [DR-0023: A spec is a Markdown file with lasting acceptance IDs](../decisions/DR-0023-a-spec-is-a-markdown-file-with-lasting-acceptance-ids.md) gives the reasons for the format.
 
 A spec is a Markdown file in `docs/specs/`, one for each capability. The file is named after the capability.
 
@@ -39,7 +39,7 @@ Write one behavior in each criterion, so that it can hold or fail on its own. *G
 
 ## Acceptance IDs
 
-An acceptance ID is a prefix in capital letters and a number of at least three digits, such as `EXPORT-003`.
+An acceptance ID is a prefix and a number of at least three digits, such as `EXPORT-003`. The prefix is written in capital letters, and digits may follow the first letter.
 
 - All the criteria of a spec share one prefix, and no other spec uses it.
 - A new criterion gets a number above every number the prefix has had.
@@ -52,7 +52,7 @@ A criterion can be reworded. When it comes to promise something else, retire it 
 A test that shows a criterion names its ID, for example in the name of the test. That works in every language and test framework. The check of the link finds:
 
 - a criterion in use that no test names,
-- a test that names a criterion that is retired or does not exist.
+- a test that names a criterion that is retired or does not exist. A name with a prefix that no spec has is left alone, because it may stand for something else.
 
 It reads the text of the test files. It does not know whether the test ran, or whether it shows the behavior. The required checks answer the first question and a reviewer the second.
 
