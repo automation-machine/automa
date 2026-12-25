@@ -1,6 +1,6 @@
 # Vision
 
-**Status: confirmed.** The owner confirmed this vision on December 23, 2026. It was written from the vision of the predecessor repository and from what the owner said when this repository was started. On December 25, 2026 the owner widened it from software development to every domain of intellectual work; the statement below is in the owner's words.
+**Status: confirmed.** The owner confirmed this vision on December 23, 2026. It was written from the vision of the predecessor repository and from what the owner said when this repository was started. On December 25, 2026 the owner widened it from software development to all intellectual work; the statement below is in the owner's words.
 
 ## The vision
 
@@ -10,7 +10,7 @@ The vision has a name of its own, Automation Machine: the automation of intellec
 
 Automa is an engine that controls work through flows, and a flow can be changed or written for a different kind of task. Automa itself is not specific to software development. A software factory is one thing that is built on it, and software development is one of the first kinds of work it is used for. What belongs to one kind of work is put in its flows, and the engine stays general.
 
-Automa has no domain of its own to cover. The domain comes from the system Automa is used on, and each system has its own domain or domains. This repository builds Automa, so here the domain is Automa. A team that uses Automa on a booking system works in the domain of booking.
+Automa has no domain of its own to cover. The domain comes from the product that a project builds with Automa, and a product can have several domains. This repository builds Automa, so here the domain is Automa. A team that uses Automa to build a booking system works in the domain of booking.
 
 Automa is not meant as a better software development process. The rest of this document describes Automa mostly through software development, because that is where it is built and tried first.
 
@@ -57,7 +57,7 @@ Agents are expected to take over more of the judge role over time, and they need
 
 ## Whom it serves
 
-In software development, its first kind of work: individual developers and teams who build and maintain software with agents. Architects and reviewers who must understand the consequences of a change before accepting it. Operators of a software factory who need agents to stay inside a process. New contributors, agents and auditors who must recover the reasoning later, even if the original team and tools are gone. Each system Automa is used on brings its own domain, workers, judges and owners.
+In software development, its first kind of work: individual developers and teams who build and maintain software with agents. Architects and reviewers who must understand the consequences of a change before accepting it. Operators of a software factory who need agents to stay inside a process. New contributors, agents and auditors who must recover the reasoning later, even if the original team and tools are gone. Each product that Automa is used on brings its own domains, workers, judges and owner.
 
 ## The problem
 
