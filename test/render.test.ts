@@ -52,3 +52,15 @@ test('a long list and a list of text with line breaks are written one item on ea
   assert.deepEqual(render({ files }).slice(0, 3), ['files:', '  - src/module-0/index.ts', '  - src/module-1/index.ts']);
   assert.deepEqual(render({ risks: ['One.\nStill one.', 'Two.'] }), ['risks:', '  - One.', '    Still one.', '  - Two.']);
 });
+
+test('long text is shortened in the middle, and says so', () => {
+  const lines = (count: number) => Array.from({ length: count }, (_, index) => `line ${index + 1}`).join('\n');
+
+  assert.deepEqual(render({ output: lines(40) }), [
+    'output: line 1',
+    '  line 2',
+    '  [29 lines left out; the log of the run has them]',
+    ...Array.from({ length: 9 }, (_, index) => `  line ${index + 32}`),
+  ]);
+  assert.equal(render({ output: lines(12) }).length, 12);
+});

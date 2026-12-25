@@ -4,6 +4,7 @@
 import { DECISION } from './decision.ts';
 import { checkEvent, eventSchemas, readTask, TASK, TASK_FAILED } from './flow.ts';
 import type { Task, TaskFailed, WorkerIdentity } from './flow.ts';
+import { limitAwake } from './limit.ts';
 import type { FlowEvent } from './log.ts';
 import { answerDecision, EventRefused, pendingDecision } from './run.ts';
 import type { Run } from './run.ts';
@@ -93,13 +94,13 @@ async function performTask(run: Run, task: Task, worker: Worker): Promise<void> 
 
   let result: unknown;
   const limit = new AbortController();
-  let timer: NodeJS.Timeout | undefined;
+  let stopCounting = () => {};
   try {
     const outOfTime = new Promise<never>((_, reject) => {
-      timer = setTimeout(() => {
+      stopCounting = limitAwake(task.timeoutMs, () => {
         limit.abort();
         reject(new Error(`The worker did not answer within ${task.timeoutMs} ms`));
-      }, task.timeoutMs);
+      });
     });
     const given = { ...structuredClone(task), form: formOf(eventSchemas(run.flow)[task.result] ?? null, Object.keys(task.binding)) };
     result = await Promise.race([Promise.resolve().then(() => worker(given, { signal: limit.signal })), outOfTime]);
@@ -107,7 +108,7 @@ async function performTask(run: Run, task: Task, worker: Worker): Promise<void> 
     failed('worker-failed', [error instanceof Error ? error.message : String(error)]);
     return;
   } finally {
-    clearTimeout(timer);
+    stopCounting();
   }
   if (typeof result !== 'object' || result === null || Array.isArray(result)) {
     failed('invalid-result', ['the result is not an object']);
@@ -130,8 +131,9 @@ async function performTask(run: Run, task: Task, worker: Worker): Promise<void> 
     failed('invalid-result', checked.issues);
     return;
   }
-  // The event that is recorded must carry what it is about. A definition that
-  // has no field for a bound input, or drops it, is a fault of the flow.
+  // The event that is recorded must carry what it is about. readTask finds a
+  // definition without a field for it when the definition gives a JSON Schema.
+  // This finds one that gives none, or that drops the value all the same.
   const dropped = Object.entries(task.binding).filter(([field, value]) => checked.event[field] !== value);
   if (dropped.length > 0) {
     const fields = dropped.map(([field]) => `"${field}"`).join(', ');

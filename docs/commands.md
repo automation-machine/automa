@@ -85,7 +85,7 @@ This sequence was run on December 24 and 25, 2026 with OpenCode and GLM 5.3 as t
 
 ## Automa reviews its own changes
 
-Automa has a policy and a workers file of its own, so the flow runs on Automa. The policy requires `npm ci` and `npm run check`, asks a person, and keeps the approval on the computer that ran the flow, because changes go directly to `main` while Automa is in draft. A change is committed and then reviewed against what is already pushed:
+The Automa repository has its own policy and workers file. The policy requires `npm ci` and `npm run check` and asks a person to decide. Changes go directly to `main` while Automa is in draft, so there is no pull request to comment on, and the approval stays on the computer that ran the flow. Commit a change, then review it against what is already pushed:
 
 ```sh
 node src/cli.ts start pr-review --candidate main --base origin/main
@@ -96,8 +96,8 @@ node src/cli.ts start pr-review --candidate main --base origin/main
 | Command | What happens |
 |---|---|
 | `start` | Starts a run of a flow and takes steps until the run ends or waits. The options are what the run is about; the flow defines them. For `pr-review`: `--candidate` and `--base` |
-| `runs` | Lists the runs in `.automa/runs/` of the working tree: the identifier, the flow, the state, and what a waiting run waits for |
-| `show` | Prints the decision request a run waits on: the question, the evidence, the risks, the recommendation and the options. The evidence is written as indented lines, one field on each, whatever the flow put there |
+| `runs` | Lists the runs in `.automa/runs/` of the working tree: the identifier, the flow, the state, and what a waiting run waits for. For a run that has not ended and waits for no decision, it shows when the last event was recorded. The log does not tell whether a process is working on that run or was interrupted |
+| `show` | Prints the decision request a run waits on: the question, the evidence, the risks, the recommendation and the options. The evidence is written as indented lines, one field on each, whatever the flow put there. Text of more than twelve lines, such as the output of a check, is shortened in the middle; the log has all that was recorded |
 | `answer` | Records a person's answer and goes on. The name is `--by`, or the `user.name` of Git. The runtime refuses an option the request does not have, and an answer from a person where the policy names none |
 | `resume` | Takes up a run that was interrupted or stopped with a fault |
 | `check` | Runs [the integration check](integration-check.md) |

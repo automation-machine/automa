@@ -3,6 +3,10 @@
 // evidence of a decision request, whatever a flow puts there.
 const INDENT = '  ';
 
+/** Text with more lines than this is shortened. The end is kept longest, because a command says there how it went. */
+const MOST_LINES = 12;
+const FIRST_LINES = 2;
+
 /** The lines of a value. `indent` is how far in they start. */
 export function render(value: unknown, indent = ''): string[] {
   if (Array.isArray(value)) {
@@ -29,8 +33,15 @@ export function render(value: unknown, indent = ''): string[] {
 /** A plain value after a label. Text of several lines continues under it. */
 function scalar(value: unknown, label: string, continuation: string): string[] {
   const text = value === null ? 'none' : String(value);
-  const [first = '', ...rest] = text.trimEnd().split('\n');
+  const [first = '', ...rest] = shorten(text.trimEnd().split('\n'));
   return [`${label}${first}`.trimEnd(), ...rest.map((line) => `${continuation}${line}`.trimEnd())];
+}
+
+function shorten(lines: string[]): string[] {
+  if (lines.length <= MOST_LINES) return lines;
+  const last = MOST_LINES - FIRST_LINES - 1;
+  const left = lines.length - FIRST_LINES - last;
+  return [...lines.slice(0, FIRST_LINES), `[${left} lines left out; the log of the run has them]`, ...lines.slice(-last)];
 }
 
 function isScalar(value: unknown): boolean {

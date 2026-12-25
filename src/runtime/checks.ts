@@ -7,6 +7,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { z } from 'zod';
+import { limitAwake } from '../kernel/limit.ts';
 import type { Performer } from '../kernel/runner.ts';
 import { git } from './git.ts';
 
@@ -92,12 +93,12 @@ function runCommand(run: string, directory: string, timeoutMs: number): Promise<
     const collect = (chunk: string) => (output = (output + chunk).slice(-OUTPUT_LIMIT));
     child.stdout.setEncoding('utf8').on('data', collect);
     child.stderr.setEncoding('utf8').on('data', collect);
-    const timer = setTimeout(() => {
+    const stopCounting = limitAwake(timeoutMs, () => {
       timedOut = true;
       stopTree(child.pid);
-    }, timeoutMs);
+    });
     const finish = (exitCode: number | null) => {
-      clearTimeout(timer);
+      stopCounting();
       resolve({ exitCode: timedOut ? null : exitCode, timedOut, output });
     };
     child.on('error', (error) => {

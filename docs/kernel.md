@@ -62,7 +62,7 @@ A state that asks for nothing waits for an event from outside.
 | `inputs` | What the worker works from |
 | `permissions` | What the worker may do, such as `read` |
 | `binding` | The inputs the result is about, such as the candidate. The runtime writes them on the result |
-| `timeoutMs` | How long the worker may take. When the time is up, the runtime tells the worker to stop and records a failed task |
+| `timeoutMs` | How long the worker may take, counted while the computer is awake. When the time is up, the runtime tells the worker to stop and records a failed task |
 | `result` | The event that a valid result becomes |
 
 The worker also receives `form`: the JSON Schema its result must have. It is the definition of that event without the fields of `binding`, which the runtime fills in. A worker gets a copy of the task, so it cannot change what the runtime holds.
@@ -79,7 +79,7 @@ A result is data. The runner makes it an event only when it is valid:
 
 The flow decides what a failure leads to. It counts failures in its own state and moves to a final state when the attempts the policy allows are used up, so the limit is visible in the statechart and in the log.
 
-A role without a worker, a task that is not valid, an event definition that does not keep what its task is bound to, and an effect the runtime cannot perform are faults in the flow or the configuration. The runner stops with an error and records nothing.
+A role without a worker, a task that is not valid, an event definition without a field for what its task is bound to, and an effect the runtime cannot perform are faults in the flow or the configuration. The runner stops with an error and records nothing. When the event definition gives a JSON Schema, a missing field is found before a worker is asked.
 
 ## The candidate
 
@@ -91,7 +91,7 @@ The step also records the candidate's content: an identifier of its files withou
 
 The runtime runs the required checks itself ([DR-0021: A check is a command line in a checkout of the candidate](decisions/DR-0021-a-check-is-a-command-line-in-a-checkout-of-the-candidate.md)). It checks the candidate's commit out in a directory of its own, with the history, and has the shell run each command line there. The result says nothing about files a worker left uncommitted, and the repository's working tree and index are not touched.
 
-The checks run in the order the policy gives, so a project installs its dependencies with the first one. A check after one that failed is not run.
+The checks run in the order the policy gives, so a project installs its dependencies with the first one. A check after one that failed is not run. The time limit of a check counts only while the computer is awake, like that of a worker.
 
 The evidence is the event the checks return. It names the commit, and for each check the command line, the exit code as the command returned it, whether it ran out of time, and the end of its output. A check that fails, does not finish in time or was not run has not passed. What a worker says about a result is not evidence: a flow moves on only from the runtime's own event.
 
@@ -195,6 +195,7 @@ A simulated worker returns what a script says, turn by turn. The tests use it to
 | `src/kernel/run.ts` | Starting and resuming a run, and recording an event |
 | `src/kernel/decision.ts` | The decision request and the answer |
 | `src/kernel/runner.ts` | The step runner |
+| `src/kernel/limit.ts` | A time limit that leaves out standby |
 | `src/kernel/integration.ts` | Checking a run against a flow and what is integrated |
 | `src/kernel/diagram.ts` | Drawing a flow as a diagram |
 | `src/kernel/simulated.ts` | The simulated worker |

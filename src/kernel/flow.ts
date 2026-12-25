@@ -174,6 +174,14 @@ export function readTask(flow: Flow, params: unknown): { ok: true; task: Task } 
   if (!Number.isInteger(task.timeoutMs) || (task.timeoutMs as number) <= 0) issues.push('timeoutMs: expected a positive whole number');
   if (typeof task.result !== 'string' || !Object.hasOwn(flow.events, task.result)) {
     issues.push('result: expected an event the flow defines');
+  } else if (isRecord(task.binding)) {
+    // The runtime writes the binding on the result, so the event needs a field for each input.
+    const fields = eventSchemas(flow)[task.result]?.properties;
+    if (isRecord(fields)) {
+      for (const field of Object.keys(task.binding)) {
+        if (!Object.hasOwn(fields, field)) issues.push(`binding: "${task.result}" has no field "${field}"`);
+      }
+    }
   }
   return issues.length > 0 ? { ok: false, issues } : { ok: true, task: task as Task };
 }

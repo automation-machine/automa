@@ -25,10 +25,10 @@ The steps around the harness are the same for every adapter and live in `src/run
 
 ## What is the same for every harness
 
-- **The prompt.** The objective of the task, its inputs, the changes of the candidate against its base, and the JSON Schema of the answer. The answer does not repeat the commit it is about. In a first version it had to, and an agent that reviewed Automa itself copied the 40 characters wrongly, so its review was rejected. The runtime now writes the commit on the result.
+- **The prompt.** The objective of the task, its inputs, the changes of the candidate against its base, and the JSON Schema of the answer. The runtime writes the commit on the result, so the agent does not copy it ([DR-0008: Evidence is bound to what it was produced from](decisions/DR-0008-evidence-is-bound-to-what-it-was-produced-from.md)).
 - **The directory.** The agent reads the committed candidate, not the working tree, and never has the repository itself.
 - **The comparison afterwards.** A worker that changed anything in a task that only let it read has failed ([DR-0018: The runtime verifies that a worker only read](decisions/DR-0018-the-runtime-verifies-that-a-worker-only-read.md)).
-- **The time limit.** The policy says how long a review may take. When the time is up, the runtime stops the harness and records a failed task.
+- **The time limit.** The policy says how long a review may take. Time the computer spends on standby does not count. When the time is up, the runtime stops the harness and records a failed task.
 - **The record.** The log names the worker with its harness and model on the result of every task. The decision request a judge is given does not.
 
 ## Claude Code

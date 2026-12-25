@@ -80,7 +80,11 @@ export function runs(context: Context): number {
     try {
       const run = openRun(context.repository, name);
       const request = pendingDecision(run);
-      const standing = request !== null ? `waits for a decision: ${request.title}` : run.snapshot().status === 'done' ? 'ended' : 'interrupted';
+      // The log does not tell whether a process works on the run now, so the command does not claim it.
+      const standing =
+        request !== null ? `waits for a decision: ${request.title}`
+        : run.snapshot().status === 'done' ? 'ended'
+        : `has not ended, last event recorded ${lastEventAt(context.repository, name)}`;
       context.print(`${run.id}  ${run.flow.machine.id}  ${JSON.stringify(run.snapshot().value)}  ${standing}`);
     } catch (error) {
       context.print(`${name}  cannot be read: ${messageOf(error)}`);
@@ -172,6 +176,12 @@ function openRun(repository: string, name: string): Run {
   const known = Object.hasOwn(flows, flowId) ? flows[flowId] : undefined;
   if (known === undefined) throw new Error(`the run follows the flow "${flowId}", which Automa does not have`);
   return resumeRun(known.flow, openLog(file));
+}
+
+/** When the last event of a run was recorded, in the time of this computer. */
+function lastEventAt(repository: string, name: string): string {
+  const at = readLog(join(repository, RUNS_DIRECTORY, `${name}.jsonl`)).entries.at(-1)?.at;
+  return at === undefined ? 'never' : new Date(at).toLocaleString('sv-SE');
 }
 
 function logNames(repository: string): string[] {

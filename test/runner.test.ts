@@ -212,16 +212,24 @@ test('a result that does not name its input gets it from the runtime', async () 
 });
 
 test('a flow whose event has no place for what the task binds it to is a fault, and nothing is recorded', async () => {
-  // This definition drops the field it does not know, where the others refuse it.
-  const loose = defineFlow({ ...flow, events: { ...flow.events, 'review.returned': z.object({ findings: z.array(z.unknown()) }) } });
-  const { file, log } = newLog();
-  const run = startRun(loose, log, input);
+  const findings = z.array(z.unknown());
+  const { validate, vendor, version } = z.object({ findings })['~standard'];
+  const definitions = [
+    // One refuses a field it does not know, one drops it. Both say so in their JSON Schema, so no worker is asked.
+    { definition: z.strictObject({ findings }), message: /asks for a task that is not valid: binding: "review.returned" has no field "candidate"/, asked: 0 },
+    { definition: z.object({ findings }), message: /asks for a task that is not valid: binding: "review.returned" has no field "candidate"/, asked: 0 },
+    // One drops it and gives no JSON Schema, so it is found on the result.
+    { definition: { '~standard': { validate, vendor, version } }, message: /The task binds its result to "candidate", and the definition of "review.returned" does not keep it/, asked: 1 },
+  ];
+  for (const { definition, message, asked } of definitions) {
+    const { file, log } = newLog();
+    const reviewer = scripted(review);
+    const run = startRun(defineFlow({ ...flow, events: { ...flow.events, 'review.returned': definition } }), log, input);
 
-  await assert.rejects(runSteps(run, { workers: { reviewer: scripted(review) } }), {
-    name: 'RunnerError',
-    message: 'The task binds its result to "candidate", and the definition of "review.returned" does not keep it',
-  });
-  assert.deepEqual(typesIn(file), ['run.started']);
+    await assert.rejects(runSteps(run, { workers: { reviewer } }), { name: 'RunnerError', message });
+    assert.equal(reviewer.tasks.length, asked);
+    assert.deepEqual(typesIn(file), ['run.started']);
+  }
 });
 
 test('a run about something the flow does not define is not started', () => {

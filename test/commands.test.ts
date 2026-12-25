@@ -119,6 +119,10 @@ test('a role without a worker is a fault the command explains, and the run is ta
   assert.equal(await start(context, 'pr-review', names), 1);
   assert.match(text(), /The run stopped with a fault in state "reviewing": No worker takes the role "reviewer"\nSay which agent takes the role in \.automa\/workers\.json\.\nWhen the fault is gone, take the run up with: automa resume [0-9a-f-]{36}$/);
 
+  lines.length = 0;
+  runs(context);
+  assert.match(text(), /"reviewing"  has not ended, last event recorded \d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/);
+
   repository.write('.automa/workers.json', JSON.stringify({ format: 1, roles: { reviewer } }));
   lines.length = 0;
   assert.equal(await resume(context, undefined), 0);
