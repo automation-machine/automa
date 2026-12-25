@@ -24,7 +24,7 @@ flowchart TB
 2. **Kernel, proven by one trial.** Done on December 24, 2026; [the kernel and its first trial](kernel-trial.md#what-the-trial-showed) says what the trial showed. The smallest runtime that can run one flow: a statechart, an append-only event log and a step runner ([DR-0004: Build a thin kernel on XState](decisions/DR-0004-build-a-thin-kernel-on-xstate.md)). Its first flow is a read-only PR review with a simulated agent, so the control rules are tested without model access. The cases below are its acceptance test, and [the kernel and its first trial](kernel-trial.md) plans the work.
 3. **The change flow.** From intent to an accepted and integrated change, with plan approval and acceptance as control points. This is where Automa covers Cliewen. [The change flow](change-flow.md) describes the design and how far it is. Automa is developed with its own flows as soon as they can be used, so its maintainers are also its first users.
 4. **More flows.** Discovery that ends without a delivery, release, and a flow that a project writes itself.
-5. **A framework, if the flows show a need for one.** The kernel stays a module inside Automa until a second and third flow show which parts are generic. It is then extracted under its own name.
+5. **A framework, if the flows show a need for one.** The kernel stays a module inside Automa until a second and third flow show which parts are generic. Only then is it extracted under its own name.
 
 ### The first trial
 

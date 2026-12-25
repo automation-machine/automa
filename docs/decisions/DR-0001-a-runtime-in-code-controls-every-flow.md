@@ -27,7 +27,7 @@ The predecessor delivered each step of a flow to an agent as an instruction. The
 
 **Attempts, time and cost are bounded.** When the attempts are used up, the flow stops and shows the reason and the evidence that is missing. Missing, invalid or outdated evidence never leads to approval.
 
-A time limit counts only while the computer is awake, so a review does not fail because a laptop was put on standby. A run can therefore last longer than its limits say. Added on December 25, 2026.
+A time limit counts only while the computer is awake, so a review does not fail because a laptop was put on standby. By the clock on the wall, a run can therefore last longer than its limits say. Added on December 25, 2026.
 
 **A restart is safe.** Attempts are recorded, and an interrupted external action is settled before it is tried again, so a resumed run does not open the same pull request or post the same comment twice.
 
