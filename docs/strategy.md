@@ -2,6 +2,8 @@
 
 How Automa gets from an empty repository to [the vision](vision.md). The strategy orders the work and may change as trials show what holds.
 
+The vision covers every domain of intellectual work. The strategy reaches it through one domain first: Automa is built and proven on software development, and what is general is extracted when a second flow or a second domain shows it (step 5). Until then the rule is to avoid tying the kernel to software development without a reason, and nothing is built for a domain that has no flow yet.
+
 ## Why this repository exists
 
 The predecessor built Automa on top of OpenSpec: an agent ran OpenSpec's workflow, and Automa attached instructions and records at OpenSpec's hook points. A step reached the agent as an instruction, so the agent could skip it, and Automa could only report the gap afterwards. In a trial on December 23, 2026, an agent read the guidance to check an approval, did not run the check and continued on an edited plan.

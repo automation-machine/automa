@@ -1,10 +1,18 @@
 # Vision
 
-**Status: confirmed.** The owner confirmed this vision on December 23, 2026. It was written from the vision of the predecessor repository and from what the owner said when this repository was started.
+**Status: confirmed.** The owner confirmed this vision on December 23, 2026. It was written from the vision of the predecessor repository and from what the owner said when this repository was started. On December 25, 2026 the owner widened it from software development to every domain of intellectual work; the statement below is in the owner's words.
+
+## The vision
+
+> Build the machinery that turns human intent into autonomous, verifiable execution — across every domain where intelligence can be systematized.
+
+The vision has a name of its own, Automation Machine: the automation of intellectual work. Automa is the machine being built toward it and the technology it rests on.
+
+Software development is one of the first domains Automa is applied to. Automa is not meant as a better software development process, and a choice that only serves software development is weighed against what it costs the next domain. The rest of this document describes Automa mostly through software development, because that is where it is built and tried first.
 
 ## What the product is
 
-Automa runs software development as flows. A flow defines the steps of a piece of work, their order and the points where a judge decides, in the way a CI pipeline defines a build. A runtime written in code runs the flow: it decides which step is allowed next, hands an agent or a person a bounded task inside that step, runs the required checks itself and records every transition.
+Automa runs intellectual work as flows. A flow defines the steps of a piece of work, their order and the points where a judge decides, in the way a CI pipeline defines a build. A runtime written in code runs the flow: it decides which step is allowed next, hands an agent or a person a bounded task inside that step, runs the required checks itself and records every transition.
 
 ```mermaid
 flowchart TB
@@ -24,9 +32,9 @@ flowchart TB
 
 Not every step has a judge; the diagram shows where one sits when a flow has a control point.
 
-The heart of Automa is the answer to two questions about any change: was the flow run, and was our intent followed? Automa answers the first by construction, because only the runtime can take a step. It supports the second with evidence that a judge can read.
+The heart of Automa is the answer to two questions about any piece of work, such as a change to software: was the flow run, and was our intent followed? Automa answers the first by construction, because only the runtime can take a step. It supports the second with evidence that a judge can read.
 
-The long-term goal is a software factory in which agents carry out the whole development phase, ending in a dark factory that runs without people in the loop. People settle what is really uncertain; routine coordination is automated.
+The long-term goal is that people state intent and settle what is really uncertain, and the machine carries out the rest in a way that can be verified. In software development that is a software factory in which agents carry out the whole development phase, ending in a dark factory that runs without people in the loop. Routine coordination is automated.
 
 Agents are expected to take over more of the judge role over time, and they need a good basis for it. Every decision is therefore recorded with what the judge decided from, what was chosen and why, so a judge agent can learn from the decisions that people have made.
 
@@ -45,7 +53,7 @@ Agents are expected to take over more of the judge role over time, and they need
 
 ## Whom it serves
 
-Individual developers and teams who build and maintain software with agents. Architects and reviewers who must understand the consequences of a change before accepting it. Operators of a software factory who need agents to stay inside a process. New contributors, agents and auditors who must recover the reasoning later, even if the original team and tools are gone.
+In its first domain, software development: individual developers and teams who build and maintain software with agents. Architects and reviewers who must understand the consequences of a change before accepting it. Operators of a software factory who need agents to stay inside a process. New contributors, agents and auditors who must recover the reasoning later, even if the original team and tools are gone. Each later domain brings its own workers, judges and owners.
 
 ## The problem
 
@@ -53,7 +61,7 @@ Agents can produce plausible changes faster than people can review them. A proce
 
 ## In and out of scope
 
-Automa supports development from vision and goals through decisions, specs and acceptance criteria to code, documentation and verification, and it owns the format of what it tracks. It is not a new spec-driven framework: specs and change proposals are one flow among several.
+In software development, Automa supports the work from vision and goals through decisions, specs and acceptance criteria to code, documentation and verification, and it owns the format of what it tracks. It is not a new spec-driven framework: specs and change proposals are one flow among several.
 
 In a software factory, Automa provides the flows, the checks and the decision requests. Infrastructure, deployment and project scheduling are outside Automa's scope.
 
@@ -82,6 +90,9 @@ The runtime can enforce the first two. The third needs a judge and can still be 
 - A team can remove Automa and still explain why a behavior was accepted.
 
 ## Open questions
+
+- Which parts of Automa are specific to software development? Candidate, base and evidence are defined today as revisions of a repository and what was produced from them. A second domain will show what is general.
+- Which domain comes after software development, and what must work there before Automa can be said to serve it?
 
 - Where is a refusal enforced when an agent has the same file permissions as the runtime? [DR-0009: A refusal is enforced where work is integrated](decisions/DR-0009-a-refusal-is-enforced-where-work-is-integrated.md) proposes an answer.
 - How can a project assess whether an automated reviewer is sufficiently independent of the agent that produced the work?

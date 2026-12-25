@@ -62,6 +62,7 @@ Example: in a team of three, an agent implements a change (worker), a colleague 
 | Term | Meaning |
 |---|---|
 | Durable documentation | What a project keeps: the vision, goals, strategy, decision records, specs and glossary, under `docs/` by default. |
+| Automation Machine | The name of the overall vision: the automation of intellectual work. Automa is the machine built toward it, and software development is one of the first domains it is applied to. |
 | Vision | What the product is, whom it serves and what is in and out of scope. The owner states it. |
 | Goal | An outcome the owner wants, with who wants it, why, and what success looks like. |
 | Strategy | How a project gets from where it is to its vision: the order of the work and what is left out. A project may have none. |
