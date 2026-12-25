@@ -1,0 +1,1 @@
+A scratch file for a trial of the GitHub adapter. It is not merged.
