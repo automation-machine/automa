@@ -1,6 +1,6 @@
-# The change flow: a proposal
+# The change flow
 
-**Status: proposal.** Written on December 25, 2026. Nothing here is built. The four choices below wait for an Automa maintainer; the rest follows from accepted decisions.
+**Status: agreed, not built.** An Automa maintainer agreed to the design on December 25, 2026 ([DR-0022: The change flow asks a person for the plan](decisions/DR-0022-the-change-flow-asks-a-person-for-the-plan.md)). [Order of the work](#order-of-the-work) says how far it is.
 
 The change flow takes a change from a request to an integrated result. The PR review flow judges work that already exists. This flow also plans the work and has an agent do it. It is step 3 of [the strategy](strategy.md).
 
@@ -39,19 +39,19 @@ The agents correct faults between themselves. A judge sees the result when the r
 
 The predecessor asked a person twice in every change: to approve the plan and to accept the result. In practice that makes a person the bottleneck.
 
-**Proposed:** a person approves the plan, and the policy accepts the result when the checks pass, the reviewer reports no fault and no risk is listed. The plan is short to read, and a wrong direction is cheapest to correct there. A project can set either point to `ask` or `auto`.
+**Chosen:** a person approves the plan, and the policy accepts the result when the checks pass, the reviewer reports no fault and no risk is listed. The plan is short to read, and a wrong direction is cheapest to correct there. A project can set either point to `ask` or `auto`.
 
 ### 2. What happens to small changes
 
 Both predecessors ended with two routes, because a full plan for a typo made people go around the process. One question separated them: does the change alter accepted behavior?
 
-**Proposed:** keep the question, and add no third flow. A change that alters accepted behavior takes the change flow. A correction, a refactoring or an edit of a text is made directly and takes the PR review flow that exists. Whoever starts the work chooses, and the choice is not recorded as a decision.
+**Chosen:** keep the question, and add no third flow. A change that alters accepted behavior takes the change flow. A correction, a refactoring or an edit of a text is made directly and takes the PR review flow that exists. Whoever starts the work chooses, and the choice is not recorded as a decision.
 
 ### 3. What a change leaves in the repository
 
 OpenSpec keeps a folder for each change with a proposal, a design, tasks and a copy of the spec changes, which are merged into the specs afterwards. Cliewen wrote such a folder and deleted it again. In a sample from its first user, the two full changes wrote 144 lines of it for 76 lines of lasting documentation.
 
-**Proposed:** no folder. Two things remain after a change:
+**Chosen:** no folder. Two things remain after a change:
 
 - **The spec**, one Markdown file for each capability under `docs/specs/`, with its acceptance criteria. The change edits it on its branch, and Git shows the difference.
 - **The log of the run**, which already holds the plan, the answers, the review and the evidence.
@@ -60,7 +60,7 @@ An acceptance criterion has an ID, such as `EXPORT-003`, that is never reused. T
 
 ### 4. How far the runtime goes when a result is accepted
 
-**Proposed:** the runtime moves the local base branch to the accepted candidate and does not push. If the base has moved in the meantime, the candidate is brought up to date, and the checks and the review run again. Pushing stays with the person until the flow has been used on real changes. The alternative is to stop at an accepted branch that a person merges.
+**Chosen:** the runtime moves the local base branch to the accepted candidate and does not push. If the base has moved in the meantime, the candidate is brought up to date, and the checks and the review run again. Pushing stays with the person until the flow has been used on real changes. The alternative was to stop at an accepted branch that a person merges.
 
 ## The frame around a change
 
@@ -69,6 +69,8 @@ A project's vision, goals and strategy set the frame for its changes, in Automa'
 - **The planner** gets the vision, the goals and the strategy from the runtime. Its plan names the goal it serves, or says that it serves none.
 - **The judge** sees that goal in the decision request, and where the plan goes outside the vision or the order of the strategy.
 - **The reviewer** gets the plan with its goal, so the result is held against the purpose as well as the criteria.
+
+An agent that finds one of these documents out of date proposes a new text. A change to the vision or the goals always asks the owner, also when the policy is `auto`, because an agent that could change a goal could make any change look right.
 
 A project without these documents can still use the flow. The decision request then says that there was nothing to hold the plan against.
 
@@ -113,6 +115,7 @@ Each becomes a test with simulated workers before a real agent runs the flow. Th
 | Two changes use the same acceptance ID | The second is refused before it is integrated |
 | The base moves while the change is under way | The checks and the review run again on the updated candidate |
 | The process stops while an agent writes | The unfinished work is discarded, and the task is given again |
+| A change edits the vision or a goal under an `auto` policy | The owner is asked |
 | A plan names a goal that does not exist | The plan is refused before a judge is asked |
 | The project has no vision or goals | The flow runs, and the decision request says so |
 | The user has uncommitted work | It is left as it is, and the integration waits |
