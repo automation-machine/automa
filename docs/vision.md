@@ -8,7 +8,9 @@
 
 The vision has a name of its own, Automation Machine: the automation of intellectual work. Automa is the machine being built toward it and the technology it rests on.
 
-Software development is one of the first domains Automa is applied to. Automa is not meant as a better software development process, and a choice that only serves software development is weighed against what it costs the next domain. The rest of this document describes Automa mostly through software development, because that is where it is built and tried first.
+Automa is an engine that controls work through flows, and a flow can be changed or written for a different kind of task. Automa itself is not specific to software development. A software factory is one thing that is built on it, and software development is one of the first domains it is applied to. What belongs to one domain is put in that domain's flows, and the engine stays general.
+
+Automa is not meant as a better software development process. The rest of this document describes Automa mostly through software development, because that is where it is built and tried first.
 
 ## What the product is
 
@@ -49,7 +51,7 @@ Agents are expected to take over more of the judge role over time, and they need
 - **A judge is a person, an agent or a policy.** The project decides who may judge at each control point, and the record is the same in each case.
 - **A worker is a person or an agent.** Automa does not depend on one agent harness or one model.
 - **It runs where the work is.** The same flow runs on a developer's computer, in the cloud and in GitHub Actions.
-- **A project can define its own flows.** Automa ships flows for common ways of working, including spec-driven development with change proposals, and a project can write its own.
+- **A project can define its own flows.** Automa ships flows for common ways of working, including spec-driven development with change proposals. A project can change a shipped flow to fit a different task, or write its own.
 
 ## Whom it serves
 
@@ -91,7 +93,7 @@ The runtime can enforce the first two. The third needs a judge and can still be 
 
 ## Open questions
 
-- Which parts of Automa are specific to software development? Candidate, base and evidence are defined today as revisions of a repository and what was produced from them. A second domain will show what is general.
+- Where does the line go between the engine and the flows for software development? The engine is meant to be general, yet candidate, base and evidence are defined today as revisions of a repository and what was produced from them. A second domain will show what has to move.
 - Which domain comes after software development, and what must work there before Automa can be said to serve it?
 
 - Where is a refusal enforced when an agent has the same file permissions as the runtime? [DR-0009: A refusal is enforced where work is integrated](decisions/DR-0009-a-refusal-is-enforced-where-work-is-integrated.md) proposes an answer.

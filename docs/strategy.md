@@ -2,7 +2,7 @@
 
 How Automa gets from an empty repository to [the vision](vision.md). The strategy orders the work and may change as trials show what holds.
 
-The vision covers every domain of intellectual work. The strategy reaches it through one domain first: Automa is built and proven on software development, and what is general is extracted when a second flow or a second domain shows it (step 5). Until then the rule is to avoid tying the kernel to software development without a reason, and nothing is built for a domain that has no flow yet.
+The vision covers every domain of intellectual work, and Automa is the general engine for it. The strategy reaches it through one domain first: Automa is built and proven on software development. What is specific to software development goes into its flows and stays out of the kernel, and nothing is built for a domain that has no flow yet. A second flow or a second domain shows which parts are generic (step 5).
 
 ## Why this repository exists
 

@@ -62,11 +62,11 @@ Example: in a team of three, an agent implements a change (worker), a colleague 
 | Term | Meaning |
 |---|---|
 | Durable documentation | What a project keeps: the vision, goals, strategy, decision records, specs and glossary, under `docs/` by default. |
-| Automation Machine | The name of the overall vision: the automation of intellectual work. Automa is the machine built toward it, and software development is one of the first domains it is applied to. |
+| Automation Machine | The name of the overall vision: the automation of intellectual work. Automa is the engine built toward it. It controls work through flows and is not specific to software development, which is one of the first domains it is applied to. |
 | Vision | What the product is, whom it serves and what is in and out of scope. The owner states it. |
 | Goal | An outcome the owner wants, with who wants it, why, and what success looks like. |
 | Strategy | How a project gets from where it is to its vision: the order of the work and what is left out. A project may have none. |
 | Decision record | A choice that matters for the product, with its reasons. It is `proposed` until it is accepted. |
 | Change | One coherent result that can be understood and verified together, taken through a flow from intent to integration. |
 | Spec | The accepted behavior of one capability. |
-| Software factory | A setup where agents carry out development and a judge may be an agent. In a dark factory no person is in the loop. |
+| Software factory | A setup where agents carry out software development and a judge may be an agent. It is one thing that can be built on Automa. In a dark factory no person is in the loop. |
