@@ -185,7 +185,7 @@ test('a run about something the flow does not define is refused', () => {
 });
 
 test('a log in another format is refused', () => {
-  assert.throws(() => replay(flow, entriesOf({ ...started, format: 2 })), /the log has format 2, and this runtime reads format 1/);
+  assert.throws(() => replay(flow, entriesOf({ ...started, format: 1 })), /the log has format 1, and this runtime reads format 2/);
   const { format: _, ...unversioned } = started;
   assert.throws(() => replay(flow, entriesOf(unversioned as FlowEvent)), /the log has format undefined/);
 });

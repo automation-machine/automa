@@ -112,7 +112,7 @@ function risks(context: Context): string[] {
 }
 
 /** What speaks for and against approving and rejecting, from what the run established. */
-function approvalArguments(context: Context, listed: string[], faults: number): Record<'approve' | 'reject', { for: string[]; against: string[] }> {
+function approvalArguments(context: Context, listed: string[], faults: number, remarks: number): Record<'approve' | 'reject', { for: string[]; against: string[] }> {
   const checks = context.checks?.results.map((result) => result.name) ?? [];
   return {
     approve: {
@@ -123,7 +123,12 @@ function approvalArguments(context: Context, listed: string[], faults: number): 
       against: [...listed, 'One reviewer has read the changes, and that judgment can be wrong.'],
     },
     reject: {
-      for: [faults > 0 ? 'The faults are corrected before the candidate is integrated.' : 'The candidate can be improved first, for example by following a remark.'],
+      for: [
+        faults > 0 ? 'The faults are corrected before the candidate is integrated.'
+        : listed.length > 0 ? 'What is listed as a risk can be settled before the candidate is integrated.'
+        : remarks > 0 ? 'The remarks can be followed before the candidate is integrated.'
+        : 'You may know a reason that neither the checks nor the reviewer could see.',
+      ],
       against: ['The work waits for a new candidate, which needs a run of its own.'],
     },
   };
@@ -133,7 +138,7 @@ function approvalRequest(context: Context): DecisionRequest {
   const listed = risks(context);
   const faults = faultsIn(context);
   const remarks = (context.review?.findings.length ?? 0) - faults;
-  const reasons = approvalArguments(context, listed, faults);
+  const reasons = approvalArguments(context, listed, faults, remarks);
   return {
     point: 'approval',
     title: `Approve the review of ${context.input.candidate}`,
@@ -180,7 +185,7 @@ const machine = setup({
   },
 }).createMachine({
   id: 'pr-review',
-  version: '5',
+  version: '6',
   description: 'Reviews a candidate against its base without changing it.',
   context: ({ input }) => ({
     input,

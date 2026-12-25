@@ -1,6 +1,6 @@
 # The format of a run's log
 
-A run's log is the ordered record of everything the run acted on. The state of the run is rebuilt from it, and a check can replay it without calling a worker. This document describes format 1 of the file. [DR-0012: A run's log is a file of JSON lines](../decisions/DR-0012-a-runs-log-is-a-file-of-json-lines.md) gives the reasons for the choice.
+A run's log is the ordered record of everything the run acted on. The state of the run is rebuilt from it, and a check can replay it without calling a worker. This document describes format 2 of the file. [DR-0012: A run's log is a file of JSON lines](../decisions/DR-0012-a-runs-log-is-a-file-of-json-lines.md) gives the reasons for the choice.
 
 [How the kernel runs a flow](../kernel.md) describes how the log is used. A line is described by [run-log.schema.json](run-log.schema.json), a JSON Schema that any tool can validate against. A test keeps the schema, the example below and the code in agreement.
 
@@ -9,7 +9,7 @@ A run's log is the ordered record of everything the run acted on. The state of t
 One file holds one run. It is kept in the repository as `.automa/runs/<run>.jsonl`, named after the identifier of the run. The text is UTF-8, and each line is one JSON object followed by a line feed.
 
 ```json
-{"seq":0,"at":"2026-12-24T10:00:00.000Z","event":{"type":"run.started","format":1,"run":"5f0c2a8e-1c0b-4c57-9d53-2f4a1c7e9b10","flow":"review","version":"1","input":{"candidate":"abc123"}}}
+{"seq":0,"at":"2026-12-24T10:00:00.000Z","event":{"type":"run.started","format":2,"run":"5f0c2a8e-1c0b-4c57-9d53-2f4a1c7e9b10","flow":"review","version":"1","input":{"candidate":"abc123"}}}
 {"seq":1,"at":"2026-12-24T10:00:07.412Z","event":{"type":"review.returned","candidate":"abc123"}}
 ```
 
@@ -27,7 +27,7 @@ The first line starts the run, and no later line does.
 
 | Field of `run.started` | Meaning |
 |---|---|
-| `format` | The version of this format, `1` |
+| `format` | The version of this format, `2` |
 | `run` | The identifier of the run. Nothing else has it |
 | `flow` | The identifier of the flow the run follows |
 | `version` | The version of that flow, or `null` when the flow states none |
@@ -100,5 +100,7 @@ A replay refuses a log when:
 The schema describes one line and the three events of the runtime. It cannot state that `seq` counts up without a gap, or that the flow allows each event; the reader and the replay check those. The fields of a flow's own events are described by that flow's definitions.
 
 ## Changing the format
+
+Format 2 is from December 25, 2026: each option of a decision request says what speaks for and against it. A log in format 1 can still be read as text, and it is not replayed.
 
 A change that an existing reader would misread gets a new format number. A runtime refuses a format it does not read, so an old log is never read by the wrong rules.

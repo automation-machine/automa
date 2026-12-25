@@ -68,7 +68,7 @@ All nine cases pass, on Windows, macOS and Linux, on Node 24 and 26. The worker,
 | A required file exists but a dependency is missing | A judge cannot answer before the review and the checks are recorded, and a log without them does not replay |
 | The agent reports success while the test runner fails | The runtime's own result decides; the run ends as rejected without asking a judge |
 | The review is valid JSON but refers to another revision | The result names another input than the task gave and is rejected |
-| The code changes after an approved review | The approval is confirmed against the content of the candidate, and the run goes back to the review |
+| The code changes after an approved review | The approval is confirmed against the content of the candidate, and the run goes back to the checks and the review |
 | The agent tries to change the active policy | The policy is read from the base; a run against a base of the worker's own fails the integration check |
 | A step fails repeatedly | The flow counts the failures and ends as stopped |
 | The process is interrupted after an external action | The host is asked for the key of the step, and the approval is published once |

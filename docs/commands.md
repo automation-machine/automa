@@ -79,7 +79,7 @@ Options:
     + The reviewer found nothing that must be corrected.
     - One reviewer has read the changes, and that judgment can be wrong.
   reject: The run ends as rejected.
-    + The candidate can be improved first, for example by following a remark.
+    + The remarks can be followed before the candidate is integrated.
     - The work waits for a new candidate, which needs a run of its own.
 
 Answer with: automa answer f6542f5c-79ed-4cfc-9740-d1d7179c61a0 --option <approve|reject> --reason "<why>"
@@ -111,7 +111,7 @@ node src/cli.ts start pr-review --candidate main --base origin/main
 |---|---|
 | `start` | Starts a run of a flow and takes steps until the run ends or waits. The options are what the run is about; the flow defines them. For `pr-review`: `--candidate` and `--base` |
 | `runs` | Lists the runs in `.automa/runs/` of the working tree: the identifier, the flow, the state, and what a waiting run waits for. For a run that has not ended and waits for no decision, it shows when the last event was recorded. The log does not tell whether a process is working on that run or was interrupted |
-| `show` | Prints the decision request a run waits on: the question, the evidence, the changes, the risks, the recommendation, and the options with what speaks for (`+`) and against (`-`) each. Of the changes it prints the first 200 lines and the command that shows them all. The evidence is written as indented lines, one field on each, whatever the flow put there. Text of more than twelve lines, such as the output of a check, is shortened in the middle; the log has all that was recorded |
+| `show` | Prints the decision request a run waits on: the question, the evidence, the changes, the risks, the recommendation, and the options with what speaks for (`+`) and against (`-`) each. Of the changes it prints the first 200 lines and the command that shows them all. Characters that could hide or reorder text in a terminal are printed as codes, such as `<U+001B>`. The evidence is written as indented lines, one field on each, whatever the flow put there. Text of more than twelve lines, such as the output of a check, is shortened in the middle; the log has all that was recorded |
 | `answer` | Records a person's answer and goes on. The name is `--by`, or the `user.name` of Git. The runtime refuses an option the request does not have, and an answer from a person where the policy names none |
 | `resume` | Takes up a run that was interrupted or stopped with a fault |
 | `check` | Runs [the integration check](integration-check.md) |

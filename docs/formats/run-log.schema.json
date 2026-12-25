@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "One line of a run's log",
-  "description": "Format 1. See run-log.md for the rules a schema cannot state.",
+  "description": "Format 2. See run-log.md for the rules a schema cannot state.",
   "type": "object",
   "required": [
     "seq",
@@ -157,7 +157,7 @@
         },
         "format": {
           "description": "The version of this log format.",
-          "const": 1
+          "const": 2
         },
         "run": {
           "description": "The identifier of the run.",

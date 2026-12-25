@@ -26,6 +26,7 @@ A judge is whoever decides at a control point: a person, a judge agent or a poli
 - A reference has an identifier and a title, and what matters in it is written out. "EXPORT-003" alone tells a judge nothing. "EXPORT-003: A month without invoices gives an empty file", followed by the behavior, does.
 - Each option says what speaks for it and what speaks against it.
 - What is unknown or was not checked is said.
+- The changes to the files are part of the basis. The request names them by their exact commits, and the runtime shows them to whoever decides. They are not copied into the log, because Git holds them already. When only a part is shown, that is said, with how to read the rest.
 
 The runtime refuses a request with an option that has no arguments for or against. It writes out what a reference stands for from the source itself, so the text is not an agent's retelling; that part is built with the plan of [the change flow](../change-flow.md). The same rule holds for the task a worker is given.
 

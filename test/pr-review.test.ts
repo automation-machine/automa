@@ -70,7 +70,7 @@ test('the judge gets a decision request with the evidence, the options and a rec
         against: ['One reviewer has read the changes, and that judgment can be wrong.'],
       },
       {
-        for: ['The candidate can be improved first, for example by following a remark.'],
+        for: ['You may know a reason that neither the checks nor the reviewer could see.'],
         against: ['The work waits for a new candidate, which needs a run of its own.'],
       },
     ],
@@ -374,6 +374,7 @@ test('a remark is shown to the judge and is not a risk, so the policy may still 
 
   const request = pendingDecision(asked.run);
   assert.deepEqual(request?.risks, []);
+  assert.deepEqual(request?.options[1]?.for, ['The remarks can be followed before the candidate is integrated.']);
   assert.deepEqual(request?.recommendation, { option: 'approve', reason: 'The review reports no faults and 2 remarks, and every required check passed.' });
   assert.equal((request?.evidence.review as { findings: unknown[] }).findings.length, 2);
   assert.equal(auto.run.snapshot().value, 'approved');

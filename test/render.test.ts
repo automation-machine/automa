@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { render } from '../src/render.ts';
+import { printable, render } from '../src/render.ts';
 
 test('data is written as lines a person can read', () => {
   const evidence = {
@@ -63,4 +63,10 @@ test('long text is shortened in the middle, and says so', () => {
     ...Array.from({ length: 9 }, (_, index) => `  line ${index + 32}`),
   ]);
   assert.equal(render({ output: lines(12) }).length, 12);
+});
+
+test('characters that hide or reorder text in a terminal are written as codes', () => {
+  assert.equal(printable('+safe\u001b[2K\u001b[1A'), '+safe<U+001B>[2K<U+001B>[1A');
+  assert.equal(printable('a\u202eb\u0085c\rd'), 'a<U+202E>b<U+0085>c<U+000D>d');
+  assert.equal(printable('\tæøå “quoted” 日本 🙂'), '\tæøå “quoted” 日本 🙂');
 });

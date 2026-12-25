@@ -14,7 +14,7 @@ import { runSteps } from './kernel/runner.ts';
 import { git } from './runtime/git.ts';
 import { checkIntegration } from './runtime/integration.ts';
 import { localHost } from './runtime/local-host.ts';
-import { render } from './render.ts';
+import { printable, render } from './render.ts';
 import { performers } from './runtime/performers.ts';
 import { diffOf, newRunLog, RUNS_DIRECTORY } from './runtime/runs.ts';
 import { loadWorkers, WORKERS_PATH } from './runtime/workers.ts';
@@ -134,7 +134,7 @@ async function advance(context: Context, run: Run): Promise<number> {
 }
 
 function printRequest(context: Context, run: Run, request: DecisionRequest): void {
-  const { print } = context;
+  const print = (line: string) => context.print(printable(line));
   print('');
   print(`Decision needed: ${request.title}`);
   print(request.question);

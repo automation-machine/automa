@@ -116,7 +116,7 @@ A control point is a state that asks for a decision. Its decision request is wha
 | `point` | The control point of the flow, such as `approval` |
 | `title`, `question` | What is asked, for a reader who knows no identifier |
 | `options` | The choices, each with what follows from it, what speaks for it (`for`) and what speaks against it (`against`). A request with an option that lacks either is refused |
-| `evidence` | What the run established: for a review, the commits with their titles, the files, the review, the results of the checks and the policy that was followed. The changes themselves are read from Git when the request is shown |
+| `evidence` | What the run established: for a review, the commits with their titles, the files, the review, the results of the checks and the policy that was followed. The request names the exact commits, and the runtime reads the changes from Git for whoever decides |
 | `risks` | What could be wrong with trusting the evidence, such as a fault the reviewer reports or a candidate that changes the test basis. A remark of the reviewer is evidence and not a risk |
 | `recommendation` | One of the options, with the reason |
 | `binding` | What the answer is bound to: the content of the candidate and the policy |

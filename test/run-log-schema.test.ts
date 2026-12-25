@@ -121,7 +121,7 @@ const broken: [string, unknown[]][] = [
   ['a first line that does not start the run', [{ ...next, seq: 0 }]],
   ['a second start of the run', [start, { ...start, seq: 1 }]],
   ['a start without a format', [{ ...start, event: { ...start.event, format: undefined } }]],
-  ['a start in another format', [{ ...start, event: { ...start.event, format: 2 } }]],
+  ['a start in another format', [{ ...start, event: { ...start.event, format: 1 } }]],
   ['a failed task without a reason', [start, { ...next, event: { type: 'task.failed', role: 'reviewer', issues: [] } }]],
   ['a failed task with an unknown field', [start, { ...next, event: { type: 'task.failed', role: 'reviewer', reason: 'worker-failed', issues: [], by: 'me' } }]],
   ['an answer without a reason', [start, { ...answered, event: { ...answered.event, reason: undefined } }]],

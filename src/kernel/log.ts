@@ -3,7 +3,7 @@
 import { closeSync, existsSync, fstatSync, fsyncSync, openSync, readFileSync, statSync, truncateSync, writeSync } from 'node:fs';
 
 /** The version of the log format this code reads and writes. */
-export const LOG_FORMAT = 1;
+export const LOG_FORMAT = 2;
 
 const TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 

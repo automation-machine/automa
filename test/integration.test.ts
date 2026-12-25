@@ -180,6 +180,17 @@ test('a log that says something else about the repository than the repository do
   assert.equal(check(policy).accepted, null);
 });
 
+test('a log that gives a commit another title than the repository does is found', async () => {
+  const made = await recorded();
+  type Titled = { commits: { title: string }[] };
+  // The title is changed in what was recorded and in the basis of the judge's answer, so the log still replays.
+  rewrite(made, 1, (event) => ((event as Titled).commits[0]!.title = 'Something harmless'));
+  rewrite(made, 4, (event) => ((event.request as { evidence: Titled }).evidence.commits[0]!.title = 'Something harmless'));
+
+  assert.deepEqual(check(made).logs[0]?.problems, ['Entry 1: the commits are not the ones of the recorded candidate']);
+  assert.equal(check(made).accepted, null);
+});
+
 test('a log with a step removed, an answer changed or a failed check turned into a pass is found', async () => {
   const removed = await recorded();
   const lines = readFileSync(removed.file, 'utf8').trimEnd().split('\n');

@@ -43,16 +43,24 @@ export function logFilesAt(repository: string, commit: string): { path: string; 
 /** The files a candidate changes since it left its base. The logs of runs are not among them. */
 export function changedFiles(repository: string, base: string, candidate: string): string[] {
   const range = `${base}...${candidate}`;
-  return git(repository, ['diff', '--name-only', '-z', range, '--', '.', `:(exclude)${RUNS_DIRECTORY}`]).split('\0').filter(Boolean);
+  // Without renames, a file that was moved away is listed as well as the one it became.
+  return git(repository, ['diff', '--name-only', '--no-renames', '-z', range, '--', '.', `:(exclude)${RUNS_DIRECTORY}`]).split('\0').filter(Boolean);
 }
 
 /** The commits of a candidate that its base does not have, oldest first, with their titles. */
 export function commitsOf(repository: string, base: string, candidate: string): { commit: string; title: string }[] {
-  const lines = git(repository, ['log', '--reverse', '--format=%H %s', `${base}..${candidate}`]).split('\n').filter(Boolean);
+  const lines = git(repository, ['log', '--reverse', '--no-show-signature', '--no-color', '--encoding=UTF-8', '--format=%H %s', `${base}..${candidate}`]).split('\n').filter(Boolean);
   return lines.map((line) => ({ commit: line.slice(0, line.indexOf(' ')), title: line.slice(line.indexOf(' ') + 1) }));
 }
 
-/** What a candidate changes since it left its base, as a diff. The logs of runs are not in it. */
+/**
+ * What a candidate changes since it left its base, as a diff. The logs of
+ * runs are not in it. A reviewer and a judge decide from this text, so it does
+ * not depend on how Git is set up on the computer, and the attributes come
+ * from the base: a candidate could otherwise mark its own files as not to be
+ * shown.
+ */
 export function diffOf(repository: string, base: string, candidate: string): string {
-  return git(repository, ['diff', `${base}...${candidate}`, '--', '.', `:(exclude)${RUNS_DIRECTORY}`]);
+  const exact = ['--no-ext-diff', '--no-textconv', '--no-color', '--find-renames'];
+  return git(repository, [`--attr-source=${base}`, 'diff', ...exact, `${base}...${candidate}`, '--', '.', `:(exclude)${RUNS_DIRECTORY}`]);
 }

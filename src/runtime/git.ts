@@ -10,6 +10,7 @@ export function git(repository: string, args: string[], env: Record<string, stri
   return execFileSync('git', ['-c', 'core.autocrlf=false', ...args], {
     cwd: repository,
     encoding: 'utf8',
+    maxBuffer: 256 * 1024 * 1024,
     env: { ...process.env, ...env },
     stdio: ['ignore', 'pipe', 'pipe'],
     windowsHide: true,
