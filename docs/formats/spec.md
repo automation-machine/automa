@@ -32,7 +32,7 @@ Given a month without invoices, when the accountant exports it, then the file is
 |---|---|
 | Title | One heading of level 1, with the name of the capability |
 | Purpose | Text under the title that says who needs the capability and what for |
-| `## Acceptance criteria` | Holds at least one criterion. Other sections of level 2 are free text |
+| `## Acceptance criteria` | One section that holds at least one criterion. Other sections of level 2 are free text |
 | A criterion | A heading of level 3 with an acceptance ID and a title, followed by the behavior |
 
 Write one behavior in each criterion, so that it can hold or fail on its own. *Given, when, then* is a good form and is not required.

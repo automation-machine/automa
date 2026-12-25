@@ -34,6 +34,9 @@ afterEach(() => {
   delete process.env.FAKE_HARNESS_RECORD;
 });
 
+/** Passes when the file holds exactly the bytes that were committed. */
+const passingWhenBroken = { name: 'bytes', run: `node -e "process.exit(require('fs').readFileSync('value.txt','latin1') === 'broken' + String.fromCharCode(10) ? 0 : 1)"`, timeoutMs: 30_000 };
+
 async function review(harness: Harness, behavior = 'ok', change = feature, policy = {}) {
   const made = scene(change, policy);
   const record = behave(behavior);
@@ -50,7 +53,7 @@ for (const [name, harness, identity] of [
 
     assert.equal(status, 'waiting');
     assert.equal(run.snapshot().value, 'deciding');
-    assert.deepEqual(eventsIn(file)[2], { type: 'review.returned', worker: identity, candidate, summary: 'Reviewed by the fake harness.', findings: [] });
+    assert.deepEqual(eventsIn(file)[3], { type: 'review.returned', worker: identity, candidate, summary: 'Reviewed by the fake harness.', findings: [] });
     // Who did the work is in the log and not in what the judge is given.
     assert.equal(JSON.stringify(pendingDecision(run)).includes(identity.harness), false);
   });
@@ -66,7 +69,7 @@ for (const [name, harness, identity] of [
   });
 
   test(`${name} reads the committed candidate in a directory of its own, not the working tree`, async () => {
-    const made = scene(broken);
+    const made = scene(broken, { checks: [] });
     made.repository.write('value.txt', 'ok\n');
     made.repository.write('untracked.txt', 'not committed\n');
     const record = behave('ok');
@@ -80,10 +83,10 @@ for (const [name, harness, identity] of [
 
   test(`${name} fails the task when it changes or adds a file it was only allowed to read`, async () => {
     for (const behavior of ['writes', 'adds']) {
-      const { file, run } = await review(harness, behavior, broken, { attempts: 1 });
+      const { file, run } = await review(harness, behavior, broken, { attempts: 1, checks: [] });
 
       assert.equal(run.snapshot().value, 'stopped');
-      assert.deepEqual(eventsIn(file)[2], {
+      assert.deepEqual(eventsIn(file)[3], {
         type: 'task.failed',
         worker: identity,
         role: 'reviewer',
@@ -101,8 +104,8 @@ for (const [name, harness, identity] of [
       const { file, run } = await review(harness, behavior, feature, { attempts: 1 });
 
       assert.equal(run.snapshot().value, 'stopped');
-      assert.equal(eventsIn(file)[2]?.reason, 'worker-failed');
-      assert.match(String((eventsIn(file)[2]?.issues as string[])[0]), issue);
+      assert.equal(eventsIn(file)[3]?.reason, 'worker-failed');
+      assert.match(String((eventsIn(file)[3]?.issues as string[])[0]), issue);
     }
   });
 
@@ -111,7 +114,7 @@ for (const [name, harness, identity] of [
     const { file, run } = await review(harness, 'slow', feature, { attempts: 1, reviewTimeoutMs: 500 });
 
     assert.equal(run.snapshot().value, 'stopped');
-    assert.deepEqual(eventsIn(file)[2]?.issues, ['The worker did not answer within 500 ms']);
+    assert.deepEqual(eventsIn(file)[3]?.issues, ['The worker did not answer within 500 ms']);
     assert.equal(Date.now() - started < 30_000, true);
   });
 }
@@ -120,11 +123,11 @@ test('the candidate is exported with the bytes of its commit, whatever line endi
   // As on a Windows machine whose Git converts line endings on checkout.
   Object.assign(process.env, { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'core.autocrlf', GIT_CONFIG_VALUE_0: 'true' });
   try {
-    const { file, record, run } = await review(claude(), 'ok', broken);
+    const { file, record, run } = await review(claude(), 'ok', broken, { checks: [passingWhenBroken] });
 
     assert.equal(record().value, 'broken\n');
-    assert.equal(run.snapshot().value, 'rejected');
-    assert.equal(eventsIn(file)[2]?.type, 'review.returned');
+    assert.equal(run.snapshot().value, 'deciding');
+    assert.equal(eventsIn(file)[3]?.type, 'review.returned');
   } finally {
     for (const name of ['GIT_CONFIG_COUNT', 'GIT_CONFIG_KEY_0', 'GIT_CONFIG_VALUE_0']) delete process.env[name];
   }
@@ -172,7 +175,7 @@ test('OpenCode that answers without a JSON object has failed the task', async ()
   const { file, run } = await review(opencode(), 'text', feature, { attempts: 1 });
 
   assert.equal(run.snapshot().value, 'stopped');
-  assert.deepEqual(eventsIn(file)[2]?.issues, ['The answer holds no JSON object']);
+  assert.deepEqual(eventsIn(file)[3]?.issues, ['The answer holds no JSON object']);
 });
 
 test('the harness can be replaced without a change to the flow, the policy or the record of the run', async () => {
@@ -181,7 +184,7 @@ test('the harness can be replaced without a change to the flow, the policy or th
 
   const shape = (file: string) => eventsIn(file).map(({ type }) => type);
   assert.deepEqual(shape(first.file), shape(second.file));
-  assert.deepEqual(typesIn(first.file), ['run.started', 'candidate.recorded', 'review.returned', 'checks.finished']);
+  assert.deepEqual(typesIn(first.file), ['run.started', 'candidate.recorded', 'checks.finished', 'review.returned']);
   assert.deepEqual(first.run.decisions().map((decision) => decision.to), second.run.decisions().map((decision) => decision.to));
 });
 

@@ -27,7 +27,7 @@ A judge is whoever decides at a control point: a person, a judge agent or a poli
 - Each option says what speaks for it and what speaks against it.
 - What is unknown or was not checked is said.
 
-The runtime writes out what a reference stands for from the source itself, so the text is not an agent's retelling, and it refuses a request with an option that has no arguments for or against. The same holds for the task a worker is given.
+The runtime refuses a request with an option that has no arguments for or against. It writes out what a reference stands for from the source itself, so the text is not an agent's retelling; that part is built with the plan of [the change flow](../change-flow.md). The same rule holds for the task a worker is given.
 
 **The answer is an event in the run's log.** It records the chosen option, who answered, whether that was a person, an agent or a policy, through what, and why. The identity is declared, not verified.
 

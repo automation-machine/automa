@@ -93,6 +93,8 @@ The runtime runs the required checks itself ([DR-0021: A check is a command line
 
 The checks run in the order the policy gives, so a project installs its dependencies with the first one. A check after one that failed is not run. The time limit of a check counts only while the computer is awake, like that of a worker.
 
+In the PR review flow, the checks run before the review. The reviewer gets their results, and no agent is asked about a candidate that fails them.
+
 The evidence is the event the checks return. It names the commit, and for each check the command line, the exit code as the command returned it, whether it ran out of time, and the end of its output. A check that fails, does not finish in time or was not run has not passed. What a worker says about a result is not evidence: a flow moves on only from the runtime's own event.
 
 The evidence also says whether the commands were isolated from the rest of the machine. They are not yet, and the record says so.
@@ -113,8 +115,8 @@ A control point is a state that asks for a decision. Its decision request is wha
 |---|---|
 | `point` | The control point of the flow, such as `approval` |
 | `title`, `question` | What is asked, for a reader who knows no identifier |
-| `options` | The choices, each with what follows from it |
-| `evidence` | What the run established: for a review, the commits, the files, the review and the results of the checks |
+| `options` | The choices, each with what follows from it, what speaks for it (`for`) and what speaks against it (`against`). A request with an option that lacks either is refused |
+| `evidence` | What the run established: for a review, the commits with their titles, the files, the review, the results of the checks and the policy that was followed. The changes themselves are read from Git when the request is shown |
 | `risks` | What could be wrong with trusting the evidence, such as a fault the reviewer reports or a candidate that changes the test basis. A remark of the reviewer is evidence and not a risk |
 | `recommendation` | One of the options, with the reason |
 | `binding` | What the answer is bound to: the content of the candidate and the policy |

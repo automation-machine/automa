@@ -45,3 +45,14 @@ export function changedFiles(repository: string, base: string, candidate: string
   const range = `${base}...${candidate}`;
   return git(repository, ['diff', '--name-only', '-z', range, '--', '.', `:(exclude)${RUNS_DIRECTORY}`]).split('\0').filter(Boolean);
 }
+
+/** The commits of a candidate that its base does not have, oldest first, with their titles. */
+export function commitsOf(repository: string, base: string, candidate: string): { commit: string; title: string }[] {
+  const lines = git(repository, ['log', '--reverse', '--format=%H %s', `${base}..${candidate}`]).split('\n').filter(Boolean);
+  return lines.map((line) => ({ commit: line.slice(0, line.indexOf(' ')), title: line.slice(line.indexOf(' ') + 1) }));
+}
+
+/** What a candidate changes since it left its base, as a diff. The logs of runs are not in it. */
+export function diffOf(repository: string, base: string, candidate: string): string {
+  return git(repository, ['diff', `${base}...${candidate}`, '--', '.', `:(exclude)${RUNS_DIRECTORY}`]);
+}

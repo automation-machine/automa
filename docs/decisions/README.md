@@ -42,4 +42,4 @@ Records DR-0001 to DR-0006 were agreed when this repository was started. Records
 | [DR-0020: GitHub is reached through the gh command](DR-0020-github-is-reached-through-the-gh-command.md) | accepted |
 | [DR-0021: A check is a command line in a checkout of the candidate](DR-0021-a-check-is-a-command-line-in-a-checkout-of-the-candidate.md) | accepted |
 | [DR-0022: The change flow asks a person for the plan](DR-0022-the-change-flow-asks-a-person-for-the-plan.md) | accepted |
-| [DR-0023: A spec is a Markdown file with lasting acceptance IDs](DR-0023-a-spec-is-a-markdown-file-with-lasting-acceptance-ids.md) | proposed |
+| [DR-0023: A spec is a Markdown file with lasting acceptance IDs](DR-0023-a-spec-is-a-markdown-file-with-lasting-acceptance-ids.md) | accepted |

@@ -9,8 +9,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { WorkerIdentity } from '../kernel/flow.ts';
 import type { Worker, WorkerTask } from '../kernel/runner.ts';
-import { exportCommit, git, holdsCommit } from './git.ts';
-import { RUNS_DIRECTORY } from './runs.ts';
+import { exportCommit, holdsCommit } from './git.ts';
+import { diffOf } from './runs.ts';
 
 const DIFF_LIMIT = 200_000;
 
@@ -59,7 +59,7 @@ export function readsCandidate(repository: string, harness: Harness): Worker {
 }
 
 function changes(repository: string, base: string, candidate: string): string {
-  const diff = git(repository, ['diff', `${base}...${candidate}`, '--', '.', `:(exclude)${RUNS_DIRECTORY}`]);
+  const diff = diffOf(repository, base, candidate);
   return diff.length <= DIFF_LIMIT ? diff : `${diff.slice(0, DIFF_LIMIT)}\n[The diff is longer than this. Read the files for the rest.]`;
 }
 

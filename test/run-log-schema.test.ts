@@ -52,8 +52,8 @@ const request = {
   title: 'Approve the review',
   question: 'Is the candidate acceptable?',
   options: [
-    { id: 'approve', label: 'Approve', effect: 'The run ends as approved.' },
-    { id: 'reject', label: 'Reject', effect: 'The run ends as rejected.' },
+    { id: 'approve', label: 'Approve', effect: 'The run ends as approved.', for: ['Every check passed.'], against: ['One reviewer.'] },
+    { id: 'reject', label: 'Reject', effect: 'The run ends as rejected.', for: ['It can be improved.'], against: ['It takes time.'] },
   ],
   evidence: { candidate: 'abc123' },
   risks: [],
@@ -127,6 +127,7 @@ const broken: [string, unknown[]][] = [
   ['an answer without a reason', [start, { ...answered, event: { ...answered.event, reason: undefined } }]],
   ['an answer by an unknown kind of judge', [start, { ...answered, event: { ...answered.event, by: { kind: 'robot', name: 'R2' } } }]],
   ['an answer to a request with one option', [start, { ...answered, event: { ...answered.event, request: { ...request, options: [request.options[0]] } } }]],
+  ['an answer to a request with an option that has no argument against it', [start, { ...answered, event: { ...answered.event, request: { ...request, options: request.options.map((option) => ({ ...option, against: [] })) } } }]],
   ['an answer to a request with an unknown field', [start, { ...answered, event: { ...answered.event, request: { ...request, urgent: true } } }]],
   ['a worker without a harness', [start, { ...next, event: { ...next.event, worker: { name: 'reviewer-1', model: null } } }]],
   ['a start without a run identifier', [{ ...start, event: { ...start.event, run: undefined } }]],

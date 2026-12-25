@@ -1,9 +1,9 @@
 ---
-status: proposed
+status: accepted
 ---
 # DR-0023: A spec is a Markdown file with lasting acceptance IDs
 
-Proposed on December 25, 2026, with the first step of the change flow.
+Accepted by an Automa maintainer on December 25, 2026 ("ja, DR-0023 er accepteret"). It was written with the first step of the change flow.
 
 ## Context
 
@@ -36,5 +36,5 @@ For the number of a new criterion:
 
 - A project can read and keep its specs without Automa.
 - A spec grows with its retired criteria.
-- Two branches can give the same number to different criteria. It is found when the later one is integrated, and that one gets a new number.
+- Two branches can give the same number to different criteria. The check finds it when both criteria end up in the specs. It does not find it when the later branch replaces the earlier criterion, because that looks like a rewording. The change flow has to prevent this when it brings a change up to date with its base.
 - The link says that a test names a criterion. It does not say that the test ran or that it shows the behavior.

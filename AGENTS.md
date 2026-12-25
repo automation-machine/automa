@@ -29,7 +29,7 @@ Who reviews depends on the size of the change. Collect small and ordinary change
 
 Write all repository content in US English. Conversation may use the user's language; keep technical terms and identifiers in English.
 
-Write for a reader who has not seen the conversation. Lead with the problem, the resulting behavior and the practical impact. Use plain language and concrete examples, state each fact once and link to supporting detail. Remove filler.
+Write for a reader who has not seen the conversation. Lead with the problem, the resulting behavior and the practical impact. Use plain language and concrete examples, state each fact once and link to supporting detail. Remove filler. Run new and changed prose, decision records included, through the `humanizer` skill where it is installed.
 
 Prefer an embedded Mermaid diagram when it makes relationships or behavior easier to understand. Draw flows from top to bottom (`flowchart TB`) and color steps by who performs them: the runtime, a worker or a judge. Show the current state and the target, not intermediate drafts.
 

@@ -135,7 +135,7 @@ Each becomes a test with simulated workers before a real agent runs the flow. Th
 ## Order of the work
 
 1. The format of a spec and its acceptance criteria. Done on December 25, 2026: [the format of a spec](formats/spec.md), tried on two capabilities of Automa in `docs/specs/`.
-2. The whole basis in a decision request: arguments for and against each option, and references written out by the runtime. The PR review flow gets it too. Today its request names the commits and the files and does not show the changes themselves.
+2. The whole basis in a decision request. Done on December 25, 2026 for the PR review flow: arguments for and against each option, the titles of the commits, the policy and the changes. The reviewer now gets the results of the checks. The runtime writes out what a plan refers to when there is a plan, in step 4.
 3. A worker that writes: a checkout of its own, what it may change, and the commit by the runtime.
 4. The flow with simulated workers and the hard cases.
 5. Writing with the adapters for OpenCode and Claude Code.

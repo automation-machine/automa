@@ -9,7 +9,7 @@ import { checkRun } from '../kernel/integration.ts';
 import { parseLog } from '../kernel/log.ts';
 import type { FlowEvent, LogEntry } from '../kernel/log.ts';
 import { git, resolveCommit } from './git.ts';
-import { changedFiles, contentOf, logFilesAt, RUNS_DIRECTORY } from './runs.ts';
+import { changedFiles, commitsOf, contentOf, logFilesAt, RUNS_DIRECTORY } from './runs.ts';
 
 export type IntegrationOptions = {
   repository: string;
@@ -98,10 +98,11 @@ function checkLog(
 
 /** Compares what a `candidate.recorded` event says about the repository with the repository. */
 function verifyCandidate(repository: string, policyPath: string, event: FlowEvent): string[] {
-  const { candidate, base, content, files, policy, policyVersion } = event;
+  const { candidate, base, content, commits, files, policy, policyVersion } = event;
   try {
     const problems: string[] = [];
     if (contentOf(repository, String(candidate)) !== content) problems.push('the content is not that of the recorded candidate');
+    if (!isDeepStrictEqual(commits, commitsOf(repository, String(base), String(candidate)))) problems.push('the commits are not the ones of the recorded candidate');
     if (!isDeepStrictEqual(files, changedFiles(repository, String(base), String(candidate)))) problems.push('the files are not the ones the candidate changes');
     if (blobAt(repository, String(base), policyPath) !== policyVersion) {
       problems.push('the policy version is not the one the recorded base holds');

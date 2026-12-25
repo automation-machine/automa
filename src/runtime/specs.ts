@@ -33,6 +33,7 @@ export function parseSpec(path: string, text: string): { spec: Spec; problems: s
   let body = purpose;
   const bodies: string[][] = [];
   let section: string | null = null;
+  let hasCriteria = false;
   let fence: string | null = null;
 
   text.split(/\r?\n/).forEach((line, index) => {
@@ -51,7 +52,8 @@ export function parseSpec(path: string, text: string): { spec: Spec; problems: s
       if (spec.title === '') spec.title = name;
       else wrong('a spec has one title');
     } else if (level === '##') {
-      if (name === SECTION && section === SECTION) wrong(`a spec has one section "${SECTION}"`);
+      if (name === SECTION && hasCriteria) wrong(`a spec has one section "${SECTION}"`);
+      if (name === SECTION) hasCriteria = true;
       section = name;
       body = [];
     } else if (level === '###' && section === SECTION) {

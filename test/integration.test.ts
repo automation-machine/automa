@@ -169,6 +169,8 @@ test('a run that a worker made against a base of its own is not accepted for the
 test('a log that says something else about the repository than the repository does is found', async () => {
   const policy = await recorded();
   rewrite(policy, 1, (event) => ((event.policy as { attempts: number }).attempts = 9));
+  // The one who rewrites the policy also rewrites it in the basis of the judge's answer.
+  rewrite(policy, 4, (event) => ((event.request as { evidence: { policy: { attempts: number } } }).evidence.policy.attempts = 9));
   const files = await recorded();
   rewrite(files, 1, (event) => (event.files = []));
 
@@ -188,12 +190,12 @@ test('a log with a step removed, an answer changed or a failed check turned into
   rewrite(answer, 4, (event) => (event.by = { kind: 'agent', name: 'reviewer-2' }));
 
   const failed = await recorded(broken);
-  rewrite(failed, 3, (event) => ((event.results as { exitCode: number }[])[0]!.exitCode = 0));
+  rewrite(failed, 2, (event) => ((event.results as { exitCode: number }[])[0]!.exitCode = 0));
 
   assert.match(check(removed).problems[0] ?? '', /line 4: expected seq 3, found 4/);
   assert.match(check(answer).logs[0]?.problems[0] ?? '', /The log does not replay.*does not let an agent answer/);
-  // The check then passed in the log, so the run needs a judge's answer that the log does not hold.
-  assert.deepEqual(check(failed).logs[0]?.problems, ['The run has not ended. It is in state "deciding"']);
+  // The check then passed in the log, so the run needs a review and an answer that the log does not hold.
+  assert.deepEqual(check(failed).logs[0]?.problems, ['The run has not ended. It is in state "reviewing"']);
   for (const made of [removed, answer, failed]) assert.equal(check(made).accepted, null);
 });
 

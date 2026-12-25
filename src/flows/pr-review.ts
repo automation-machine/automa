@@ -1,6 +1,7 @@
 // The PR review flow: a candidate is reviewed against its base without being
-// changed. The runtime records the candidate and the policy of the base, a
-// reviewer reviews, the runtime runs the required checks, and a judge decides.
+// changed. The runtime records the candidate and the policy of the base and
+// runs the required checks, a reviewer reviews with their results at hand, and
+// a judge decides.
 import { matchesGlob } from 'node:path/posix';
 import { assign, setup } from 'xstate';
 import { z } from 'zod';
@@ -88,8 +89,8 @@ const recordCandidate = {
 
 function takeCandidate(event: EventOf<typeof events>): Partial<Context> {
   if (event.type !== 'candidate.recorded') return {};
-  const { candidate, base, content, files, policy, policyVersion } = event;
-  return { candidate, base, content, files, policy, policyVersion, review: null, checks: null, approval: null, failed: 0 };
+  const { candidate, base, content, commits, files, policy, policyVersion } = event;
+  return { candidate, base, content, commits, files, policy, policyVersion, review: null, checks: null, approval: null, failed: 0 };
 }
 
 /** How many of the reviewer's findings say that something is wrong. A remark is not counted. */
@@ -110,25 +111,45 @@ function risks(context: Context): string[] {
   return found;
 }
 
+/** What speaks for and against approving and rejecting, from what the run established. */
+function approvalArguments(context: Context, listed: string[], faults: number): Record<'approve' | 'reject', { for: string[]; against: string[] }> {
+  const checks = context.checks?.results.map((result) => result.name) ?? [];
+  return {
+    approve: {
+      for: [
+        checks.length > 0 ? `Every required check passed: ${checks.join(', ')}.` : 'No check failed, because the policy requires none.',
+        ...(faults === 0 ? ['The reviewer found nothing that must be corrected.'] : []),
+      ],
+      against: [...listed, 'One reviewer has read the changes, and that judgment can be wrong.'],
+    },
+    reject: {
+      for: [faults > 0 ? 'The faults are corrected before the candidate is integrated.' : 'The candidate can be improved first, for example by following a remark.'],
+      against: ['The work waits for a new candidate, which needs a run of its own.'],
+    },
+  };
+}
+
 function approvalRequest(context: Context): DecisionRequest {
   const listed = risks(context);
   const faults = faultsIn(context);
   const remarks = (context.review?.findings.length ?? 0) - faults;
+  const reasons = approvalArguments(context, listed, faults);
   return {
     point: 'approval',
     title: `Approve the review of ${context.input.candidate}`,
     question: `Do the review and the checks show that ${context.input.candidate} is acceptable against ${context.input.base}?`,
     options: [
-      { id: 'approve', label: 'Approve', effect: 'The run ends as approved for this candidate. A later change to the candidate needs a new review.' },
-      { id: 'reject', label: 'Reject', effect: 'The run ends as rejected.' },
+      { id: 'approve', label: 'Approve', effect: 'The run ends as approved for this candidate. A later change to the candidate needs a new review.', ...reasons.approve },
+      { id: 'reject', label: 'Reject', effect: 'The run ends as rejected.', ...reasons.reject },
     ],
     evidence: {
       candidate: context.candidate,
       base: context.base,
-      policyVersion: context.policyVersion,
+      commits: context.commits,
       files: context.files,
       review: context.review,
       checks: context.checks,
+      policy: context.policy,
     },
     risks: listed,
     recommendation:
@@ -159,13 +180,14 @@ const machine = setup({
   },
 }).createMachine({
   id: 'pr-review',
-  version: '4',
+  version: '5',
   description: 'Reviews a candidate against its base without changing it.',
   context: ({ input }) => ({
     input,
     candidate: '',
     base: '',
     content: '',
+    commits: [],
     files: [],
     policy: unread,
     policyVersion: '',
@@ -180,7 +202,28 @@ const machine = setup({
       description: 'records the commits of the candidate and the base, and reads the policy from the base',
       entry: recordCandidate,
       on: {
-        'candidate.recorded': { target: 'reviewing', description: 'recorded', actions: assign(({ event }) => takeCandidate(event)) },
+        'candidate.recorded': { target: 'testing', description: 'recorded', actions: assign(({ event }) => takeCandidate(event)) },
+      },
+    },
+    testing: {
+      description: 'runs the required checks on the candidate and records the evidence',
+      entry: {
+        type: 'checks',
+        params: ({ context }) => ({ candidate: context.candidate, checks: context.policy.checks }),
+      },
+      on: {
+        'checks.finished': [
+          {
+            guard: 'checksPassed',
+            target: 'reviewing',
+            description: 'every check passed',
+            actions: assign(({ event }) => {
+              const { type: _, ...finished } = event;
+              return { checks: finished };
+            }),
+          },
+          { target: 'rejected', description: 'a required check failed' },
+        ],
       },
     },
     reviewing: {
@@ -190,8 +233,8 @@ const machine = setup({
         params: ({ context }): Task => ({
           role: 'reviewer',
           objective:
-            'Review the changes of the candidate against the base and report what you find. Report a fault only for something that is wrong and should be corrected before the candidate is integrated. Report anything else worth saying as a remark.',
-          inputs: { candidate: context.candidate, base: context.base, files: context.files },
+            'Review the changes of the candidate against the base and report what you find. Report a fault only for something that is wrong and should be corrected before the candidate is integrated. Report anything else worth saying as a remark. The required checks have already passed on this candidate; their results are among the inputs.',
+          inputs: { candidate: context.candidate, base: context.base, commits: context.commits, files: context.files, checks: context.checks?.results ?? [] },
           permissions: ['read'],
           binding: { candidate: context.candidate },
           timeoutMs: context.policy.reviewTimeoutMs,
@@ -200,7 +243,7 @@ const machine = setup({
       },
       on: {
         'review.returned': {
-          target: 'testing',
+          target: 'deciding',
           description: 'a valid review of the candidate',
           actions: assign(({ event }) => {
             const { type: _, worker: __, ...returned } = event;
@@ -216,27 +259,6 @@ const machine = setup({
             actions: assign({ failed: ({ context }) => context.failed + 1 }),
           },
           { target: 'stopped', description: 'no valid review, attempt limit reached' },
-        ],
-      },
-    },
-    testing: {
-      description: 'runs the required checks on the candidate and records the evidence',
-      entry: {
-        type: 'checks',
-        params: ({ context }) => ({ candidate: context.candidate, checks: context.policy.checks }),
-      },
-      on: {
-        'checks.finished': [
-          {
-            guard: 'checksPassed',
-            target: 'deciding',
-            description: 'every check passed',
-            actions: assign(({ event }) => {
-              const { type: _, ...finished } = event;
-              return { checks: finished };
-            }),
-          },
-          { target: 'rejected', description: 'a required check failed' },
         ],
       },
     },
@@ -264,7 +286,7 @@ const machine = setup({
         'candidate.recorded': [
           { guard: 'unchanged', target: 'publishing', description: 'unchanged' },
           {
-            target: 'reviewing',
+            target: 'testing',
             description: 'changed: the approval does not apply',
             actions: assign(({ event }) => takeCandidate(event)),
           },

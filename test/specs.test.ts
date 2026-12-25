@@ -64,6 +64,8 @@ test('SPEC-002: a spec that breaks the format is refused with everything that is
     'export.md: EXPORT-001 does not describe a behavior',
     'export.md: the criteria of a spec share one prefix, found EXPORT and IMPORT',
   ]);
+  const repeated = ['# Export', '', 'For the accountant.', '', '## Acceptance criteria', '', '### EXPORT-001: A', '', 'It holds.', '', '## Notes', '', '## Acceptance criteria', ''];
+  assert.deepEqual(parseSpec('twice.md', repeated.join('\n')).problems, ['twice.md, line 13: a spec has one section "Acceptance criteria"']);
   assert.deepEqual(parseSpec('empty.md', '').problems, [
     'empty.md: the spec has no title',
     'empty.md: the spec does not say what the capability is for',

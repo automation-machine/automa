@@ -13,15 +13,20 @@ export const DECISION_ANSWERED = 'decision.answered';
 /** The kinds of judge. A policy decides only where the request allows it. */
 export type JudgeKind = 'person' | 'agent' | 'policy';
 
-/** What a judge decides from. */
+/** One choice: what follows from it, and what speaks for it and against it. */
+export type Option = { id: string; label: string; effect: string; for: string[]; against: string[] };
+
+/**
+ * What a judge decides from. A judge knows only what the request says, so it
+ * carries the whole basis and not references that the judge must look up.
+ */
 export type DecisionRequest = {
   /** The control point of the flow, such as `approval`. */
   point: string;
   /** A title a reader understands without knowing an identifier. */
   title: string;
   question: string;
-  /** The choices, each with what follows from it. */
-  options: { id: string; label: string; effect: string }[];
+  options: Option[];
   /** What the run established, for the judge to read. */
   evidence: Record<string, unknown>;
   /** What the judge should know could be wrong. A policy does not decide a request that lists a risk. */
@@ -58,9 +63,13 @@ export function readRequest(params: unknown): Read<DecisionRequest> {
 
   const options = Array.isArray(request.options) ? request.options : [];
   const wellFormed = options.every(
-    (option) => isRecord(option) && isText(option.id) && isText(option.label) && isText(option.effect) && Object.keys(option).length === 3,
+    (option) =>
+      isRecord(option) && isText(option.id) && isText(option.label) && isText(option.effect) &&
+      isArguments(option.for) && isArguments(option.against) && Object.keys(option).length === 5,
   );
-  if (options.length < 2 || !wellFormed) issues.push('options: expected at least two, each with an id, a label and an effect');
+  if (options.length < 2 || !wellFormed) {
+    issues.push('options: expected at least two, each with an id, a label, an effect, and at least one argument for it and one against it');
+  }
   const ids = options.map((option) => (isRecord(option) ? option.id : undefined));
   if (new Set(ids).size !== ids.length) issues.push('options: two options have the same id');
 
@@ -115,6 +124,10 @@ export function answersPending(event: FlowEvent, pending: readonly { type: strin
 
 function isText(value: unknown): value is string {
   return typeof value === 'string' && value !== '';
+}
+
+function isArguments(value: unknown): boolean {
+  return Array.isArray(value) && value.length > 0 && value.every(isText);
 }
 
 function isTextList(value: unknown): value is string[] {

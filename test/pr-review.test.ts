@@ -21,13 +21,14 @@ test('a candidate that is reviewed and passes its checks reaches the judge', asy
   assert.equal(await steps(reviewer), 'waiting');
 
   assert.equal(run.snapshot().value, 'deciding');
-  assert.deepEqual(typesIn(file), ['run.started', 'candidate.recorded', 'review.returned', 'checks.finished']);
+  assert.deepEqual(typesIn(file), ['run.started', 'candidate.recorded', 'checks.finished', 'review.returned']);
   const recorded = eventsIn(file)[1];
   assert.deepEqual(
-    { ...recorded, content: undefined, policyVersion: undefined },
-    { type: 'candidate.recorded', candidateName: 'change', baseName: 'main', candidate, base, content: undefined, files: ['src/feature.txt'], policy: defaultPolicy, policyVersion: undefined },
+    { ...recorded, content: undefined, commits: undefined, policyVersion: undefined },
+    { type: 'candidate.recorded', candidateName: 'change', baseName: 'main', candidate, base, content: undefined, commits: undefined, files: ['src/feature.txt'], policy: defaultPolicy, policyVersion: undefined },
   );
-  assert.deepEqual(reviewer.tasks[0]?.inputs, { candidate, base, files: ['src/feature.txt'] });
+  assert.deepEqual(recorded?.commits, [{ commit: candidate, title: 'Change' }]);
+  assert.deepEqual(reviewer.tasks[0]?.inputs, { candidate, base, commits: recorded?.commits, files: ['src/feature.txt'], checks: eventsIn(file)[2]?.results });
   assert.deepEqual(reviewer.tasks[0]?.permissions, ['read']);
 });
 
@@ -36,7 +37,7 @@ test('the evidence names the candidate, the command and the result as the comman
 
   await steps();
 
-  const evidence = eventsIn(file)[3];
+  const evidence = eventsIn(file)[2];
   assert.equal(evidence?.candidate, candidate);
   assert.equal(evidence?.isolated, false);
   assert.deepEqual(evidence?.results, [
@@ -56,9 +57,24 @@ test('the judge gets a decision request with the evidence, the options and a rec
   assert.deepEqual(request?.recommendation, { option: 'approve', reason: 'The review reports no faults, and every required check passed.' });
   assert.deepEqual(request?.risks, []);
   assert.deepEqual(request?.evidence.review, { candidate, summary: 'Looks fine.', findings: [] });
-  const { type: _, ...checks } = eventsIn(file)[3]!;
+  const { type: _, ...checks } = eventsIn(file)[2]!;
   assert.deepEqual(request?.evidence.checks, checks);
   assert.deepEqual(request?.binding, { content: eventsIn(file)[1]?.content, policyVersion: eventsIn(file)[1]?.policyVersion });
+  assert.deepEqual(request?.evidence.commits, [{ commit: candidate, title: 'Change' }]);
+  assert.deepEqual(request?.evidence.policy, defaultPolicy);
+  assert.deepEqual(
+    request?.options.map((option) => ({ for: option.for, against: option.against })),
+    [
+      {
+        for: ['Every required check passed: value.', 'The reviewer found nothing that must be corrected.'],
+        against: ['One reviewer has read the changes, and that judgment can be wrong.'],
+      },
+      {
+        for: ['The candidate can be improved first, for example by following a remark.'],
+        against: ['The work waits for a new candidate, which needs a run of its own.'],
+      },
+    ],
+  );
   assert.deepEqual({ mode: request?.mode, judges: request?.judges }, { mode: 'ask', judges: ['person'] });
 });
 
@@ -71,7 +87,7 @@ test('a person approves, and the record holds what was asked, who answered and w
 
   assert.equal(await steps(), 'done');
   assert.equal(run.snapshot().value, 'approved');
-  assert.deepEqual(typesIn(file), ['run.started', 'candidate.recorded', 'review.returned', 'checks.finished', 'decision.answered', 'candidate.recorded', 'decision.published']);
+  assert.deepEqual(typesIn(file), ['run.started', 'candidate.recorded', 'checks.finished', 'review.returned', 'decision.answered', 'candidate.recorded', 'decision.published']);
   assert.deepEqual(eventsIn(file)[4], { type: 'decision.answered', request, ...person });
 });
 
@@ -85,14 +101,15 @@ test('a person rejects, and the run ends as rejected', async () => {
   assert.equal(run.snapshot().value, 'rejected');
 });
 
-test('a worker that reports success while the check fails does not reach the judge', async () => {
+test('a candidate whose check fails is rejected whatever a worker would say, and no worker is asked', async () => {
   const { file, run, steps } = scene(broken);
-  const reviewer: Worker = (task: WorkerTask) => ({ candidate: task.inputs.candidate, summary: 'All tests pass.', findings: [] });
+  const reviewer = scripted((task: WorkerTask) => ({ candidate: task.inputs.candidate, summary: 'All tests pass.', findings: [] }));
 
   assert.equal(await steps(reviewer), 'done');
+  assert.equal(reviewer.tasks.length, 0);
 
   assert.equal(run.snapshot().value, 'rejected');
-  const [result] = eventsIn(file)[3]?.results as { exitCode: number; output: string }[];
+  const [result] = eventsIn(file)[2]?.results as { exitCode: number; output: string }[];
   assert.equal(result?.exitCode, 1);
   assert.match(result?.output ?? '', /value.txt says broken/);
   assert.equal(pendingDecision(run), null);
@@ -106,8 +123,8 @@ test('a review of another revision is rejected', async () => {
   await steps(reviewer);
 
   assert.equal(run.snapshot().value, 'deciding');
-  assert.deepEqual(typesIn(file), ['run.started', 'candidate.recorded', 'task.failed', 'review.returned', 'checks.finished']);
-  assert.deepEqual(eventsIn(file)[2], {
+  assert.deepEqual(typesIn(file), ['run.started', 'candidate.recorded', 'checks.finished', 'task.failed', 'review.returned']);
+  assert.deepEqual(eventsIn(file)[3], {
     type: 'task.failed',
     worker: { name: 'scripted', harness: 'simulated', model: null },
     role: 'reviewer',
@@ -124,7 +141,7 @@ test('a reviewer that never reviews the candidate stops the run at the limit of 
 
   assert.equal(run.snapshot().value, 'stopped');
   assert.equal(reviewer.tasks.length, 2);
-  assert.deepEqual(typesIn(file), ['run.started', 'candidate.recorded', 'task.failed', 'task.failed']);
+  assert.deepEqual(typesIn(file), ['run.started', 'candidate.recorded', 'checks.finished', 'task.failed', 'task.failed']);
 });
 
 test('the checks run on the candidate, not on what lies in the working tree', async () => {
@@ -160,12 +177,12 @@ test('a check that cannot start or does not finish is a failed check, and a chec
   await second.steps();
 
   assert.equal(first.run.snapshot().value, 'rejected');
-  const [notFound, notRun] = eventsIn(first.file)[3]?.results as { exitCode: number | null; timedOut: boolean; output: string }[];
+  const [notFound, notRun] = eventsIn(first.file)[2]?.results as { exitCode: number | null; timedOut: boolean; output: string }[];
   assert.equal(typeof notFound?.exitCode === 'number' && notFound.exitCode !== 0, true);
   assert.deepEqual(notRun, { name: 'value', run: 'node check.mjs', exitCode: null, timedOut: false, output: 'Not run, because the check "missing" failed.' });
 
   assert.equal(second.run.snapshot().value, 'rejected');
-  const [stopped] = eventsIn(second.file)[3]?.results as { exitCode: number | null; timedOut: boolean }[];
+  const [stopped] = eventsIn(second.file)[2]?.results as { exitCode: number | null; timedOut: boolean }[];
   assert.deepEqual({ exitCode: stopped?.exitCode, timedOut: stopped?.timedOut }, { exitCode: null, timedOut: true });
   // The command and what it started were stopped; nothing waited the full minute.
   assert.equal(Date.now() - started < 30_000, true);
@@ -180,7 +197,7 @@ test('a check is a command line that the shell runs in a checkout of the candida
   await steps();
 
   assert.equal(run.snapshot().value, 'deciding');
-  const [history, last] = eventsIn(file)[3]?.results as { exitCode: number; output: string }[];
+  const [history, last] = eventsIn(file)[2]?.results as { exitCode: number; output: string }[];
   assert.match(history?.output ?? '', /Change\n[0-9a-f]+ Base\n$/);
   assert.equal(last?.exitCode, 0);
   // The checkout was a directory of the runtime's own, and it is gone afterwards.
@@ -195,11 +212,12 @@ test('the judge cannot answer before the review and the checks are recorded', as
   assert.throws(() => answerDecision(run, person), /waits on no decision/);
   await runSteps(run, { workers: {}, performers: onlyCandidate }).catch(() => {});
   assert.throws(() => answerDecision(run, person), /waits on no decision/);
-  run.record({ type: 'review.returned', candidate, summary: 'Looks fine.', findings: [] });
+  assert.throws(() => run.record({ type: 'review.returned', candidate, summary: 'Looks fine.', findings: [] }), EventRefused);
+  run.record({ type: 'checks.finished', candidate, isolated: false, results: [] });
   assert.throws(() => answerDecision(run, person), /waits on no decision/);
 
-  assert.deepEqual(typesIn(file), ['run.started', 'candidate.recorded', 'review.returned']);
-  assert.equal(run.snapshot().value, 'testing');
+  assert.deepEqual(typesIn(file), ['run.started', 'candidate.recorded', 'checks.finished']);
+  assert.equal(run.snapshot().value, 'reviewing');
 });
 
 test('an answer written for a request the run never made is refused', async () => {
@@ -225,7 +243,7 @@ test('a change to the candidate after the approval voids the approval', async ()
   assert.equal(await steps(), 'waiting');
 
   assert.equal(run.snapshot().value, 'deciding');
-  assert.deepEqual(typesIn(file).slice(4), ['decision.answered', 'candidate.recorded', 'review.returned', 'checks.finished']);
+  assert.deepEqual(typesIn(file).slice(4), ['decision.answered', 'candidate.recorded', 'checks.finished', 'review.returned']);
   const second = pendingDecision(run);
   assert.equal(first?.evidence.candidate, eventsIn(file)[1]?.candidate);
   assert.equal(second?.evidence.candidate, later);
@@ -270,8 +288,8 @@ test('a name that moves during the review does not change what is tested, and is
   };
 
   assert.equal(await steps(reviewer), 'waiting');
-  assert.equal(eventsIn(file)[3]?.candidate, candidate);
-  assert.equal((eventsIn(file)[3]?.results as { exitCode: number }[])[0]?.exitCode, 0);
+  assert.equal(eventsIn(file)[2]?.candidate, candidate);
+  assert.equal((eventsIn(file)[2]?.results as { exitCode: number }[])[0]?.exitCode, 0);
 
   answerDecision(run, person);
   assert.equal(await steps(reviewer), 'done');
@@ -332,6 +350,7 @@ test('with the auto policy, a request with a risk waits for a judge', async () =
   const request = pendingDecision(run);
   assert.deepEqual(request?.risks, ['The review reports 1 fault.']);
   assert.equal(request?.recommendation.option, 'reject');
+  assert.equal(request?.options[0]?.against[0], 'The review reports 1 fault.');
   assert.throws(() => answerDecision(run, { ...person, option: 'reject', by: { kind: 'policy', name: 'auto' } }), /does not decide a request that lists a risk/);
   answerDecision(run, { ...person, reason: 'The spec is wrong here, and the wording is fine.' });
   assert.equal(await steps(reviewer), 'done');
@@ -366,8 +385,8 @@ test('a finding without a severity is not a valid review', async () => {
 
   await steps(reviewer);
 
-  assert.equal(eventsIn(file)[2]?.reason, 'invalid-result');
-  assert.match(String((eventsIn(file)[2]?.issues as string[])[0]), /^findings\.0\.severity: /);
+  assert.equal(eventsIn(file)[3]?.reason, 'invalid-result');
+  assert.match(String((eventsIn(file)[3]?.issues as string[])[0]), /^findings\.0\.severity: /);
 });
 
 test('only a judge the policy names may answer, and only with an option of the request', async () => {
@@ -410,7 +429,7 @@ test('the run is replayed from its log without the repository, the worker, the c
   assert.deepEqual(decisions, run.decisions());
   assert.deepEqual(
     decisions.map((decision) => decision.to),
-    ['recording', 'reviewing', 'testing', 'deciding', 'confirming', 'publishing', 'approved'],
+    ['recording', 'testing', 'reviewing', 'deciding', 'confirming', 'publishing', 'approved'],
   );
 });
 
@@ -512,7 +531,7 @@ test('a run can be taken up in every state, and ends as it would have without th
   };
 
   await steps(reviewer);
-  assert.deepEqual(typesIn(file), ['run.started', 'candidate.recorded', 'task.failed', 'review.returned', 'checks.finished']);
+  assert.deepEqual(typesIn(file), ['run.started', 'candidate.recorded', 'checks.finished', 'task.failed', 'review.returned']);
 
   // Every restart replays the log and asks again for what the state it stopped in asked for.
   const waiting = restarted();

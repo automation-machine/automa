@@ -49,9 +49,11 @@ test('a run is started, reviewed by the agent of the role, and waits with a requ
   assert.match(text(), /\n      - name: value\n(        .*\n)*        exitCode: 0\n/);
   assert.equal(text().includes('{'), false);
   assert.match(text(), /Risks: none listed\./);
+  assert.match(text(), /\nChanges:\n  diff --git a\/src\/feature\.txt b\/src\/feature\.txt\n(  .*\n)*  \+new\n/);
   assert.match(text(), /Recommendation: approve\./);
+  assert.match(text(), /\n  approve: .*\n    \+ Every required check passed: value\.\n    \+ .*\n    - One reviewer has read the changes/);
   assert.match(text(), /Answer with: automa answer [0-9a-f-]{36} --option <approve\|reject> --reason "<why>"/);
-  assert.deepEqual(events()[2]?.worker, { name: 'reviewer-1', harness: 'claude-code', model: 'claude-sonnet-5-6' });
+  assert.deepEqual(events()[3]?.worker, { name: 'reviewer-1', harness: 'claude-code', model: 'claude-sonnet-5-6' });
 });
 
 test('the runs are listed with where each stands, and the request can be shown again', async () => {
@@ -184,4 +186,12 @@ test('the command line passes its arguments on and exits with the code of the co
   assert.equal(automa('check', '--base').status, 2);
   assert.match(automa('runs').stdout, /"approved"  ended/);
   assert.match(readFileSync(cli, 'utf8'), /automa <command>/);
+});
+
+test('a person is shown the start of long changes, and how to read the rest', async () => {
+  const { context, text } = project(undefined, Array.from({ length: 300 }, (_, index) => `line ${index + 1}\n`).join(''));
+
+  await start(context, 'pr-review', names);
+
+  assert.match(text(), /\n  \+line 194\n  \[106 more lines\. Read them all with: git diff [0-9a-f]{40}\.\.\.[0-9a-f]{40}\]\n/);
 });

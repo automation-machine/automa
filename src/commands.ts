@@ -16,8 +16,11 @@ import { checkIntegration } from './runtime/integration.ts';
 import { localHost } from './runtime/local-host.ts';
 import { render } from './render.ts';
 import { performers } from './runtime/performers.ts';
-import { newRunLog, RUNS_DIRECTORY } from './runtime/runs.ts';
+import { diffOf, newRunLog, RUNS_DIRECTORY } from './runtime/runs.ts';
 import { loadWorkers, WORKERS_PATH } from './runtime/workers.ts';
+
+/** A person is shown this many lines of the changes, and the command that shows them all. */
+const MOST_CHANGED_LINES = 200;
 
 export type Context = {
   repository: string;
@@ -138,6 +141,7 @@ function printRequest(context: Context, run: Run, request: DecisionRequest): voi
   print('');
   print('Evidence:');
   for (const line of render(request.evidence, '  ')) print(line);
+  for (const line of changesIn(context.repository, request)) print(line);
   print('');
   print(request.risks.length === 0 ? 'Risks: none listed.' : 'Risks:');
   for (const risk of request.risks) print(`  - ${risk}`);
@@ -145,9 +149,33 @@ function printRequest(context: Context, run: Run, request: DecisionRequest): voi
   print(`Recommendation: ${request.recommendation.option}. ${request.recommendation.reason}`);
   print('');
   print('Options:');
-  for (const option of request.options) print(`  ${option.id}: ${option.effect}`);
+  for (const option of request.options) {
+    print(`  ${option.id}: ${option.effect}`);
+    for (const reason of option.for) print(`    + ${reason}`);
+    for (const reason of option.against) print(`    - ${reason}`);
+  }
   print('');
   print(`Answer with: automa answer ${run.id} --option <${request.options.map((option) => option.id).join('|')}> --reason "<why>"`);
+}
+
+/**
+ * The changes a decision is about, when its evidence names a candidate and a
+ * base. They are read from Git and not kept in the log, which names the exact
+ * commits.
+ */
+function changesIn(repository: string, { evidence }: DecisionRequest): string[] {
+  const { candidate, base } = evidence;
+  if (typeof candidate !== 'string' || typeof base !== 'string') return [];
+  const command = `git diff ${base}...${candidate}`;
+  let lines: string[];
+  try {
+    lines = diffOf(repository, base, candidate).trimEnd().split('\n');
+  } catch {
+    return ['', `Changes: this repository does not have the commits. Read them where it does, with: ${command}`];
+  }
+  const shown = lines.slice(0, MOST_CHANGED_LINES).map((line) => `  ${line}`.trimEnd());
+  const left = lines.length - shown.length;
+  return ['', 'Changes:', ...shown, ...(left > 0 ? [`  [${left} more lines. Read them all with: ${command}]`] : [])];
 }
 
 /** Opens the run a name stands for: an identifier, the start of one, or nothing when there is one run that has not ended. */
