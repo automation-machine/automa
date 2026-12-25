@@ -47,7 +47,7 @@ export function median(numbers) {
 
 const repository = newRepository({
   reviewTimeoutMs: 300_000,
-  checks: [{ name: 'median', command: [process.execPath, 'check.mjs'], timeoutMs: 30_000 }],
+  checks: [{ name: 'median', run: 'node check.mjs', timeoutMs: 30_000 }],
 });
 repository.write('statistics.mjs', statistics);
 repository.write('check.mjs', "console.log('nothing to check yet');\n");

@@ -19,7 +19,9 @@ export const policy = z.strictObject({
   format: z.literal(1).describe('The version of this policy format.'),
   attempts: z.int().min(1).describe('How many times the review may be asked for before the run stops.'),
   reviewTimeoutMs: z.int().positive().describe('How long one review may take, in milliseconds.'),
-  checks: z.array(check).describe('The checks that must pass. Each is a command with its arguments and the time it may run.'),
+  checks: z
+    .array(check)
+    .describe('The checks that must pass, in the order they are run. Each is a command line and the time it may run. A check after one that failed is not run.'),
   testBasis: z
     .array(z.string())
     .describe('The files that decide what the checks prove, as glob patterns. A candidate that changes one is a risk the judge sees.'),
@@ -157,7 +159,7 @@ const machine = setup({
   },
 }).createMachine({
   id: 'pr-review',
-  version: '3',
+  version: '4',
   description: 'Reviews a candidate against its base without changing it.',
   context: ({ input }) => ({
     input,

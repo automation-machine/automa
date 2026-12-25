@@ -22,7 +22,7 @@ if (value !== 'ok') {
 console.log('value.txt says ok');
 `;
 
-export const passingCheck = { name: 'value', command: [process.execPath, 'check.mjs'], timeoutMs: 30_000 };
+export const passingCheck = { name: 'value', run: 'node check.mjs', timeoutMs: 30_000 };
 
 /** The policy of the PR review flow in the test repository, unless a test says otherwise. */
 export const defaultPolicy = {

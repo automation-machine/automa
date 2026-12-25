@@ -89,9 +89,11 @@ The step also records the candidate's content: an identifier of its files withou
 
 ## Checks and evidence
 
-The runtime runs the required checks itself. It writes the files of the candidate's commit to a directory of its own and runs each command there, so the result says nothing about files a worker left uncommitted, and the repository's working tree and index are not touched.
+The runtime runs the required checks itself ([DR-0021: A check is a command line in a checkout of the candidate](decisions/DR-0021-a-check-is-a-command-line-in-a-checkout-of-the-candidate.md)). It checks the candidate's commit out in a directory of its own, with the history, and has the shell run each command line there. The result says nothing about files a worker left uncommitted, and the repository's working tree and index are not touched.
 
-The evidence is the event the checks return. It names the commit, and for each check the command, the exit code as the command returned it, whether it ran out of time, and the end of its output. A check that cannot start or does not finish in time has failed. What a worker says about a result is not evidence: a flow moves on only from the runtime's own event.
+The checks run in the order the policy gives, so a project installs its dependencies with the first one. A check after one that failed is not run.
+
+The evidence is the event the checks return. It names the commit, and for each check the command line, the exit code as the command returned it, whether it ran out of time, and the end of its output. A check that fails, does not finish in time or was not run has not passed. What a worker says about a result is not evidence: a flow moves on only from the runtime's own event.
 
 The evidence also says whether the commands were isolated from the rest of the machine. They are not yet, and the record says so.
 

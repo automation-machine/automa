@@ -29,27 +29,26 @@
             "type": "string",
             "minLength": 1
           },
-          "command": {
-            "minItems": 1,
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
+          "run": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The command line, as it would be typed in the root of the repository. The shell of the computer runs it: sh, or cmd on Windows."
           },
           "timeoutMs": {
             "type": "integer",
             "exclusiveMinimum": 0,
-            "maximum": 9007199254740991
+            "maximum": 9007199254740991,
+            "description": "How long the command may run, in milliseconds."
           }
         },
         "required": [
           "name",
-          "command",
+          "run",
           "timeoutMs"
         ],
         "additionalProperties": false
       },
-      "description": "The checks that must pass. Each is a command with its arguments and the time it may run."
+      "description": "The checks that must pass, in the order they are run. Each is a command line and the time it may run. A check after one that failed is not run."
     },
     "testBasis": {
       "type": "array",

@@ -59,7 +59,7 @@ Evidence:
     isolated: false
     results:
       - name: test
-        command: node check.mjs
+        run: node check.mjs
         exitCode: 0
         timedOut: false
         output: ok
@@ -82,6 +82,14 @@ The candidate may be integrated.
 ```
 
 This sequence was run on December 24 and 25, 2026 with OpenCode and GLM 5.3 as the reviewer. The evidence is shortened here.
+
+## Automa reviews its own changes
+
+Automa has a policy and a workers file of its own, so the flow runs on Automa. The policy requires `npm ci` and `npm run check`, asks a person, and keeps the approval on the computer that ran the flow, because changes go directly to `main` while Automa is in draft. A change is committed and then reviewed against what is already pushed:
+
+```sh
+node src/cli.ts start pr-review --candidate main --base origin/main
+```
 
 ## What each command does
 

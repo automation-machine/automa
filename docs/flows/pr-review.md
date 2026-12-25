@@ -1,7 +1,7 @@
 <!-- Generated from src/flows/pr-review.ts by `npm run docs`. Do not edit. -->
 # The PR review flow
 
-Reviews a candidate against its base without changing it. Flow `pr-review`, version 3.
+Reviews a candidate against its base without changing it. Flow `pr-review`, version 4.
 
 ```mermaid
 flowchart TB

@@ -40,7 +40,7 @@ test('the evidence names the candidate, the command and the result as the comman
   assert.equal(evidence?.candidate, candidate);
   assert.equal(evidence?.isolated, false);
   assert.deepEqual(evidence?.results, [
-    { name: 'value', command: passingCheck.command, exitCode: 0, timedOut: false, output: 'value.txt says ok\n' },
+    { name: 'value', run: 'node check.mjs', exitCode: 0, timedOut: false, output: 'value.txt says ok\n' },
   ]);
 });
 
@@ -149,22 +149,43 @@ test('the checks leave the repository as it was', async () => {
   assert.equal(repository.git('rev-parse', 'HEAD'), candidate);
 });
 
-test('a check that cannot start or does not finish is a failed check', async () => {
-  const missing = { name: 'missing', command: ['automa-no-such-program'], timeoutMs: 30_000 };
-  const slow = { name: 'slow', command: [process.execPath, '-e', 'setTimeout(() => {}, 60000)'], timeoutMs: 200 };
-  const { file, run, steps } = scene(feature, { checks: [missing, slow] });
+test('a check that cannot start or does not finish is a failed check, and a check after a failed one is not run', async () => {
+  const missing = { name: 'missing', run: 'automa-no-such-program', timeoutMs: 30_000 };
+  const slow = { name: 'slow', run: 'node -e "setTimeout(() => {}, 60000)"', timeoutMs: 1_000 };
+  const first = scene(feature, { checks: [missing, passingCheck] });
+  const second = scene(feature, { checks: [slow] });
+  const started = Date.now();
+
+  await first.steps();
+  await second.steps();
+
+  assert.equal(first.run.snapshot().value, 'rejected');
+  const [notFound, notRun] = eventsIn(first.file)[3]?.results as { exitCode: number | null; timedOut: boolean; output: string }[];
+  assert.equal(typeof notFound?.exitCode === 'number' && notFound.exitCode !== 0, true);
+  assert.deepEqual(notRun, { name: 'value', run: 'node check.mjs', exitCode: null, timedOut: false, output: 'Not run, because the check "missing" failed.' });
+
+  assert.equal(second.run.snapshot().value, 'rejected');
+  const [stopped] = eventsIn(second.file)[3]?.results as { exitCode: number | null; timedOut: boolean }[];
+  assert.deepEqual({ exitCode: stopped?.exitCode, timedOut: stopped?.timedOut }, { exitCode: null, timedOut: true });
+  // The command and what it started were stopped; nothing waited the full minute.
+  assert.equal(Date.now() - started < 30_000, true);
+});
+
+test('a check is a command line that the shell runs in a checkout of the candidate with its history', async () => {
+  const git = { name: 'history', run: 'git log --oneline && git status --porcelain', timeoutMs: 30_000 };
+  const chained = { name: 'chained', run: 'node check.mjs && node -e "console.log(process.cwd())"', timeoutMs: 30_000 };
+  const { repository, file, run, steps } = scene(feature, { checks: [git, chained] });
+  const worktrees = repository.git('worktree', 'list');
 
   await steps();
 
-  assert.equal(run.snapshot().value, 'rejected');
-  const results = eventsIn(file)[3]?.results as { exitCode: number | null; timedOut: boolean }[];
-  assert.deepEqual(
-    results.map(({ exitCode, timedOut }) => ({ exitCode, timedOut })),
-    [
-      { exitCode: null, timedOut: false },
-      { exitCode: null, timedOut: true },
-    ],
-  );
+  assert.equal(run.snapshot().value, 'deciding');
+  const [history, last] = eventsIn(file)[3]?.results as { exitCode: number; output: string }[];
+  assert.match(history?.output ?? '', /Change\n[0-9a-f]+ Base\n$/);
+  assert.equal(last?.exitCode, 0);
+  // The checkout was a directory of the runtime's own, and it is gone afterwards.
+  assert.equal((last?.output ?? '').includes(repository.directory), false);
+  assert.equal(repository.git('worktree', 'list'), worktrees);
 });
 
 test('the judge cannot answer before the review and the checks are recorded', async () => {

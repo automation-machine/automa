@@ -117,4 +117,3 @@ Each is settled when the work that needs it is done, and written down as a decis
 | Whether the integration check runs the checks again instead of trusting the recorded result | After the trial | It trusts the log |
 | Whether a rejection is published to the host | Before the flow is used on real pull requests | Only an approval is published |
 | What a published approval says, given that it is posted under a person's name | Before the flow is used on real pull requests | The judge's reason, the commits and the reviewer's summary as the agent wrote it |
-| How a required check that needs Git or installed dependencies is run | Before the flow is used on Automa itself | A check runs in an export of the candidate that has no Git directory and nothing installed. A command that is a script on Windows, such as `npm`, cannot be started |
