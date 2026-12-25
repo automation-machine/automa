@@ -61,6 +61,14 @@ export function commitsOf(repository: string, base: string, candidate: string): 
  * shown.
  */
 export function diffOf(repository: string, base: string, candidate: string): string {
-  const exact = ['--no-ext-diff', '--no-textconv', '--no-color', '--find-renames'];
-  return git(repository, [`--attr-source=${base}`, 'diff', ...exact, `${base}...${candidate}`, '--', '.', `:(exclude)${RUNS_DIRECTORY}`]);
+  return git(repository, [...exactDiff(base, candidate), '--', '.', `:(exclude)${RUNS_DIRECTORY}`]);
+}
+
+/** The command by which a person reads the same changes in a terminal. */
+export function diffCommand(base: string, candidate: string): string {
+  return ['git', ...exactDiff(base, candidate)].join(' ');
+}
+
+function exactDiff(base: string, candidate: string): string[] {
+  return [`--attr-source=${base}`, 'diff', '--no-ext-diff', '--no-textconv', '--no-color', '--find-renames', `${base}...${candidate}`];
 }

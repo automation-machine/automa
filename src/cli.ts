@@ -3,6 +3,7 @@
 import { answer, check, resume, runs, show, start, UsageError } from './commands.ts';
 import type { Context, Options } from './commands.ts';
 import { EventRefused } from './kernel/run.ts';
+import { printable } from './render.ts';
 
 const usage = `Usage: automa <command> [--repository <directory>]
 
@@ -38,7 +39,7 @@ async function main(args: string[]): Promise<number> {
     options[name] = value;
   }
   const { repository, ...rest } = options;
-  const context: Context = { repository: repository ?? process.cwd(), print: (line) => console.log(line) };
+  const context: Context = { repository: repository ?? process.cwd(), print: (line) => console.log(printable(line)) };
   const [command, name] = positionals;
   try {
     switch (command) {
@@ -60,17 +61,21 @@ async function main(args: string[]): Promise<number> {
     }
   } catch (error) {
     if (error instanceof UsageError) {
-      console.error(`${error.message}\n\n${usage}`);
+      complain(`${error.message}\n\n${usage}`);
       return 2;
     }
     // A refusal is an answer, not a crash: nothing was recorded.
     if (error instanceof EventRefused) {
-      console.error(`Refused: ${error.message}`);
+      complain(`Refused: ${error.message}`);
       return 1;
     }
-    console.error(error instanceof Error ? error.message : String(error));
+    complain(error instanceof Error ? error.message : String(error));
     return 1;
   }
 }
 
 process.exitCode = await main(process.argv.slice(2));
+
+function complain(text: string): void {
+  for (const line of text.split('\n')) console.error(printable(line));
+}

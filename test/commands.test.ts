@@ -193,5 +193,16 @@ test('a person is shown the start of long changes, and how to read the rest', as
 
   await start(context, 'pr-review', names);
 
-  assert.match(text(), /\n  \+line 194\n  \[106 more lines\. Read them all with: git diff [0-9a-f]{40}\.\.\.[0-9a-f]{40}\]\n/);
+  assert.match(text(), /\n  \+line 194\n  \[106 more lines\. Read them all with: git --attr-source=[0-9a-f]{40} diff --no-ext-diff --no-textconv --no-color --find-renames [0-9a-f]{40}\.\.\.[0-9a-f]{40}\]\n/);
+});
+
+test('text of a candidate or a log cannot control the terminal through any command', () => {
+  const { repository } = project();
+  const cli = fileURLToPath(new URL('../src/cli.ts', import.meta.url));
+  repository.write('.automa/runs/forged.jsonl', `{"seq":0,"at":"2026-12-25T10:00:00.000Z","event":{"type":"run.started","flow":"\\u001b[2Khidden"}}\n`);
+
+  const { stdout } = spawnSync(process.execPath, [cli, 'runs'], { cwd: repository.directory, encoding: 'utf8' });
+
+  assert.match(stdout, /<U\+001B>\[2Khidden/);
+  assert.equal(stdout.includes('\u001b'), false);
 });

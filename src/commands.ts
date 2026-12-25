@@ -14,9 +14,9 @@ import { runSteps } from './kernel/runner.ts';
 import { git } from './runtime/git.ts';
 import { checkIntegration } from './runtime/integration.ts';
 import { localHost } from './runtime/local-host.ts';
-import { printable, render } from './render.ts';
+import { render } from './render.ts';
 import { performers } from './runtime/performers.ts';
-import { diffOf, newRunLog, RUNS_DIRECTORY } from './runtime/runs.ts';
+import { diffCommand, diffOf, newRunLog, RUNS_DIRECTORY } from './runtime/runs.ts';
 import { loadWorkers, WORKERS_PATH } from './runtime/workers.ts';
 
 /** A person is shown this many lines of the changes, and the command that shows them all. */
@@ -134,7 +134,7 @@ async function advance(context: Context, run: Run): Promise<number> {
 }
 
 function printRequest(context: Context, run: Run, request: DecisionRequest): void {
-  const print = (line: string) => context.print(printable(line));
+  const { print } = context;
   print('');
   print(`Decision needed: ${request.title}`);
   print(request.question);
@@ -166,7 +166,7 @@ function printRequest(context: Context, run: Run, request: DecisionRequest): voi
 function changesIn(repository: string, { evidence }: DecisionRequest): string[] {
   const { candidate, base } = evidence;
   if (typeof candidate !== 'string' || typeof base !== 'string') return [];
-  const command = `git diff ${base}...${candidate}`;
+  const command = diffCommand(base, candidate);
   let lines: string[];
   try {
     lines = diffOf(repository, base, candidate).trimEnd().split('\n');
