@@ -3,7 +3,7 @@ status: accepted
 ---
 # DR-0020: GitHub is reached through the gh command
 
-Accepted by an Automa maintainer on December 25, 2026 ("DR-0020 er accepteret"). It was written with the first adapter for a host. The adapter has been tested with a stand-in for the command and has not yet been run against GitHub.
+Accepted by an Automa maintainer on December 25, 2026 ("DR-0020 er accepteret"). It was written with the first adapter for a host. The adapter was run against GitHub the same day, on a pull request made for the trial.
 
 ## Context
 
@@ -30,6 +30,6 @@ An approval is published to the host where the work is integrated, once ([DR-001
 ## Consequences
 
 - `gh` must be installed and signed in where a flow publishes to GitHub. It is on GitHub's own runners.
-- The comment is written in the name of whoever is signed in to `gh`, not in Automa's name.
+- The comment is written in the name of whoever is signed in to `gh`, not in Automa's name. It holds the summary of the review as the reviewer wrote it, so an agent's text is published under that person's name.
 - A comment is not a review in GitHub's sense. It does not approve the pull request for GitHub's own rules; the integration check does that work.
 - Another host needs its own adapter with the same two operations: find a publication by its key, and publish.

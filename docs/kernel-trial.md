@@ -100,7 +100,7 @@ These are decided in a record and were not exercised by the trial. Each is liste
 | Acceptance criteria agreed before the code is written | DR-0008 | The change flow |
 | A project's own flow, read from the trusted revision | DR-0003, DR-0009 | A flow that a project writes |
 | Comparing workers, and trying a judge agent on stored decisions | DR-0007, DR-0010 | After the first adapter |
-| The integration check on a real host | DR-0009 | A published Automa and a pull request |
+| The integration check on a real host | DR-0009 | The command passed on a pull request on GitHub on December 25, 2026, run by hand. As a required check in a CI it waits for a published Automa |
 | A log protected against whoever can write to the branch | DR-0009, DR-0017 | A runtime that runs in a CI, or signing |
 
 ## Choices that are still open
@@ -115,4 +115,6 @@ Each is settled when the work that needs it is done, and written down as a decis
 | How the cost of a worker is limited | After the trial | The policy limits the attempts, the time of each review and the time of each check. Nothing limits what a worker costs |
 | How a decision request names the goals it concerns ([DR-0007](decisions/DR-0007-a-judge-decides-from-a-decision-request.md)) | With the change flow | A review of a candidate has no goal to name |
 | Whether the integration check runs the checks again instead of trusting the recorded result | After the trial | It trusts the log |
-| Whether a rejection is published to the host | After the GitHub adapter has run against GitHub | Only an approval is published |
+| Whether a rejection is published to the host | Before the flow is used on real pull requests | Only an approval is published |
+| What a published approval says, given that it is posted under a person's name | Before the flow is used on real pull requests | The judge's reason, the commits and the reviewer's summary as the agent wrote it |
+| How a required check that needs Git or installed dependencies is run | Before the flow is used on Automa itself | A check runs in an export of the candidate that has no Git directory and nothing installed. A command that is a script on Windows, such as `npm`, cannot be started |

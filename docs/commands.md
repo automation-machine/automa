@@ -23,7 +23,7 @@ Every command works in the current directory unless `--repository <directory>` n
 
 Two files, both committed:
 
-- **The policy of the flow**, on the base. For the PR review flow that is `.automa/policies/pr-review.json` ([the PR review flow](flows/pr-review.md)).
+- **The policy of the flow**, on the base. For the PR review flow that is `.automa/policies/pr-review.json` ([the PR review flow](flows/pr-review.md)). Its `host` says where an approval is published: `github` writes a comment on the pull request of the candidate, and `local` keeps a file in the repository's Git directory on this computer.
 - **The workers**, in `.automa/workers.json`: which agent takes each role ([DR-0019: A project's workers are named in a file in the repository](decisions/DR-0019-a-projects-workers-are-named-in-a-file-in-the-repository.md)). [workers.schema.json](formats/workers.schema.json) describes the file.
 
 ```json
@@ -98,6 +98,5 @@ A fault, such as a role without a worker or a harness that is not installed, sto
 
 ## What is not there yet
 
-- **A run against GitHub.** A policy with `"host": "github"` publishes an approval as a comment on the pull request of the candidate. The adapter is tested with a stand-in and has not been run against GitHub. With `"host": "local"`, an approval is kept as a file in the repository's Git directory on this computer.
 - **An answer from a judge agent.** `answer` records a person.
 - **A command that writes a first policy and workers file.**

@@ -59,7 +59,7 @@ OpenCode has no option for a structured answer. The form is part of the prompt, 
 
 ## GitHub
 
-An adapter also connects the runtime to a host. `src/adapters/github.ts` publishes an approval to GitHub by running `gh` ([DR-0020: GitHub is reached through the gh command](decisions/DR-0020-github-is-reached-through-the-gh-command.md)). It has been tested with a stand-in for `gh` and has not yet been run against GitHub.
+An adapter also connects the runtime to a host. `src/adapters/github.ts` publishes an approval to GitHub by running `gh` ([DR-0020: GitHub is reached through the gh command](decisions/DR-0020-github-is-reached-through-the-gh-command.md)). It was run against GitHub on December 25, 2026, on [a pull request made for the trial](https://github.com/automation-machine/automa/pull/1): the approval was published as a comment, and a run whose last event was removed and that was then taken up found the comment and did not write another.
 
 | Call | Why |
 |---|---|
