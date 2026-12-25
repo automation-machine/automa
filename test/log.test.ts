@@ -12,7 +12,7 @@ function newFile(): string {
   return join(mkdtempSync(join(tmpdir(), 'automa-log-')), 'run.jsonl');
 }
 
-test('an appended event is read back with its order and time', () => {
+test('LOG-001: an appended event is read back with its order and time', () => {
   const file = newFile();
   const log = openLog(file, { now });
   log.append({ type: 'run.started', flow: 'review' });
@@ -51,7 +51,7 @@ test('a reopened log continues where it stopped', () => {
   assert.deepEqual(readLog(file).entries.map((each) => each.event.type), ['run.started', 'review.returned']);
 });
 
-test('a line that was interrupted while it was written was never recorded', () => {
+test('LOG-002: a line that was interrupted while it was written was never recorded', () => {
   const file = newFile();
   openLog(file, { now }).append({ type: 'run.started' });
   appendFileSync(file, '{"seq":1,"at":"2026-12-24T10:0');
@@ -71,7 +71,7 @@ test('a line that was interrupted while it was written was never recorded', () =
   });
 });
 
-test('a damaged line inside the log is an error', () => {
+test('LOG-003: a damaged line inside the log is an error', () => {
   const file = newFile();
   writeFileSync(file, '{"seq":0,"at":"' + at + '","event":{"type":"run.started"}}\nnot json\n');
 
@@ -79,7 +79,7 @@ test('a damaged line inside the log is an error', () => {
   assert.throws(() => openLog(file), LogError);
 });
 
-test('a removed or reordered line is an error', () => {
+test('LOG-003: a removed or reordered line is an error', () => {
   const file = newFile();
   const log = openLog(file, { now });
   log.append({ type: 'run.started' });
@@ -91,7 +91,7 @@ test('a removed or reordered line is an error', () => {
   assert.throws(() => readLog(file), { name: 'LogError', message: /line 2: expected seq 1, found 2/ });
 });
 
-test('a line that is JSON but not an entry is an error', () => {
+test('LOG-003: a line that is JSON but not an entry is an error', () => {
   const file = newFile();
   writeFileSync(file, '{"seq":0,"at":"' + at + '","event":"run.started"}\n');
 
@@ -107,7 +107,7 @@ test('a line with an unknown field or a time in another form is an error', () =>
   assert.throws(() => readLog(file), /line 1: not a log entry/);
 });
 
-test('an event that JSON cannot record is refused and nothing is written', () => {
+test('LOG-004: an event that JSON cannot record is refused and nothing is written', () => {
   const file = newFile();
   const log = openLog(file, { now });
   log.append({ type: 'run.started' });

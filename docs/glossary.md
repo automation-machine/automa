@@ -54,6 +54,7 @@ Example: in a team of three, an agent implements a change (worker), a colleague 
 | Evidence | What shows that an acceptance criterion holds for a candidate, produced by the runtime and recorded with its inputs. |
 | Test basis | The test commands, the tests and their configuration that a result was produced with. |
 | Acceptance criterion | One checkable behavior stated in a spec. Its acceptance ID links it to tests and evidence. |
+| Acceptance ID | The lasting name of an acceptance criterion, such as `EXPORT-003`. It is never reused. |
 | Bookkeeping | What Automa writes about a run: its log, with the evidence and the decisions in it. Bookkeeping is kept on the branch the run is about and is not part of the candidate. |
 | Content | The files of a candidate without the bookkeeping. An approval is bound to the content, so recording a run does not change what was approved. |
 
@@ -69,5 +70,6 @@ Example: in a team of three, an agent implements a change (worker), a colleague 
 | Strategy | How a project gets from where it is to its vision: the order of the work and what is left out. A project may have none. |
 | Decision record | A choice that matters for the product, with its reasons. It is `proposed` until it is accepted. |
 | Change | One coherent result that can be understood and verified together, taken through a flow from intent to integration. |
-| Spec | The accepted behavior of one capability. |
+| Capability | Something a system does that someone relies on, such as exporting the invoices of a month. |
+| Spec | The accepted behavior of one capability, as a file with acceptance criteria. |
 | Software factory | A setup where agents carry out software development and a judge may be an agent. It is one thing that can be built on Automa. In a dark factory no person is in the loop. |

@@ -94,7 +94,7 @@ test('a replay rebuilds the state and the decisions of a run', () => {
   assert.deepEqual(decisions[3]?.effects, [{ type: 'publish', params: null }]);
 });
 
-test('the same log gives the same decisions every time', () => {
+test('LOG-006: the same log gives the same decisions every time', () => {
   const first = replay(flow, approvedRun);
   const second = replay(flow, approvedRun);
 
@@ -103,7 +103,7 @@ test('the same log gives the same decisions every time', () => {
   assert.deepEqual(second.snapshot.context, first.snapshot.context);
 });
 
-test('a replay calls no worker and runs no action', async () => {
+test('LOG-006: a replay calls no worker and runs no action', async () => {
   effects = 0;
   replay(flow, approvedRun);
   await new Promise((resolve) => setImmediate(resolve));
@@ -128,7 +128,7 @@ test('a replay stops at the last recorded event of an unfinished run', () => {
   assert.equal(snapshot.status, 'active');
 });
 
-test('an event the state does not allow makes the log invalid', () => {
+test('LOG-007: an event the state does not allow makes the log invalid', () => {
   const skipped = entriesOf(started, { type: 'judge.approved' });
 
   assert.throws(
@@ -148,7 +148,7 @@ test('an event that is not valid by its definition makes the log invalid', () =>
   assert.throws(() => replay(flow, unknown), /the flow defines no event "review.skipped"/);
 });
 
-test('an event after the final state makes the log invalid', () => {
+test('LOG-007: an event after the final state makes the log invalid', () => {
   const late = entriesOf(...approvedRun.map((entry) => entry.event), { type: 'judge.rejected' });
 
   assert.throws(() => replay(flow, late), { name: 'ReplayError', seq: 4 });

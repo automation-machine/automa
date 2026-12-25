@@ -131,7 +131,7 @@ Each becomes a test with simulated workers before a real agent runs the flow. Th
 
 ## Order of the work
 
-1. The format of a spec and its acceptance criteria.
+1. The format of a spec and its acceptance criteria. Done on December 25, 2026: [the format of a spec](formats/spec.md), tried on two capabilities of Automa in `docs/specs/`.
 2. A worker that writes: a checkout of its own, what it may change, and the commit by the runtime.
 3. The flow with simulated workers and the hard cases.
 4. Writing with the adapters for OpenCode and Claude Code.

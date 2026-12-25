@@ -529,7 +529,7 @@ test('a run can be taken up in every state, and ends as it would have without th
   assert.equal(restarted().run.snapshot().value, 'approved');
 });
 
-test('a second process that writes to the same run is stopped', async () => {
+test('LOG-005: a second process that writes to the same run is stopped', async () => {
   const { file, run, steps, restarted } = scene(feature);
   await steps();
   const second = restarted();

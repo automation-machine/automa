@@ -206,6 +206,7 @@ A simulated worker returns what a script says, turn by turn. The tests use it to
 | `src/adapters/` | The adapters for Claude Code, OpenCode and GitHub |
 | `src/runtime/runs.ts` | Where the logs are kept, and the content of a candidate |
 | `src/runtime/integration.ts` | The integration check in a repository |
+| `src/runtime/specs.ts` | Reading specs, comparing them and linking them to tests |
 | `src/flows/index.ts` | The flows Automa ships |
 | `src/runtime/workers.ts` | Which worker takes which role in a repository |
 | `src/runtime/local-host.ts` | A host that publishes on this computer only |
