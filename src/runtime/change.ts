@@ -17,10 +17,13 @@ import { checkSpecChange, checkSpecs, linkTests, parseSpec, SPECS_DIRECTORY } fr
 import type { Spec } from './specs.ts';
 import { removeWork, WORK_BRANCHES } from './writing.ts';
 
-/** Where a project keeps its goals and its vision ([DR-0011]). A change to one of them asks the owner. */
+/**
+ * Where a project keeps the documents that frame its work (DR-0011): the vision, the goals, the strategy and the
+ * decision records. An agent may propose a change to one of them, and a person approves it.
+ */
 export const GOALS_DIRECTORY = 'docs/goals';
-export const FRAME = ['docs/vision.md', `${GOALS_DIRECTORY}/**`];
 const DECISIONS_DIRECTORY = 'docs/decisions';
+export const FRAME = ['docs/vision.md', `${GOALS_DIRECTORY}/**`, 'docs/strategy.md', `${DECISIONS_DIRECTORY}/**`];
 
 /** One acceptance criterion a plan adds, with the spec it belongs to. */
 export const plannedCriterion = z.strictObject({
@@ -67,8 +70,8 @@ export function baseRecorded<Policy extends z.ZodType>(policy: Policy) {
     branch: z.string(),
     policy,
     policyVersion: z.string(),
-    /** The goals of the project, by the name of their file. Empty when the project has none. */
-    goals: z.array(z.strictObject({ id: z.string(), title: z.string() })),
+    /** The goals of the project, by the name of their file, each with its text. Empty when the project has none. */
+    goals: z.array(z.strictObject({ id: z.string(), title: z.string(), text: z.string() })),
     /** The vision and the strategy of the project, as the base holds them, or null when it has none. A plan is held against them. */
     vision: z.string().nullable(),
     strategy: z.string().nullable(),
@@ -89,7 +92,7 @@ export function recordBase(repository: string): Performer {
     const base = resolveCommit(repository, names.base);
     const goals = files(repository, base, GOALS_DIRECTORY)
       .filter(({ path }) => path.endsWith('.md') && !path.endsWith('/README.md'))
-      .map(({ path, text }) => ({ id: path.slice(GOALS_DIRECTORY.length + 1, -'.md'.length), title: titleOf(text) }));
+      .map(({ path, text }) => ({ id: path.slice(GOALS_DIRECTORY.length + 1, -'.md'.length), title: titleOf(text), text }));
     return {
       type: 'base.recorded',
       baseName: names.base,
@@ -247,7 +250,7 @@ export const workVerified = z.strictObject({
   weakened: z.array(z.string()),
   /** The changed files that decide what the checks prove. */
   testBasis: z.array(z.string()),
-  /** The changed files that belong to the setup, and to the vision and the goals. */
+  /** The changed files that belong to the setup, and to the vision, the goals, the strategy and the decision records. */
   setup: z.array(z.string()),
   frame: z.array(z.string()),
 });

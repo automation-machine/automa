@@ -68,8 +68,8 @@ An acceptance criterion has an ID, such as `EXPORT-003`, that is never reused. T
 
 A project's vision, goals and strategy set the frame for its changes, in Automa's own repository and in a project that uses Automa ([DR-0011: Durable documentation in known places](decisions/DR-0011-durable-documentation-in-known-places.md)). The flow uses them in three places:
 
-- **The planner** gets the vision, the goals and the strategy from the runtime. Its plan names the goal it serves, or says that it serves none.
-- **The judge** sees that goal in the decision request, and where the plan goes outside the vision or the order of the strategy.
+- **The planner** gets the texts of the vision, the goals and the strategy from the runtime. Its plan names the goal it serves, or says that it serves none.
+- **The judge** sees that goal in the decision request, with the text of the vision and of the strategy to hold the plan against. Nothing points out where a plan goes outside them; that is for the judge to see.
 - **The reviewer** gets the plan with its goal, so the result is held against the purpose as well as the criteria.
 
 An agent that finds one of these documents out of date proposes a new text. A change to the vision or the goals always asks the owner, also when the policy is `auto`, because an agent that could change a goal could make any change look right.
@@ -165,7 +165,8 @@ Each is a test with simulated workers, in `test/change.test.ts` and `test/writin
 | The base moves while the change is under way | The checks and the review run again on the updated candidate |
 | The base moves, and its policy of the flow changed | The run stops: it does not go on under a policy the base no longer has |
 | The process stops while an agent writes | Nothing reaches the repository. The aim is that the agent goes on from the work it had done; today the task is given again from the start |
-| A change edits the vision or a goal under an `auto` policy | The owner is asked |
+| A change edits the vision, a goal, the strategy or a decision record under an `auto` policy | A person is asked |
+| The policy lets an agent judge, and the request lists a risk | Only a person may answer |
 | A change alters or removes a test the base had, or the configuration of the checks, under an `auto` policy | A person is asked. A test the change adds is not a risk |
 | A plan names a goal that does not exist | The plan is refused before a judge is asked |
 | A plan refers to a criterion or a decision that does not exist | The plan is refused before a judge is asked |

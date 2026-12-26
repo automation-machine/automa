@@ -405,3 +405,14 @@ test('SUGGEST-007: a suggestion is decided also when the file of the workers is 
   assert.equal(await start(context, 'suggestion', { suggestion: name }), 0);
   assert.equal(await answer(context, runOf(text()), { option: 'accept', reason: 'Yes.', by: 'Ada' }), 0);
 });
+
+test('SUGGEST-004: a suggestion of a planner or an implementer is listed with its role', async () => {
+  for (const [type, role] of [['plan.proposed', 'planner'], ['work.returned', 'implementer']] as const) {
+    const made = scene(feature);
+    await made.steps(suggesting(missedSpec));
+    // The same result as the change flow records it for its other workers.
+    writeFileSync(made.file, readFileSync(made.file, 'utf8').replace('"type":"review.returned"', `"type":"${type}"`));
+
+    assert.deepEqual(suggestionsIn(made.repository.directory).suggestions.map((each) => each.role), [role]);
+  }
+});

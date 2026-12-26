@@ -274,7 +274,7 @@ test('CHANGE-013: a change that edits the vision or a goal asks a person, also w
 
   assert.equal(await scene.steps({ implementer: [editsGoal], reviewer: [fine] }), 'waiting');
 
-  assert.deepEqual(pendingDecision(scene.run)?.risks, ['The change edits the vision or a goal, which only the owner confirms: docs/goals/fast-month-end.md.']);
+  assert.deepEqual(pendingDecision(scene.run)?.risks, ['The change edits the vision, a goal, the strategy or a decision record, which a person approves: docs/goals/fast-month-end.md.']);
   assert.equal(scene.repository.git('rev-parse', 'main'), scene.base);
 });
 
@@ -431,11 +431,20 @@ test('CHANGE-019: the integration check compares what the log of a change says a
   commitLog(log);
   assert.deepEqual(check().problems, []);
 
-  // A log that says the policy required no check, everywhere it names the policy.
-  commitLog(log.replaceAll(JSON.stringify(changePolicy.checks), '[]'));
-  const tampered = check();
-  assert.equal(tampered.accepted, null);
-  assert.match(tampered.logs[0]?.problems.join('\n') ?? '', /the policy is not what the recorded base holds|does not replay/);
+  const verified = eventsIn(scene.file).find((event) => event.type === 'work.verified') as unknown as { files: string[]; commits: { title: string }[]; content: string };
+  // Each log says something else than the repository, everywhere it says it, so that it still replays.
+  for (const [from, to, problem] of [
+    [JSON.stringify(changePolicy.checks), '[]', 'the policy is not what the recorded base holds'],
+    [JSON.stringify(verified.files), '["export.mjs"]', 'the files are not the ones the candidate changes'],
+    ['"title":"Export an empty month"}', '"title":"Something harmless"}', 'the commits are not the ones of the recorded candidate'],
+    [verified.content, '0'.repeat(40), 'the content is not that of the recorded candidate'],
+  ] as const) {
+    assert.equal(log.includes(from), true, from);
+    commitLog(log.replaceAll(from, to));
+    const tampered = check();
+    assert.equal(tampered.accepted, null);
+    assert.equal((tampered.logs[0]?.problems ?? []).some((each) => each.endsWith(problem)), true, `${problem}: ${tampered.logs[0]?.problems.join('; ')}`);
+  }
 });
 
 test('CHANGE-020: a change that alters or removes a test the base had, or the test basis, is accepted by a person; a test it adds is not a risk', async () => {
@@ -459,4 +468,59 @@ test('CHANGE-020: a change that alters or removes a test the base had, or the te
     assert.match(pendingDecision(scene.run)?.risks.join('\n') ?? '', risk);
     assert.equal(scene.repository.git('rev-parse', 'main'), scene.base);
   }
+});
+
+test('CHANGE-013: a change to the strategy or to a decision record asks a person as well', async () => {
+  const scene = changeScene();
+  await approved(scene);
+  const rewrites: Edit = (put, directory) => {
+    goodWork(put, directory, scene.tasks[0]!);
+    put('docs/decisions/DR-0001-files-are-text.md', '# DR-0001: Files are binary\n');
+    put('docs/strategy.md', '# Strategy\n\nAnything goes.\n');
+  };
+
+  assert.equal(await scene.steps({ implementer: [rewrites], reviewer: [fine] }), 'waiting');
+
+  assert.match(pendingDecision(scene.run)?.risks[0] ?? '', /which a person approves: docs\/decisions\/DR-0001-files-are-text\.md, docs\/strategy\.md\.$/);
+});
+
+test('CHANGE-021: when a request lists a risk, only a person may answer, also where the policy lets an agent judge', async () => {
+  const agents = { mode: 'ask', judges: ['agent'] };
+  const agent = { option: 'accept', by: { kind: 'agent' as const, name: 'judge-agent' }, through: 'test', reason: 'Looks fine.' };
+  const scene = changeScene({ policy: { planApproval: agents, acceptance: agents } });
+  // A plan without a risk is the agent's to approve.
+  await scene.steps({ planner: [plan()] });
+  assert.deepEqual(pendingDecision(scene.run)?.judges, ['agent']);
+  answerDecision(scene.run, { ...agent, option: 'approve' });
+  const editsGoal: Edit = (put, directory) => {
+    goodWork(put, directory, scene.tasks[0]!);
+    put('docs/goals/fast-month-end.md', '# The month end takes a week\n');
+  };
+
+  await scene.steps({ implementer: [editsGoal], reviewer: [fine] });
+
+  assert.deepEqual(pendingDecision(scene.run)?.judges, ['person']);
+  assert.throws(() => answerDecision(scene.run, agent), /does not let an agent answer/);
+  assert.equal(scene.run.snapshot().value, 'accepting');
+
+  const setup = changeScene({ policy: { planApproval: agents } });
+  await setup.steps({ planner: [plan({ setup: true })] });
+  assert.deepEqual(pendingDecision(setup.run)?.judges, ['person']);
+});
+
+test('CHANGE-003: the planner is given the texts a plan is held against, and the judge who accepts is given what the plan names', async () => {
+  const scene = changeScene({ policy: { acceptance: { mode: 'ask', judges: ['person'] } } });
+  await approved(scene);
+  await scene.steps({ implementer: [goodWork], reviewer: [fine] });
+
+  const planner = scene.tasks[0]?.inputs as { vision: string; strategy: null; goals: { id: string; text: string }[] };
+  assert.equal(planner.vision, '# Vision\n\nMonth end without waiting.\n');
+  assert.equal(planner.strategy, null);
+  assert.match(planner.goals[0]?.text ?? '', /The books close in a day\./);
+
+  const evidence = evidenceOf(pendingDecision(scene.run));
+  assert.equal(evidence.goal.title, 'The month end takes a day');
+  assert.deepEqual(evidence.referred.map(({ id }: { id: string }) => id), ['EXPORT-001']);
+  assert.equal(evidence.vision, '# Vision\n\nMonth end without waiting.\n');
+  assert.equal(evidence.strategy, 'The project has no strategy.');
 });

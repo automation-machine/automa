@@ -14,7 +14,7 @@ Given a run that waits for the plan to be approved, when anything but the judge'
 
 ### CHANGE-003: A judge is given the whole basis for the plan
 
-Given a plan that holds, when a judge is asked to approve it, then the request holds the request for the change, the plan with every criterion and alternative, the goal it serves with its title and text, the text of the vision and of the strategy, and each criterion and decision record it refers to with its title and text. The implementer and the reviewer are given the goal and what the plan refers to written out as well.
+Given a plan that holds, when a judge is asked to approve it, then the request holds the request for the change, the plan with every criterion and alternative, the goal it serves with its title and text, the text of the vision and of the strategy, and each criterion and decision record it refers to with its title and text. The planner is given the texts of the vision, the strategy and the goals. The implementer and the reviewer are given the goal and what the plan refers to written out, and so is the judge who accepts the result.
 
 ### CHANGE-004: A plan that names what the project does not have goes back
 
@@ -52,9 +52,9 @@ Given work on which a required check fails, when rounds are left, then the imple
 
 Given a review that reports faults, when rounds are left, then the implementer gets the faults and the judge is not asked. When the rounds are used and faults remain, a person is asked, with the faults as a risk.
 
-### CHANGE-013: A change to the vision or a goal asks a person
+### CHANGE-013: A change to the documents that frame the work asks a person
 
-Given work that changes the vision or a goal, when the result is to be accepted, then a person is asked, whatever the mode of the policy is.
+Given work that changes the vision, a goal, the strategy or a decision record, when the result is to be accepted, then a person is asked, whatever the mode of the policy is.
 
 ### CHANGE-014: A base that moved voids the acceptance
 
@@ -83,4 +83,8 @@ Given the log of a change in the candidate, when the integration check runs, the
 ### CHANGE-020: A change that can weaken the checks asks a person
 
 Given work that alters or removes a test the base already had, or a file the policy names as test basis, when the result is to be accepted, then it is listed as a risk and a person is asked, whatever the mode of the policy is. A test that the work adds is not a risk.
+
+### CHANGE-021: A listed risk leaves only a person to answer
+
+Given a policy that lets an agent judge, when a request to approve a plan or to accept a result lists a risk, then only a person may answer it, and an answer from an agent is refused.
 

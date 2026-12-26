@@ -103,7 +103,7 @@ type Context = {
   branch: string;
   policy: Policy;
   policyVersion: string;
-  goals: { id: string; title: string }[];
+  goals: { id: string; title: string; text: string }[];
   vision: string | null;
   strategy: string | null;
   plan: Plan | null;
@@ -177,7 +177,7 @@ function planRequest(context: Context): DecisionRequest {
     recommendation: { option: 'approve', reason: 'The plan is complete: its goal, its criteria and what it refers to were checked against the project.' },
     binding: { plan: hashOf(plan), base: context.base },
     mode: context.policy.planApproval.mode,
-    judges: context.policy.planApproval.judges,
+    judges: judgesOf(context.policy.planApproval.judges, risks),
   };
 }
 
@@ -189,7 +189,7 @@ function acceptanceRequest(context: Context): DecisionRequest {
     ...(context.plan?.setup === true || (verified?.setup.length ?? 0) > 0 ? [`The change alters the setup, so a person accepts it: ${verified?.setup.join(', ') || 'the plan says so'}.`] : []),
     ...((verified?.weakened.length ?? 0) > 0 ? [`The change alters or removes tests the base already had, so the checks may prove less than before: ${verified?.weakened.join(', ')}.`] : []),
     ...((verified?.testBasis.length ?? 0) > 0 ? [`The change alters the test basis, so the checks may prove less than before: ${verified?.testBasis.join(', ')}.`] : []),
-    ...((verified?.frame.length ?? 0) > 0 ? [`The change edits the vision or a goal, which only the owner confirms: ${verified?.frame.join(', ')}.`] : []),
+    ...((verified?.frame.length ?? 0) > 0 ? [`The change edits the vision, a goal, the strategy or a decision record, which a person approves: ${verified?.frame.join(', ')}.`] : []),
   ];
   const checks = context.checks?.results.map((result) => result.name) ?? [];
   return {
@@ -219,6 +219,11 @@ function acceptanceRequest(context: Context): DecisionRequest {
     ],
     evidence: {
       plan: context.plan,
+      // What the plan names is written out, as it was for the judge of the plan.
+      goal: context.checked?.goal ?? (context.goals.length > 0 ? 'The plan names none.' : 'The project has no goals, so there was nothing to hold the plan against.'),
+      referred: context.checked?.referred ?? [],
+      vision: context.vision ?? 'The project has no vision.',
+      strategy: context.strategy ?? 'The project has no strategy.',
       candidate: verified?.candidate ?? '',
       base: context.base,
       commits: verified?.commits ?? [],
@@ -234,8 +239,13 @@ function acceptanceRequest(context: Context): DecisionRequest {
         : { option: 'accept', reason: 'Every check passed, every new criterion has a test, and the review reports no fault.' },
     binding: { content: verified?.content ?? '', policyVersion: context.policyVersion, plan: hashOf(context.plan) },
     mode: context.policy.acceptance.mode,
-    judges: context.policy.acceptance.judges,
+    judges: judgesOf(context.policy.acceptance.judges, risks),
   };
+}
+
+/** Who may answer. Every risk these requests list is one that a person settles, so a listed risk leaves only a person. */
+function judgesOf(judges: ('person' | 'agent')[], risks: string[]): ('person' | 'agent')[] {
+  return risks.length > 0 ? ['person'] : judges;
 }
 
 /** What the next round of work has to correct, from the event that sent the work back. */
@@ -311,8 +321,9 @@ const machine = setup({
             candidate: context.base,
             base: context.base,
             goals: context.goals,
-            vision: context.vision === null ? null : 'docs/vision.md',
-            strategy: context.strategy === null ? null : 'docs/strategy.md',
+            // The runtime hands over the texts a plan is held against, so the planner does not have to look them up.
+            vision: context.vision,
+            strategy: context.strategy,
             correct: context.feedback,
           },
           permissions: ['read'],

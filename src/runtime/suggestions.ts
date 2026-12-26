@@ -159,8 +159,10 @@ function place({ id }: Suggestion): number {
 }
 
 /** The role behind the result of a task, from the name of its event: `review.returned` comes from a reviewer. */
+const ROLES: Record<string, string> = { 'review.returned': 'reviewer', 'plan.proposed': 'planner', 'work.returned': 'implementer' };
+
 function roleOf(type: string): string | null {
-  return type === 'review.returned' ? 'reviewer' : null;
+  return Object.hasOwn(ROLES, type) ? (ROLES[type] ?? null) : null;
 }
 
 /** The fields of the event that holds what a judge is asked about: a suggestion, with those that say the same. */
