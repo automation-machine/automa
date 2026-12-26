@@ -53,7 +53,7 @@ for (const [name, harness, identity] of [
 
     assert.equal(status, 'waiting');
     assert.equal(run.snapshot().value, 'deciding');
-    assert.deepEqual(eventsIn(file)[3], { type: 'review.returned', worker: identity, candidate, summary: 'Reviewed by the fake harness.', findings: [] });
+    assert.deepEqual(eventsIn(file)[3], { type: 'review.returned', worker: identity, candidate, summary: 'Reviewed by the fake harness.', findings: [], suggestions: [] });
     // Who did the work is in the log and not in what the judge is given.
     assert.equal(JSON.stringify(pendingDecision(run)).includes(identity.harness), false);
   });
@@ -145,7 +145,7 @@ test('Claude Code is started with only the tools that read, and with nothing of 
   assert.equal(after('--output-format'), 'json');
   assert.equal(args.includes('--strict-mcp-config') && args.includes('--no-session-persistence') && args.includes('--print'), true);
   const form = JSON.parse(after('--json-schema') ?? '{}');
-  assert.deepEqual(Object.keys(form.properties), ['summary', 'findings']);
+  assert.deepEqual(Object.keys(form.properties), ['summary', 'findings', 'suggestions']);
   // Claude Code refuses a schema that names its dialect.
   assert.equal('$schema' in form, false);
   assert.equal(args.includes('--dangerously-skip-permissions'), false);

@@ -17,6 +17,7 @@ import { localHost } from './runtime/local-host.ts';
 import { render } from './render.ts';
 import { performers } from './runtime/performers.ts';
 import { diffCommand, diffOf, newRunLog, RUNS_DIRECTORY } from './runtime/runs.ts';
+import { suggestionsIn } from './runtime/suggestions.ts';
 import { loadWorkers, WORKERS_PATH } from './runtime/workers.ts';
 
 /** A person is shown this many lines of the changes, and the command that shows them all. */
@@ -93,6 +94,20 @@ export function runs(context: Context): number {
       context.print(`${name}  cannot be read: ${messageOf(error)}`);
     }
   }
+  return 0;
+}
+
+/** Lists what workers suggested about the process, across the runs in the working tree. */
+export function suggestions(context: Context): number {
+  const { suggestions: found, unread } = suggestionsIn(context.repository);
+  if (found.length === 0) context.print(`No run in ${RUNS_DIRECTORY}/ holds a suggestion.`);
+  for (const { id, flow, at, role, title, text } of found) {
+    context.print(`${id}  ${title}`);
+    context.print(`  ${text}`);
+    context.print(`  From ${role === null ? 'a worker' : `the ${role}`} of a ${flow} run, ${new Date(at).toLocaleDateString('sv-SE')}.`);
+    context.print('');
+  }
+  if (unread.length > 0) context.print(`${unread.length} ${unread.length === 1 ? 'log' : 'logs'} could not be read: ${unread.map((run) => run.slice(0, 8)).join(', ')}.`);
   return 0;
 }
 

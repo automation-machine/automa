@@ -165,7 +165,7 @@ test('WRITE-004: a file where the directory of the logs belongs is refused', asy
 test('WRITE-005: a worker that changes nothing has failed, whatever it answers', async () => {
   const { perform, branch } = setting();
 
-  await assert.rejects(perform(agent(() => ({ summary: 'All done.' }))), /The worker changed nothing/);
+  await assert.rejects(perform(agent(() => ({ summary: 'All done.' }))), /The worker changed nothing, or only files that the project ignores/);
   assert.equal(branch(), null);
 });
 

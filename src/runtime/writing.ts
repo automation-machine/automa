@@ -67,7 +67,7 @@ export function writesChange(repository: string, harness: Harness): Worker {
         else if (mode === SYMLINK || before === SYMLINK) links.push(`${path} (a symbolic link)`);
       }
       if (links.length > 0) throw new Error(`The worker added or changed what a worker may not: ${links.sort().join(', ')}`);
-      if (tree === null || changed.length === 0) throw new Error('The worker changed nothing');
+      if (tree === null || changed.length === 0) throw new Error('The worker changed nothing, or only files that the project ignores');
       const files = changed.map(({ path }) => path);
       // A file where the directory of the logs belongs would keep every later run from being recorded.
       const always = [`${RUNS_DIRECTORY}/**`, RUNS_DIRECTORY, RUNS_DIRECTORY.slice(0, RUNS_DIRECTORY.indexOf('/'))];

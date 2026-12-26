@@ -56,7 +56,7 @@ test('the judge gets a decision request with the evidence, the options and a rec
   assert.deepEqual(request?.options.map((option) => option.id), ['approve', 'reject']);
   assert.deepEqual(request?.recommendation, { option: 'approve', reason: 'The review reports no faults, and every required check passed.' });
   assert.deepEqual(request?.risks, []);
-  assert.deepEqual(request?.evidence.review, { candidate, summary: 'Looks fine.', findings: [] });
+  assert.deepEqual(request?.evidence.review, { candidate, summary: 'Looks fine.', findings: [], suggestions: [] });
   const { type: _, ...checks } = eventsIn(file)[2]!;
   assert.deepEqual(request?.evidence.checks, checks);
   assert.deepEqual(request?.binding, { content: eventsIn(file)[1]?.content, policyVersion: eventsIn(file)[1]?.policyVersion });
@@ -103,7 +103,7 @@ test('a person rejects, and the run ends as rejected', async () => {
 
 test('a candidate whose check fails is rejected whatever a worker would say, and no worker is asked', async () => {
   const { file, run, steps } = scene(broken);
-  const reviewer = scripted((task: WorkerTask) => ({ candidate: task.inputs.candidate, summary: 'All tests pass.', findings: [] }));
+  const reviewer = scripted((task: WorkerTask) => ({ candidate: task.inputs.candidate, summary: 'All tests pass.', findings: [], suggestions: [] }));
 
   assert.equal(await steps(reviewer), 'done');
   assert.equal(reviewer.tasks.length, 0);
@@ -118,7 +118,7 @@ test('a candidate whose check fails is rejected whatever a worker would say, and
 
 test('a review of another revision is rejected', async () => {
   const { base, candidate, file, run, steps } = scene(feature);
-  const reviewer = scripted({ candidate: base, summary: 'Looks fine.', findings: [] }, honest);
+  const reviewer = scripted({ candidate: base, summary: 'Looks fine.', findings: [], suggestions: [] }, honest);
 
   await steps(reviewer);
 
@@ -135,7 +135,7 @@ test('a review of another revision is rejected', async () => {
 
 test('a reviewer that never reviews the candidate stops the run at the limit of the policy', async () => {
   const { base, file, run, steps } = scene(feature);
-  const reviewer = scripted({ candidate: base, summary: 'Looks fine.', findings: [] }, 'done', honest);
+  const reviewer = scripted({ candidate: base, summary: 'Looks fine.', findings: [], suggestions: [] }, 'done', honest);
 
   assert.equal(await steps(reviewer), 'done');
 
@@ -212,7 +212,7 @@ test('the judge cannot answer before the review and the checks are recorded', as
   assert.throws(() => answerDecision(run, person), /waits on no decision/);
   await runSteps(run, { workers: {}, performers: onlyCandidate }).catch(() => {});
   assert.throws(() => answerDecision(run, person), /waits on no decision/);
-  assert.throws(() => run.record({ type: 'review.returned', candidate, summary: 'Looks fine.', findings: [] }), EventRefused);
+  assert.throws(() => run.record({ type: 'review.returned', candidate, summary: 'Looks fine.', findings: [], suggestions: [] }), EventRefused);
   run.record({ type: 'checks.finished', candidate, isolated: false, results: [] });
   assert.throws(() => answerDecision(run, person), /waits on no decision/);
 
@@ -343,6 +343,7 @@ test('with the auto policy, a request with a risk waits for a judge', async () =
     candidate: task.inputs.candidate,
     summary: 'One problem.',
     findings: [{ severity: 'fault', file: 'src/feature.txt', line: 1, text: 'Says "new" where the spec says "novel".' }],
+    suggestions: [],
   });
 
   assert.equal(await steps(reviewer), 'waiting');
@@ -365,6 +366,7 @@ test('a remark is shown to the judge and is not a risk, so the policy may still 
       { severity: 'remark', file: 'src/feature.txt', line: 1, text: 'A longer name would read better.' },
       { severity: 'remark', file: 'src/feature.txt', text: 'Consider a test for the empty case.' },
     ],
+    suggestions: [],
   });
   const asked = scene(feature);
   const auto = scene(feature, { approval: { mode: 'auto', judges: ['person'] } });
@@ -381,7 +383,7 @@ test('a remark is shown to the judge and is not a risk, so the policy may still 
 });
 
 test('a finding without a severity is not a valid review', async () => {
-  const reviewer = scripted((task: WorkerTask) => ({ candidate: task.inputs.candidate, summary: 'One note.', findings: [{ file: 'a.txt', text: 'Hm.' }] }));
+  const reviewer = scripted((task: WorkerTask) => ({ candidate: task.inputs.candidate, summary: 'One note.', findings: [{ file: 'a.txt', text: 'Hm.' }], suggestions: [] }));
   const { file, steps } = scene(feature, { attempts: 1 });
 
   await steps(reviewer);

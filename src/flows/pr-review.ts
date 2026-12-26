@@ -11,6 +11,7 @@ import type { EventOf, Task } from '../kernel/flow.ts';
 import { candidateEffect, candidateRecorded } from '../runtime/candidate.ts';
 import { check, checksEffect, checksFinished } from '../runtime/checks.ts';
 import { decisionPublished, publishEffect } from '../runtime/host.ts';
+import { suggestions } from '../runtime/suggestions.ts';
 
 /** Where a project keeps the policy of this flow. */
 export const POLICY_PATH = '.automa/policies/pr-review.json';
@@ -59,6 +60,7 @@ const review = z.strictObject({
       }),
     )
     .describe('What the reviewer found. Empty when there is nothing to say.'),
+  suggestions,
 });
 
 const events = {
@@ -185,7 +187,7 @@ const machine = setup({
   },
 }).createMachine({
   id: 'pr-review',
-  version: '6',
+  version: '7',
   description: 'Reviews a candidate against its base without changing it.',
   context: ({ input }) => ({
     input,
@@ -238,7 +240,7 @@ const machine = setup({
         params: ({ context }): Task => ({
           role: 'reviewer',
           objective:
-            'Review the changes of the candidate against the base and report what you find. Report a fault only for something that is wrong and should be corrected before the candidate is integrated. Report anything else worth saying as a remark. The required checks have already passed on this candidate; their results are among the inputs.',
+            'Review the changes of the candidate against the base and report what you find. Report a fault only for something that is wrong and should be corrected before the candidate is integrated. Report anything else worth saying as a remark. The required checks have already passed on this candidate; their results are among the inputs. Under suggestions, say what would have made this review go better: something you missed in the task or its inputs, or work that was wasted. A suggestion is about the process and not about the candidate, and it does not count against the candidate.',
           inputs: { candidate: context.candidate, base: context.base, commits: context.commits, files: context.files, checks: context.checks?.results ?? [] },
           permissions: ['read'],
           binding: { candidate: context.candidate },

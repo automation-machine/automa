@@ -8,6 +8,7 @@ automa runs
 automa show [<run>]
 automa answer [<run>] --option <id> --reason <text> [--by <name>]
 automa resume [<run>]
+automa suggestions
 automa check --base <name> [--candidate <name>]
 ```
 
@@ -122,3 +123,18 @@ A fault, such as a role without a worker or a harness that is not installed, sto
 
 - **An answer from a judge agent.** `answer` records a person.
 - **A command that writes a first policy and workers file.**
+
+## Suggestions
+
+A reviewer answers one more question with every review: what would have made the review go better? The answer is about the process, such as an input the reviewer missed or work that was wasted, and it does not count against the candidate. A policy approves as before, and a judge who is asked sees the suggestions with the review. [Suggestions](specs/suggestions.md) states the behavior.
+
+`automa suggestions` lists what the runs in the working tree hold, oldest first:
+
+```text
+$ automa suggestions
+7af629be:3.1  Give the reviewer the spec of the changed capability
+  I had to search for the spec. Name it in the inputs of the task.
+  From the reviewer of a pr-review run, 2026-12-26.
+```
+
+The name in front is the start of the run, the number of the event in its log, and the place of the suggestion in that event. Good and poor suggestions are kept alike. Nothing decides between them yet: a flow in which a judge accepts or rejects a suggestion, with the decision recorded like any other, is the next step, and an accepted suggestion then becomes a change to the setup.

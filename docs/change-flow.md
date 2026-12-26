@@ -110,7 +110,7 @@ The runtime sets up where an agent works, so that the rules do not rest on the a
 flowchart TB
   E["Runtime: writes the files of the commit to a new directory outside the repository"] --> W["Worker: reads and changes files there, with no repository and no commands"]
   W --> V["Runtime: reads what was changed"]
-  V -- "nothing changed, a protected file changed, or a link added or changed" --> F["Runtime: records task.failed, and commits nothing"]
+  V -- "nothing changed, a protected file changed, or a link or an inner repository added or changed" --> F["Runtime: records task.failed, and commits nothing"]
   V -- "in order" --> C["Runtime: commits the changes on the branch automa/..."]
   C --> D["Runtime: removes the directory"]
   F --> D
@@ -123,7 +123,7 @@ flowchart TB
 - **The task names what is protected.** The flow gives the patterns of the files the worker may not change, such as the specs and the policies. The logs of runs are protected in every task.
 - **The worker has no repository.** It cannot commit, switch branch or read the history. The runtime states the commit and the changed files on the result, whatever the worker answered.
 - **The runtime writes only to branches under `automa/`.** A task cannot make it move `main` or a branch of the user.
-- **An interrupted attempt leaves nothing.** The next attempt starts from the same commit.
+- **An interrupted attempt leaves nothing in the repository.** Today the next attempt starts over from the same commit. Work that was interrupted may have cost much time and many tokens, so the aim is to keep the directory and let the agent go on from it when the run is taken up, and to remove the directory only when the task has ended. Whether the conversation of the agent can be taken up too depends on the harness, and is tried in step 5.
 
 The agent runs no commands, so it cannot run the tests. The runtime runs the checks on the commit and gives a failure back as a new task. This costs rounds, and the logs show how many.
 
@@ -137,6 +137,10 @@ A project improves its [setup](glossary.md#projects-and-documentation) through a
 
 - A change may alter a flow, a policy or the workers only when its approved plan says so. Otherwise those files are protected.
 - A person accepts the result of such a change, also when the policy is `auto`. A policy could otherwise accept its own loosening. The run itself follows the policy of the base.
+
+## What a run teaches
+
+Every worker of the flow is asked for [suggestions](glossary.md#running-a-flow) with its result, as the reviewer of the PR review flow is: what in the task, its inputs, the checks or the flow would make the work go better. The runtime keeps them in the log, and `automa suggestions` lists them across runs ([the commands](commands.md#suggestions)). A judge decides which to act on, and an accepted suggestion becomes a change to the setup. A project that uses Automa gets the same, because the suggestions are part of the flows it runs.
 
 ## Hard cases
 
@@ -157,7 +161,7 @@ Each becomes a test with simulated workers before a real agent runs the flow. Th
 | The plan is revised after an approval | The earlier approval does not apply |
 | Two changes use the same acceptance ID | The second is refused before it is integrated |
 | The base moves while the change is under way | The checks and the review run again on the updated candidate |
-| The process stops while an agent writes | The unfinished work is discarded, and the task is given again |
+| The process stops while an agent writes | Nothing reaches the repository. The aim is that the agent goes on from the work it had done; today the task is given again from the start |
 | A change edits the vision or a goal under an `auto` policy | The owner is asked |
 | A plan names a goal that does not exist | The plan is refused before a judge is asked |
 | A plan refers to a criterion or a decision that does not exist | The plan is refused before a judge is asked |

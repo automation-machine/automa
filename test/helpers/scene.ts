@@ -16,7 +16,7 @@ import { newRepository } from './repository.ts';
 import type { Repository } from './repository.ts';
 
 /** A reviewer that reviews the candidate it was given, as often as it is asked. */
-export const honest = (task: WorkerTask) => ({ candidate: task.inputs.candidate, summary: 'Looks fine.', findings: [] });
+export const honest = (task: WorkerTask) => ({ candidate: task.inputs.candidate, summary: 'Looks fine.', findings: [], suggestions: [] });
 
 export const person: Answer = { option: 'approve', by: { kind: 'person', name: 'Ada' }, through: 'test', reason: 'The change does what it says.' };
 

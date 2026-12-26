@@ -1,6 +1,6 @@
 // The command line of Automa. It reads the arguments, calls the command and
 // exits with the code the command returns.
-import { answer, check, resume, runs, show, start, UsageError } from './commands.ts';
+import { answer, check, resume, runs, show, start, suggestions, UsageError } from './commands.ts';
 import type { Context, Options } from './commands.ts';
 import { EventRefused } from './kernel/run.ts';
 import { printable } from './render.ts';
@@ -13,6 +13,7 @@ const usage = `Usage: automa <command> [--repository <directory>]
   answer [<run>] --option <id> --reason <text> [--by <name>]
                                        Answer the decision request, and go on.
   resume [<run>]                       Take up a run that was interrupted.
+  suggestions                          List what workers suggested about the process, across the runs.
   check --base <name> [--candidate <name>]
                                        Check that a candidate may be integrated into the base.
 
@@ -39,7 +40,11 @@ async function main(args: string[]): Promise<number> {
     options[name] = value;
   }
   const { repository, ...rest } = options;
-  const context: Context = { repository: repository ?? process.cwd(), print: (line) => console.log(printable(line)) };
+  const context: Context = { repository: repository ?? process.cwd(), print: (text) => {
+      // A message can have lines of its own, and each is made safe to print by itself.
+      for (const line of text.split('\n')) console.log(printable(line));
+    },
+  };
   const [command, name] = positionals;
   try {
     switch (command) {
@@ -53,6 +58,8 @@ async function main(args: string[]): Promise<number> {
         return await answer(context, name, rest);
       case 'resume':
         return await resume(context, name);
+      case 'suggestions':
+        return suggestions(context);
       case 'check':
         return check(context, rest);
       default:
