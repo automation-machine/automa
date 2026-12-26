@@ -99,8 +99,8 @@ type Context = {
   policy: Policy;
   policyVersion: string;
   goals: { id: string; title: string }[];
-  vision: boolean;
-  strategy: boolean;
+  vision: string | null;
+  strategy: string | null;
   plan: Plan | null;
   checked: Omit<z.infer<typeof planChecked>, 'problems' | 'base'> | null;
   /** What the next attempt at a plan or at the work has to correct. */
@@ -163,7 +163,9 @@ function planRequest(context: Context): DecisionRequest {
       request: context.input.request,
       plan,
       goal: checked?.goal ?? (hasGoals ? 'The plan names none.' : 'The project has no goals, so there was nothing to hold the plan against.'),
-      frame: { vision: context.vision ? 'docs/vision.md' : 'The project has no vision.', strategy: context.strategy ? 'docs/strategy.md' : 'The project has no strategy.' },
+      // A judge knows only what the request says, so the texts the plan is held against are written out.
+      vision: context.vision ?? 'The project has no vision.',
+      strategy: context.strategy ?? 'The project has no strategy.',
       referred: checked?.referred ?? [],
     },
     risks,
@@ -261,6 +263,7 @@ const machine = setup({
     checksPassed: ({ context, event }) => event.type === 'checks.finished' && event.candidate === context.verified?.candidate && failedChecks(event).length === 0,
     noFaults: ({ event }) => event.type === 'review.returned' && event.findings.every((finding) => finding.severity !== 'fault'),
     upToDate: ({ event }) => event.type === 'base.moved' && event.candidate !== null,
+    policyChanged: ({ context, event }) => event.type === 'base.moved' && event.policyVersion !== context.policyVersion,
     chose: ({ event }, option: string) => event.type === 'decision.answered' && event.option === option,
   },
 }).createMachine({
@@ -268,7 +271,7 @@ const machine = setup({
   version: '1',
   description: 'Takes a change from a request to an integrated result.',
   context: ({ input }) => ({
-    input, base: '', branch: '', policy: unread, policyVersion: '', goals: [], vision: false, strategy: false, plan: null, checked: null,
+    input, base: '', branch: '', policy: unread, policyVersion: '', goals: [], vision: null, strategy: null, plan: null, checked: null,
     feedback: [], from: '', verified: null, checks: null, review: null, plans: 0, rounds: 0, outcome: 'stopped', reason: '',
   }),
   initial: 'recording',
@@ -301,8 +304,8 @@ const machine = setup({
             candidate: context.base,
             base: context.base,
             goals: context.goals,
-            vision: context.vision ? 'docs/vision.md' : null,
-            strategy: context.strategy ? 'docs/strategy.md' : null,
+            vision: context.vision === null ? null : 'docs/vision.md',
+            strategy: context.strategy === null ? null : 'docs/strategy.md',
             correct: context.feedback,
           },
           permissions: ['read'],
@@ -392,6 +395,8 @@ const machine = setup({
             title: context.plan?.title ?? '',
             protected: ['docs/specs/**', ...(context.plan?.setup === true ? [] : [...SETUP, ...context.policy.setup])],
             plan: context.plan,
+            goal: context.checked?.goal ?? null,
+            referred: context.checked?.referred ?? [],
             correct: context.feedback,
           },
           permissions: ['read', 'write'],
@@ -475,6 +480,7 @@ const machine = setup({
             base: context.base,
             plan: context.plan,
             goal: context.checked?.goal ?? null,
+            referred: context.checked?.referred ?? [],
             commits: context.verified?.commits ?? [],
             files: context.verified?.files ?? [],
             checks: context.checks?.results ?? [],
@@ -519,11 +525,13 @@ const machine = setup({
       description: 'integrates the candidate that was accepted into the base, and removes the branch of the change',
       entry: {
         type: 'integrate',
-        params: ({ context }) => ({ baseName: context.input.base, base: context.base, candidate: context.verified?.candidate ?? '', branch: context.branch }),
+        params: ({ context }) => ({ baseName: context.input.base, base: context.base, candidate: context.verified?.candidate ?? '', branch: context.branch, policy: POLICY_PATH }),
       },
       on: {
         'change.integrated': { target: 'integrated', description: 'integrated' },
         'base.moved': [
+          // The run follows the policy of the base it recorded. It does not go on, or integrate, under a policy the base no longer has.
+          { guard: 'policyChanged', ...stop('The policy of this flow changed on the base while the change was under way, so the run cannot go on under the policy it recorded.'), description: 'the base moved, and its policy changed' },
           {
             guard: 'upToDate',
             target: 'verifying',
@@ -536,7 +544,7 @@ const machine = setup({
     },
     discarding: {
       description: 'removes the branch of the change',
-      entry: { type: 'discard', params: ({ context }) => ({ branch: context.branch }) },
+      entry: { type: 'discard', params: ({ context }) => ({ branch: context.branch, reason: context.reason }) },
       on: {
         'work.discarded': [
           { guard: 'rejectedByJudge', target: 'rejected', description: 'a judge rejected it' },

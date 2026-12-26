@@ -14,7 +14,7 @@ Given a run that waits for the plan to be approved, when anything but the judge'
 
 ### CHANGE-003: A judge is given the whole basis for the plan
 
-Given a plan that holds, when a judge is asked to approve it, then the request holds the request for the change, the plan with every criterion and alternative, the goal it serves with its title and text, and each criterion and decision record it refers to with its title and text.
+Given a plan that holds, when a judge is asked to approve it, then the request holds the request for the change, the plan with every criterion and alternative, the goal it serves with its title and text, the text of the vision and of the strategy, and each criterion and decision record it refers to with its title and text. The implementer and the reviewer are given the goal and what the plan refers to written out as well.
 
 ### CHANGE-004: A plan that names what the project does not have goes back
 
@@ -46,7 +46,7 @@ Given work in which a new criterion is named by no test, when the runtime verifi
 
 ### CHANGE-011: A failing check sends the work back, and the limit stops the run
 
-Given work on which a required check fails, when rounds are left, then the implementer gets the output of the check. When the rounds of the policy are used, the run ends as stopped, the base is unchanged and the branch of the change is removed.
+Given work on which a required check fails, when rounds are left, then the implementer gets the output of the check. When the rounds of the policy are used, the run ends as stopped, the base is unchanged and the branch of the change is removed. A run that stops says why in its last event, and the command prints it.
 
 ### CHANGE-012: The workers correct faults between themselves, up to the limit
 
@@ -71,3 +71,12 @@ Given an accepted result and uncommitted work of the user in a file the change t
 ### CHANGE-017: A run ends cleanly
 
 Given a rejected plan, when the run ends, then nothing in the repository is changed. Given a run that was interrupted after the base was moved and before that was recorded, when it is taken up, then it ends as integrated without integrating twice.
+
+### CHANGE-018: A run does not go on under a policy the base no longer has
+
+Given an accepted result and a base on which the policy of the flow changed meanwhile, when the runtime integrates, then the run ends as stopped with the reason, the base is unchanged and the branch of the change is removed.
+
+### CHANGE-019: The integration check verifies the log of a change
+
+Given the log of a change in the candidate, when the integration check runs, then what the log says about the policy, the commits, the files and the content is compared with the repository, and a log that says otherwise does not let the candidate be integrated.
+

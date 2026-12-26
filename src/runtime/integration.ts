@@ -89,11 +89,13 @@ function checkLog(
     const facts = { content: integrated.content, policyVersion: blobAt(repository, integrated.base, policyPath) };
     const check = checkRun(known.flow, entries, facts);
     if (check.state === null) return check;
-    const recorded = entries.flatMap((entry) =>
-      entry.event.type === 'candidate.recorded'
-        ? verifyCandidate(repository, policyPath, entry.event).map((problem) => `Entry ${entry.seq}: ${problem}`)
-        : [],
-    );
+    // What a log says about the repository is compared with the repository, whichever flow recorded it.
+    const verify = (event: FlowEvent): string[] =>
+      event.type === 'candidate.recorded' ? verifyCandidate(repository, policyPath, event)
+      : event.type === 'base.recorded' ? verifyBase(repository, policyPath, event)
+      : event.type === 'work.verified' ? verifyWork(repository, event)
+      : [];
+    const recorded = entries.flatMap((entry) => verify(entry.event).map((problem) => `Entry ${entry.seq}: ${problem}`));
     return { problems: [...check.problems, ...recorded], binding: check.binding };
   } catch (error) {
     return { problems: [messageOf(error)], binding: null };
@@ -116,6 +118,31 @@ function verifyCandidate(repository: string, policyPath: string, event: FlowEven
     return problems;
   } catch {
     return ['the recorded commits or the policy cannot be read from the repository'];
+  }
+}
+
+/** Compares what a `base.recorded` event of the change flow says about the policy with the base it names. */
+function verifyBase(repository: string, policyPath: string, event: FlowEvent): string[] {
+  const { base, policy, policyVersion } = event;
+  try {
+    if (blobAt(repository, String(base), policyPath) !== policyVersion) return ['the policy version is not the one the recorded base holds'];
+    return isDeepStrictEqual(policy, JSON.parse(git(repository, ['cat-file', 'blob', String(policyVersion)]))) ? [] : ['the policy is not what the recorded base holds'];
+  } catch {
+    return ['the recorded base or its policy cannot be read from the repository'];
+  }
+}
+
+/** Compares what a `work.verified` event of the change flow says about a candidate with the repository. */
+function verifyWork(repository: string, event: FlowEvent): string[] {
+  const { base, candidate, content, commits, files } = event;
+  try {
+    const problems: string[] = [];
+    if (contentOf(repository, String(candidate)) !== content) problems.push('the content is not that of the recorded candidate');
+    if (!isDeepStrictEqual(commits, commitsOf(repository, String(base), String(candidate)))) problems.push('the commits are not the ones of the recorded candidate');
+    if (!isDeepStrictEqual(files, changedFiles(repository, String(base), String(candidate)))) problems.push('the files are not the ones the candidate changes');
+    return problems;
+  } catch {
+    return ['the recorded commits cannot be read from the repository'];
   }
 }
 

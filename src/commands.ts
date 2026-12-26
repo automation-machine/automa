@@ -162,7 +162,7 @@ async function advance(context: Context, run: Run): Promise<number> {
   context.print(`The run ended as ${state}.`);
   const last = readLog(join(repository, RUNS_DIRECTORY, `${run.id}.jsonl`)).entries.at(-1)?.event;
   // A run that could not do what it was started for says why in its last event.
-  if (last !== undefined && last.type.endsWith('.unavailable') && typeof last.reason === 'string') context.print(last.reason);
+  if (last !== undefined && last.type !== 'decision.answered' && typeof last.reason === 'string' && last.reason !== '') context.print(last.reason);
   const accepts = flows[run.flow.machine.id]?.policy != null;
   if (state === run.flow.accepted.state && accepts) {
     context.print(`Commit ${RUNS_DIRECTORY}/${run.id}.jsonl so the integration check can read it.`);

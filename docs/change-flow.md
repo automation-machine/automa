@@ -146,7 +146,7 @@ Every worker of the flow is asked for [suggestions](glossary.md#running-a-flow) 
 
 ## Hard cases
 
-Each is a test with simulated workers, in `test/change.test.ts` and `test/writing.test.ts`, before a real agent runs the flow. The cases of [the first trial](strategy.md#the-first-trial) also apply.
+Each is a test with simulated workers, in `test/change.test.ts` and `test/writing.test.ts`, before a real agent runs the flow. The request without arguments is refused by the kernel for every flow, and `test/run-log-schema.test.ts` has that case. The cases of [the first trial](strategy.md#the-first-trial) also apply.
 
 | Case | Expected behavior |
 |---|---|
@@ -163,6 +163,7 @@ Each is a test with simulated workers, in `test/change.test.ts` and `test/writin
 | The plan is revised after an approval | The earlier approval does not apply |
 | Two changes use the same acceptance ID | The second is refused before it is integrated: the run stops, and its branch is removed |
 | The base moves while the change is under way | The checks and the review run again on the updated candidate |
+| The base moves, and its policy of the flow changed | The run stops: it does not go on under a policy the base no longer has |
 | The process stops while an agent writes | Nothing reaches the repository. The aim is that the agent goes on from the work it had done; today the task is given again from the start |
 | A change edits the vision or a goal under an `auto` policy | The owner is asked |
 | A plan names a goal that does not exist | The plan is refused before a judge is asked |

@@ -1,10 +1,12 @@
 // The change flow with simulated workers: the hard cases of docs/change-flow.md.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { answerDecision, EventRefused, pendingDecision } from '../src/kernel/run.ts';
-import { ada, changeScene, faulty, fine, goodWork, plan } from './helpers/change-scene.ts';
+import { flows } from '../src/flows/index.ts';
+import { checkIntegration } from '../src/runtime/integration.ts';
+import { ada, changePolicy, changeScene, faulty, fine, goodWork, plan } from './helpers/change-scene.ts';
 import type { Edit } from './helpers/change-scene.ts';
 import { eventsIn, typesIn } from './helpers/scene.ts';
 
@@ -66,7 +68,9 @@ test('CHANGE-003: a judge is given the whole basis for the plan: the goal, the c
   assert.match(evidence.referred[1].text, /An export is a text file\./);
   assert.equal(evidence.plan.criteria[0].text, 'Given a month without invoices, when it is exported, then the file has no lines.');
   assert.deepEqual(evidence.plan.alternatives[0].against, ['An empty month is then not empty.']);
-  assert.deepEqual(evidence.frame, { vision: 'docs/vision.md', strategy: 'The project has no strategy.' });
+  // The texts the plan is held against are written out, not named by their paths.
+  assert.equal(evidence.vision, '# Vision\n\nMonth end without waiting.\n');
+  assert.equal(evidence.strategy, 'The project has no strategy.');
   assert.deepEqual(request?.risks, []);
 });
 
@@ -114,7 +118,7 @@ test('CHANGE-006: a project without a vision and goals can use the flow, and the
 
   const request = pendingDecision(scene.run);
   assert.equal(evidenceOf(request).goal, 'The project has no goals, so there was nothing to hold the plan against.');
-  assert.deepEqual(evidenceOf(request).frame, { vision: 'The project has no vision.', strategy: 'The project has no strategy.' });
+  assert.equal(evidenceOf(request).vision, 'The project has no vision.');
   assert.deepEqual(request?.risks, []);
 
   answerDecision(scene.run, ada('approve'));
@@ -360,4 +364,76 @@ test('CHANGE-017: a rejected plan changes nothing, and a run that was interrupte
   assert.equal(scene.run.snapshot().value, 'integrated');
   assert.equal(scene.repository.git('rev-parse', 'main'), candidate);
   assert.equal(scene.has(`refs/heads/${scene.branch}`), false);
+});
+
+test('CHANGE-003: the implementer and the reviewer are given what the plan refers to, written out', async () => {
+  const scene = changeScene();
+  await approved(scene);
+  await scene.steps({ implementer: [goodWork], reviewer: [fine] });
+
+  for (const task of scene.tasks.slice(1)) {
+    assert.deepEqual((task.inputs.referred as { id: string; title: string }[]).map(({ id, title }) => `${id}: ${title}`), ['EXPORT-001: Every invoice of the month is in the file']);
+    assert.equal((task.inputs.goal as { title: string }).title, 'The month end takes a day');
+  }
+});
+
+test('CHANGE-005: a new acceptance ID that is not above the numbers the prefix has had goes back', async () => {
+  const scene = changeScene({ policy: { attempts: 1 } });
+  scene.repository.write('docs/specs/export.md', `${readFileSync(join(scene.repository.directory, 'docs/specs/export.md'), 'utf8')}\n### EXPORT-003: The file is named after the month\n\nIt holds.\n`);
+  scene.repository.commit('A third criterion');
+
+  await scene.steps({ planner: [plan()] });
+
+  assert.equal(scene.run.snapshot().value, 'stopped');
+  assert.match((eventsIn(scene.file)[3]?.problems as string[]).join('\n'), /EXPORT-002/);
+});
+
+test('CHANGE-011: a run that stops says why in its last event', async () => {
+  const scene = changeScene({ policy: { attempts: 1 } });
+  await approved(scene);
+
+  await scene.steps({ implementer: [(put) => put('value.txt', 'broken\n')] });
+
+  assert.equal(scene.run.snapshot().value, 'stopped');
+  assert.equal(eventsIn(scene.file).at(-1)?.reason, 'A new criterion still has no test that names it, and the rounds the policy allows are used.');
+});
+
+test('CHANGE-018: when the base moves and the policy of the flow changed on it, the run stops and integrates nothing', async () => {
+  const scene = changeScene({ policy: { acceptance: { mode: 'ask', judges: ['person'] } } });
+  await approved(scene);
+  await scene.steps({ implementer: [goodWork], reviewer: [fine] });
+  // Meanwhile the project asks for another check.
+  scene.repository.write('.automa/policies/change.json', JSON.stringify({ ...changePolicy, checks: [...changePolicy.checks, { name: 'more', run: 'node more.mjs', timeoutMs: 1000 }] }));
+  const moved = scene.repository.commit('Require another check');
+  answerDecision(scene.run, ada('accept'));
+
+  assert.equal(await scene.steps(), 'done');
+
+  assert.equal(scene.run.snapshot().value, 'stopped');
+  assert.match(String(eventsIn(scene.file).at(-1)?.reason), /^The policy of this flow changed on the base/);
+  assert.equal(scene.repository.git('rev-parse', 'main'), moved);
+  assert.equal(scene.has(`refs/heads/${scene.branch}`), false);
+});
+
+test('CHANGE-019: the integration check compares what the log of a change says about the policy and the candidate with the repository', async () => {
+  const scene = changeScene();
+  await approved(scene);
+  await scene.steps({ implementer: [goodWork], reviewer: [fine] });
+  const { repository } = scene;
+  const commitLog = (text: string) => {
+    writeFileSync(scene.file, text);
+    repository.git('add', '--force', '.automa/runs');
+    return repository.commit('Keep the log');
+  };
+  const log = readFileSync(scene.file, 'utf8');
+  const check = () => checkIntegration({ repository: repository.directory, flows, candidate: 'main', base: scene.base });
+
+  commitLog(log);
+  assert.deepEqual(check().problems, []);
+
+  // A log that says the policy required no check, everywhere it names the policy.
+  commitLog(log.replaceAll(JSON.stringify(changePolicy.checks), '[]'));
+  const tampered = check();
+  assert.equal(tampered.accepted, null);
+  assert.match(tampered.logs[0]?.problems.join('\n') ?? '', /the policy is not what the recorded base holds|does not replay/);
 });

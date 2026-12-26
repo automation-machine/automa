@@ -43,6 +43,10 @@ function has(repository: string, commit: string, path: string): boolean {
   return git(repository, ['ls-tree', '--name-only', commit, '--', path]).trim() !== '';
 }
 
+function textAt(repository: string, commit: string, path: string): string | null {
+  return has(repository, commit, path) ? git(repository, ['cat-file', 'blob', `${commit}:${path}`]) : null;
+}
+
 function specsAt(repository: string, commit: string): { specs: Spec[]; problems: string[] } {
   const parsed = files(repository, commit, SPECS_DIRECTORY).filter(({ path }) => path.endsWith('.md')).map(({ path, text }) => parseSpec(path, text));
   return { specs: parsed.map(({ spec }) => spec), problems: parsed.flatMap(({ problems }) => problems) };
@@ -65,9 +69,9 @@ export function baseRecorded<Policy extends z.ZodType>(policy: Policy) {
     policyVersion: z.string(),
     /** The goals of the project, by the name of their file. Empty when the project has none. */
     goals: z.array(z.strictObject({ id: z.string(), title: z.string() })),
-    /** Whether the project has a vision and a strategy in the known places. */
-    vision: z.boolean(),
-    strategy: z.boolean(),
+    /** The vision and the strategy of the project, as the base holds them, or null when it has none. A plan is held against them. */
+    vision: z.string().nullable(),
+    strategy: z.string().nullable(),
   });
 }
 
@@ -94,8 +98,8 @@ export function recordBase(repository: string): Performer {
       branch: `${WORK_BRANCHES}${key.slice(0, key.lastIndexOf(':'))}`,
       ...readPolicy(repository, base, names.policy),
       goals,
-      vision: has(repository, base, 'docs/vision.md'),
-      strategy: has(repository, base, 'docs/strategy.md'),
+      vision: textAt(repository, base, 'docs/vision.md'),
+      strategy: textAt(repository, base, 'docs/strategy.md'),
     };
   };
 }
@@ -277,22 +281,28 @@ export function verifyWork(repository: string): Performer {
 
 // --- Integration ---
 
-const IntegrateParams = z.strictObject({ baseName: z.string().min(1), base: z.string().min(1), candidate: z.string().min(1), branch: z.string().min(1) });
+const IntegrateParams = z.strictObject({ baseName: z.string().min(1), base: z.string().min(1), candidate: z.string().min(1), branch: z.string().min(1), policy: z.string().min(1) });
 
 export const changeIntegrated = z.strictObject({ baseName: z.string(), commit: z.string() });
 /** The base moved while the change was under way. `candidate` is the change brought up to date, or null when Git could not do it. */
-export const baseMoved = z.strictObject({ base: z.string(), candidate: z.string().nullable(), reason: z.string() });
+export const baseMoved = z.strictObject({
+  base: z.string(),
+  candidate: z.string().nullable(),
+  /** The identifier of the policy as the new base holds it. A run does not go on under a policy the base no longer has. */
+  policyVersion: z.string(),
+  reason: z.string(),
+});
 
 export const integrateEffect = { integrate: (_: unknown, _params: z.infer<typeof IntegrateParams>): void => {} };
 
 export function integrateChange(repository: string): Performer {
   return (params) => {
-    const { baseName, base, candidate, branch } = IntegrateParams.parse(params);
+    const { baseName, base, candidate, branch, policy } = IntegrateParams.parse(params);
     const ref = `refs/heads/${baseName}`;
     const current = resolveCommit(repository, baseName);
     // An attempt that was interrupted after it moved the branch has already integrated.
     if (current !== candidate) {
-      if (current !== base) return broughtUpToDate(repository, current, candidate, branch);
+      if (current !== base) return { ...broughtUpToDate(repository, current, candidate, branch), policyVersion: readPolicy(repository, current, policy).policyVersion };
       if (checkedOut(repository) === ref) {
         // The user's files are brought along. Git refuses when uncommitted work is in the way, and nothing is changed.
         try {
@@ -336,17 +346,18 @@ function stderrOf(error: unknown): string {
 
 // --- Giving a change up ---
 
-const DiscardParams = z.strictObject({ branch: z.string() });
+const DiscardParams = z.strictObject({ branch: z.string(), reason: z.string() });
 
-export const workDiscarded = z.strictObject({ branch: z.string() });
+/** `reason` says why the change was given up, for whoever reads how the run ended. */
+export const workDiscarded = z.strictObject({ branch: z.string(), reason: z.string() });
 
 export const discardEffect = { discard: (_: unknown, _params: z.infer<typeof DiscardParams>): void => {} };
 
 export function discardWork(repository: string): Performer {
   return (params) => {
-    const { branch } = DiscardParams.parse(params);
+    const { branch, reason } = DiscardParams.parse(params);
     // A run that ends before it recorded its base has made no branch.
     if (branch !== '') removeWork(repository, branch);
-    return { type: 'work.discarded', branch };
+    return { type: 'work.discarded', branch, reason };
   };
 }

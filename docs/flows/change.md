@@ -50,6 +50,7 @@ flowchart TB
   accepting -- "change" --> implementing
   accepting -- "reject" --> discarding
   integrating -- "integrated" --> integrated
+  integrating -- "the base moved, and its policy changed" --> discarding
   integrating -- "the base moved: the acceptance does not apply, and the checks and the review run again" --> verifying
   integrating -- "the base moved, and the two cannot be brought together" --> discarding
   discarding -- "a judge rejected it" --> rejected
