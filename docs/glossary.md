@@ -27,7 +27,7 @@ Example: in a team of three, an agent implements a change (worker), a colleague 
 | Step | One state of a workflow in which something is done: a task for a worker, a check or a wait for a judge. |
 | Transition | The move from one state of a flow to the next. Only the runtime authorizes and records it. |
 | Control point | A step where the flow waits for a judge. |
-| Decision request | What a judge decides from: a title, a question, the options with their effects and the arguments for and against each, evidence, risks and a recommendation, with the goals it concerns. |
+| Decision request | What a judge decides from: a title, a question, the options with their effects and the arguments for and against each, evidence, risks and a recommendation when the runtime has one, with the goals it concerns. |
 | Policy | The settings of a flow that a project chooses: who judges each control point, which checks are required, and the limits on attempts, time and cost. |
 
 ## Running a flow
@@ -42,7 +42,7 @@ Example: in a team of three, an agent implements a change (worker), a colleague 
 | Replay | Rebuilding the decisions of a run from its log, without calling a model or running a check again. |
 | Effect | What a step asks the runtime to do, such as handing a task to a worker. The runtime performs it and records the result as an event. |
 | Task | What the runtime hands a worker inside a step: an objective, inputs, permissions and the form of the result. |
-| Suggestion | What a worker says would make its kind of task go better: about the task, its inputs, the checks or the flow, and not about the candidate. The runtime asks for it with every result and keeps it in the log of the run. |
+| Suggestion | What a worker says would make its kind of task go better: about the task, its inputs, the checks or the flow, and not about the candidate. The runtime asks for it with every result and keeps it in the log of the run, and a judge decides whether the project acts on it. |
 | Adapter | The code that connects the runtime to one thing outside it: an agent harness, or a host. |
 | Host | Where a project's work is integrated and discussed, such as GitHub. A flow publishes a decision there. |
 

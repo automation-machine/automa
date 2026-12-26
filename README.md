@@ -25,6 +25,7 @@ npm run check
 | [The software stack](docs/architecture/stack.md) | The language, the dependencies and the tools, each with what it is used for |
 | [How the kernel runs a flow](docs/kernel.md) | The kernel as it is built so far: flows, effects, tasks, results and runs |
 | [The PR review flow](docs/flows/pr-review.md) | The first flow, as a diagram generated from its code |
+| [The suggestion flow](docs/flows/suggestion.md) | The flow in which a judge decides a suggestion a worker made about the process |
 | [The commands](docs/commands.md) | What a person types to start a run, answer a decision request and check a candidate |
 | [The harness adapters](docs/adapters.md) | How an agent in Claude Code or OpenCode takes a worker role, and what the runtime does around it |
 | [The integration check](docs/integration-check.md) | The command a project runs before a candidate is integrated, with an example for GitHub Actions |

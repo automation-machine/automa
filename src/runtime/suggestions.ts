@@ -5,7 +5,9 @@
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';
+import { DECISION_ANSWERED } from '../kernel/decision.ts';
 import { readLog } from '../kernel/log.ts';
+import type { Performer } from '../kernel/runner.ts';
 import { RUNS_DIRECTORY } from './runs.ts';
 
 /** The field a flow puts in the result of a task to ask for suggestions. */
@@ -31,7 +33,12 @@ export type Suggestion = {
   role: string | null;
   title: string;
   text: string;
+  /** What a judge decided, the run that waits for a judge, or null when nobody was asked. */
+  decided: { option: string; by: string; reason: string; run: string } | { waiting: string } | null;
 };
+
+/** The flow in which a judge decides a suggestion. Its runs are read here to tell what was decided. */
+const SUGGESTION_FLOW = 'suggestion';
 
 /**
  * The suggestions in the logs of a repository, oldest run first. A log is
@@ -41,6 +48,7 @@ export type Suggestion = {
 export function suggestionsIn(repository: string): { suggestions: Suggestion[]; unread: string[] } {
   const directory = join(repository, RUNS_DIRECTORY);
   const found: Suggestion[] = [];
+  const decided = new Map<string, NonNullable<Suggestion['decided']>>();
   const unread: string[] = [];
   const files = existsSync(directory) ? readdirSync(directory).filter((file) => file.endsWith('.jsonl')) : [];
   for (const file of files) {
@@ -53,21 +61,80 @@ export function suggestionsIn(repository: string): { suggestions: Suggestion[]; 
       continue;
     }
     const flow = String(entries[0]?.event.flow ?? '');
+    if (flow === SUGGESTION_FLOW) {
+      const about = entries.find((entry) => entry.event.type === 'suggestion.read')?.event.suggestion;
+      const answer = entries.find((entry) => entry.event.type === DECISION_ANSWERED)?.event;
+      if (typeof about === 'string') {
+        const by = (answer?.by as { name?: unknown } | undefined)?.name;
+        decided.set(about, answer === undefined ? { waiting: run } : { option: String(answer.option), by: String(by), reason: String(answer.reason), run });
+      }
+      continue;
+    }
     for (const entry of entries) {
       // Only the result of a task holds suggestions. A decision repeats them as evidence, and they are counted once.
       if (entry.event.worker === undefined) continue;
       const parsed = suggestions.safeParse(entry.event.suggestions);
       if (!parsed.success) continue;
       parsed.data.forEach(({ title, text }, index) => {
-        found.push({ id: `${run.slice(0, 8)}:${entry.seq}.${index + 1}`, run, flow, at: entry.at, role: roleOf(entry.event.type), title, text });
+        found.push({ id: `${run.slice(0, 8)}:${entry.seq}.${index + 1}`, run, flow, at: entry.at, role: roleOf(entry.event.type), title, text, decided: null });
       });
     }
   }
-  found.sort((one, other) => one.at.localeCompare(other.at) || one.id.localeCompare(other.id));
+  for (const suggestion of found) suggestion.decided = decided.get(suggestion.id) ?? null;
+  // Within a run, the order is that of the events and of the list in each.
+  found.sort((one, other) => one.at.localeCompare(other.at) || one.run.localeCompare(other.run) || place(one) - place(other));
   return { suggestions: found, unread: unread.sort() };
+}
+
+/** Where a suggestion stands in its run: the number of its event, then its place in the event. */
+function place({ id }: Suggestion): number {
+  const [seq = '0', index = '0'] = id.slice(id.indexOf(':') + 1).split('.');
+  return Number(seq) * 1000 + Number(index);
 }
 
 /** The role behind the result of a task, from the name of its event: `review.returned` comes from a reviewer. */
 function roleOf(type: string): string | null {
   return type === 'review.returned' ? 'reviewer' : null;
+}
+
+/** The fields of the event that holds a suggestion a judge is asked about. */
+export const suggestionRead = z.strictObject({
+  /** The name of the suggestion. */
+  suggestion: z.string(),
+  /** The run and the flow it came from, and the role of the worker that made it. The worker is not named. */
+  run: z.string(),
+  flow: z.string(),
+  role: z.string().nullable(),
+  at: z.string(),
+  title: z.string(),
+  text: z.string(),
+});
+
+/** The fields of the event that says why a suggestion cannot be decided. */
+export const suggestionUnavailable = z.strictObject({ suggestion: z.string(), reason: z.string() });
+
+const Params = z.strictObject({ suggestion: z.string().min(1) });
+
+/** The effect by which a state asks for a suggestion to be read. */
+export const suggestionEffect = {
+  suggestion: (_: unknown, _params: z.infer<typeof Params>): void => {},
+};
+
+/** Reads a suggestion from the logs of the repository, for a judge to decide. A suggestion is decided once. */
+export function readSuggestion(repository: string): Performer {
+  return (params) => {
+    const { suggestion: name } = Params.parse(params);
+    const unavailable = (reason: string) => ({ type: 'suggestion.unavailable', suggestion: name, reason });
+    const found = suggestionsIn(repository).suggestions.find(({ id }) => id === name);
+    if (found === undefined) return unavailable(`No run in ${RUNS_DIRECTORY}/ holds a suggestion with this name.`);
+    if (found.decided !== null) {
+      return unavailable(
+        'waiting' in found.decided
+          ? `The run ${found.decided.waiting} already waits for a judge to decide it.`
+          : `It was decided in the run ${found.decided.run}: ${found.decided.option}.`,
+      );
+    }
+    const { id, run, flow, role, at, title, text } = found;
+    return { type: 'suggestion.read', suggestion: id, run, flow, role, at, title, text };
+  };
 }

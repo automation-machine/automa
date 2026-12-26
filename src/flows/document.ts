@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { diagram } from '../kernel/diagram.ts';
 import { workers } from '../runtime/workers.ts';
 import { POLICY_PATH, policy, prReview } from './pr-review.ts';
+import { suggestion } from './suggestion.ts';
 
 export function documents(): Record<string, string> {
   const { machine } = prReview;
@@ -23,6 +24,19 @@ export function documents(): Record<string, string> {
       'The reviewer reports findings. A finding is a fault, when something is wrong and should be corrected before the candidate is integrated, or a remark, for anything else worth saying. Only a fault is a risk: it turns the recommendation to reject and keeps the policy from deciding. Remarks are shown to the judge and change nothing.',
       '',
       `A project sets the policy of this flow in \`${POLICY_PATH}\`. The run reads it from the base, never from the candidate. [pr-review-policy.schema.json](../formats/pr-review-policy.schema.json) describes the file.`,
+      '',
+    ].join('\n'),
+    'docs/flows/suggestion.md': [
+      '<!-- Generated from src/flows/suggestion.ts by `npm run docs`. Do not edit. -->',
+      '# The suggestion flow',
+      '',
+      `${suggestion.machine.root.description ?? ''} Flow \`${suggestion.machine.id}\`, version ${suggestion.machine.version ?? '(none)'}.`,
+      '',
+      '```mermaid',
+      diagram(suggestion),
+      '```',
+      '',
+      'A suggestion is what a worker says would make its kind of task go better. The runtime recommends nothing, because it cannot tell a good suggestion from a poor one, so a judge is always asked, and a suggestion is decided once. [The commands](../commands.md#suggestions) shows how a suggestion is listed and decided, and [Suggestions](../specs/suggestions.md) states the behavior.',
       '',
     ].join('\n'),
     'docs/formats/pr-review-policy.schema.json': `${JSON.stringify({ title: 'The policy of the PR review flow', ...schema }, null, 2)}\n`,

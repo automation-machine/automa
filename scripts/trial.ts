@@ -81,6 +81,6 @@ if (request !== null) {
   console.log(`\nSummary: ${review.summary}`);
   for (const finding of review.findings) console.log(`- ${finding.severity} in ${finding.file}${finding.line === undefined ? '' : `:${finding.line}`}: ${finding.text}`);
   console.log(`\nRisks: ${JSON.stringify(request.risks)}`);
-  console.log(`Recommendation: ${request.recommendation.option}. ${request.recommendation.reason}`);
+  console.log(`Recommendation: ${request.recommendation?.option}. ${request.recommendation?.reason}`);
 }
 console.log(`\nLog: ${file}`);

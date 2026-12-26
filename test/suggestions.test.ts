@@ -1,10 +1,14 @@
 // Suggestions: what a worker says about the process itself, kept in the log
 // of the run and found across runs.
 import assert from 'node:assert/strict';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { suggestions } from '../src/commands.ts';
-import { pendingDecision } from '../src/kernel/run.ts';
+import { answer, start, suggestions } from '../src/commands.ts';
+import { flows } from '../src/flows/index.ts';
+import { suggestion } from '../src/flows/suggestion.ts';
+import { openLog } from '../src/kernel/log.ts';
+import { pendingDecision, resumeRun } from '../src/kernel/run.ts';
+import { checkIntegration } from '../src/runtime/integration.ts';
 import type { WorkerTask } from '../src/kernel/runner.ts';
 import { suggestionsIn } from '../src/runtime/suggestions.ts';
 import { eventsIn, feature, scene } from './helpers/scene.ts';
@@ -92,7 +96,7 @@ test('SUGGEST-004: the command prints each suggestion, and says so when there is
   lines.length = 0;
   await made.steps(suggesting(missedSpec));
   assert.equal(suggestions(context), 0);
-  assert.match(lines.join('\n'), /^[0-9a-f]{8}:3\.1  Give the reviewer the spec\n  I had to search .*\n  From the reviewer of a pr-review run, \d{4}-\d{2}-\d{2}\.\n$/);
+  assert.match(lines.join('\n'), /^[0-9a-f]{8}:3\.1  Give the reviewer the spec\n  I had to search .*\n  From the reviewer of a pr-review run, \d{4}-\d{2}-\d{2}\.\n  Not decided\. Ask a judge with: automa start suggestion --suggestion [0-9a-f]{8}:3\.1\n$/);
 });
 
 test('SUGGEST-005: a log that cannot be read is named, and the suggestions of the other runs are still found', async () => {
@@ -104,4 +108,107 @@ test('SUGGEST-005: a log that cannot be read is named, and the suggestions of th
 
   assert.deepEqual(unread, ['00000000-broken']);
   assert.equal(found.length, 1);
+});
+
+// The suggestion flow: a judge decides a suggestion, through the commands a person types.
+async function reviewed(...made: unknown[]) {
+  const first = scene(feature, { approval: { mode: 'auto', judges: ['person'] } });
+  await first.steps(suggesting(...made));
+  const lines: string[] = [];
+  const context = { repository: first.repository.directory, print: (line: string) => lines.push(line) };
+  const text = () => lines.splice(0).join('\n');
+  const name = `${first.run.id.slice(0, 8)}:3.1`;
+  return { ...first, context, text, name };
+}
+
+const runOf = (text: string) => /Started run ([0-9a-f-]{36})/.exec(text)?.[1] ?? '';
+
+test('SUGGEST-006: a judge is given the whole suggestion and where it came from, and the worker is not named', async () => {
+  const { context, text, name, run } = await reviewed(missedSpec);
+
+  assert.equal(await start(context, 'suggestion', { suggestion: name }), 0);
+
+  const shown = text();
+  assert.match(shown, /Decision needed: Decide the suggestion: Give the reviewer the spec\nShould the project act on this suggestion\?/);
+  assert.match(shown, /title: Give the reviewer the spec\n\s+text: I had to search for the spec of the changed capability\. Name it in the inputs\./);
+  assert.match(shown, new RegExp(`run: ${run.id}\\n\\s+flow: pr-review\\n\\s+role: reviewer`));
+  assert.match(shown, /  accept: .*\n    \+ It comes from the reviewer of a pr-review run, .*\n    - Acting on it costs work/);
+  assert.equal(shown.includes('scripted') || shown.includes('simulated'), false);
+});
+
+test('SUGGEST-007: the runtime recommends nothing, and only a person can answer', async () => {
+  const { context, text, name } = await reviewed(missedSpec);
+  await start(context, 'suggestion', { suggestion: name });
+  const shown = text();
+  const id = runOf(shown);
+
+  assert.match(shown, /Recommendation: none\. The runtime has nothing to recommend from\./);
+  const request = pendingDecision(resumeRun(suggestion, openLog(`${context.repository}/.automa/runs/${id}.jsonl`)));
+  assert.equal(request?.recommendation, null);
+  assert.deepEqual(request?.judges, ['person']);
+});
+
+test('SUGGEST-008: the answer is recorded with what the judge saw, and the list shows it', async () => {
+  const { context, text, name } = await reviewed(missedSpec, slowChecks);
+  await start(context, 'suggestion', { suggestion: name });
+  const id = runOf(text());
+
+  suggestions(context);
+  assert.match(text(), new RegExp(`Waits for a judge\\. Answer with: automa answer ${id.slice(0, 8)} --option <accept\\|reject>`));
+
+  assert.equal(await answer(context, id, { option: 'accept', reason: 'Reviewers keep searching for the spec.', by: 'Ada' }), 0);
+  assert.match(text(), /The run ended as accepted\.\nCommit \.automa\/runs\/.*\.jsonl so the decision is kept with the repository\./);
+
+  const answered = eventsIn(`${context.repository}/.automa/runs/${id}.jsonl`).at(-1);
+  assert.equal(answered?.type, 'decision.answered');
+  assert.deepEqual((answered?.request as { evidence: { suggestion: { title: string } } }).evidence.suggestion.title, missedSpec.title);
+  assert.deepEqual(answered?.by, { kind: 'person', name: 'Ada' });
+
+  suggestions(context);
+  const listed = text();
+  assert.match(listed, /Give the reviewer the spec\n(  .*\n)*  Accepted by Ada: Reviewers keep searching for the spec\./);
+  assert.match(listed, /Run the type check first\n(  .*\n)*  Not decided\. Ask a judge with: automa start suggestion --suggestion [0-9a-f]{8}:3\.2/);
+});
+
+test('SUGGEST-008: a rejected suggestion is listed as rejected with the reason', async () => {
+  const { context, text, name } = await reviewed(missedSpec);
+  await start(context, 'suggestion', { suggestion: name });
+  const id = runOf(text());
+
+  assert.equal(await answer(context, id, { option: 'reject', reason: 'The spec is named in the diff already.', by: 'Ada' }), 1);
+  text();
+
+  suggestions(context);
+  assert.match(text(), /  Rejected by Ada: The spec is named in the diff already\./);
+});
+
+test('SUGGEST-009: a suggestion is decided once, and a name that no run holds is not decided at all', async () => {
+  const { context, text, name } = await reviewed(missedSpec);
+  await start(context, 'suggestion', { suggestion: name });
+  const id = runOf(text());
+
+  assert.equal(await start(context, 'suggestion', { suggestion: name }), 1);
+  assert.match(text(), new RegExp(`The run ended as stopped\\.\\nThe run ${id} already waits for a judge to decide it\\.`));
+
+  await answer(context, id, { option: 'accept', reason: 'Yes.', by: 'Ada' });
+  text();
+  assert.equal(await start(context, 'suggestion', { suggestion: name }), 1);
+  assert.match(text(), new RegExp(`It was decided in the run ${id}: accept\\.`));
+
+  assert.equal(await start(context, 'suggestion', { suggestion: 'abcdef12:3.9' }), 1);
+  assert.match(text(), /No run in \.automa\/runs\/ holds a suggestion with this name\./);
+});
+
+test('SUGGEST-010: the run of a decided suggestion does not let a candidate be integrated', async () => {
+  const { context, text, name, repository, file } = await reviewed(missedSpec);
+  await start(context, 'suggestion', { suggestion: name });
+  await answer(context, runOf(text()), { option: 'accept', reason: 'Yes.', by: 'Ada' });
+  // The log of the review is left out, so the only log of the candidate is that of the decision.
+  rmSync(file);
+  repository.commit('Keep the decision');
+
+  const result = checkIntegration({ repository: repository.directory, flows, candidate: 'change', base: 'main' });
+
+  assert.equal(result.accepted, null);
+  assert.deepEqual(result.logs.map(({ problems }) => problems), [['The run follows the flow "suggestion", which accepts no candidate']]);
 });

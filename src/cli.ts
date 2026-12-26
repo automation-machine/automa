@@ -8,12 +8,13 @@ import { printable } from './render.ts';
 const usage = `Usage: automa <command> [--repository <directory>]
 
   start <flow> --<input> <value> ...   Start a run. For pr-review: --candidate <name> --base <name>.
+                                       For suggestion: --suggestion <name>.
   runs                                 List the runs and where each one stands.
   show [<run>]                         Show the decision request a run waits on.
   answer [<run>] --option <id> --reason <text> [--by <name>]
                                        Answer the decision request, and go on.
   resume [<run>]                       Take up a run that was interrupted.
-  suggestions                          List what workers suggested about the process, across the runs.
+  suggestions                          List what workers suggested about the process, and what was decided.
   check --base <name> [--candidate <name>]
                                        Check that a candidate may be integrated into the base.
 

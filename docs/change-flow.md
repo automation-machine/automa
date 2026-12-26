@@ -140,7 +140,7 @@ A project improves its [setup](glossary.md#projects-and-documentation) through a
 
 ## What a run teaches
 
-Every worker of the flow is asked for [suggestions](glossary.md#running-a-flow) with its result, as the reviewer of the PR review flow is: what in the task, its inputs, the checks or the flow would make the work go better. The runtime keeps them in the log, and `automa suggestions` lists them across runs ([the commands](commands.md#suggestions)). A judge decides which to act on, and an accepted suggestion becomes a change to the setup. A project that uses Automa gets the same, because the suggestions are part of the flows it runs.
+Every worker of the flow is asked for [suggestions](glossary.md#running-a-flow) with its result, as the reviewer of the PR review flow is: what in the task, its inputs, the checks or the flow would make the work go better. The runtime keeps them in the log, and `automa suggestions` lists them across runs ([the commands](commands.md#suggestions)). A judge decides each in [the suggestion flow](flows/suggestion.md) ([DR-0025: A judge decides each suggestion in a flow](decisions/DR-0025-a-judge-decides-each-suggestion-in-a-flow.md)), and an accepted suggestion becomes a change to the setup. A project that uses Automa gets the same, because the suggestions are part of the flows it runs.
 
 ## Hard cases
 

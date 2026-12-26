@@ -14,7 +14,7 @@ import { changedFiles, commitsOf, contentOf, logFilesAt, RUNS_DIRECTORY } from '
 export type IntegrationOptions = {
   repository: string;
   /** The flows a run may follow, by identifier, each with the path of its policy. */
-  flows: Record<string, { flow: Flow; policy: string }>;
+  flows: Record<string, { flow: Flow; policy: string | null }>;
   /** The names of what is integrated and of what it is integrated into. */
   candidate: string;
   base: string;
@@ -81,13 +81,15 @@ function checkLog(
   const id = String(entries[0]?.event.flow);
   const known = Object.hasOwn(flows, id) ? flows[id] : undefined;
   if (known === undefined) return { problems: [`The run follows the flow "${id}", which is not one this check knows`], binding: null };
+  if (known.policy === null) return { problems: [`The run follows the flow "${id}", which accepts no candidate`], binding: null };
+  const policyPath = known.policy;
   try {
-    const facts = { content: integrated.content, policyVersion: blobAt(repository, integrated.base, known.policy) };
+    const facts = { content: integrated.content, policyVersion: blobAt(repository, integrated.base, policyPath) };
     const check = checkRun(known.flow, entries, facts);
     if (check.state === null) return check;
     const recorded = entries.flatMap((entry) =>
       entry.event.type === 'candidate.recorded'
-        ? verifyCandidate(repository, known.policy, entry.event).map((problem) => `Entry ${entry.seq}: ${problem}`)
+        ? verifyCandidate(repository, policyPath, entry.event).map((problem) => `Entry ${entry.seq}: ${problem}`)
         : [],
     );
     return { problems: [...check.problems, ...recorded], binding: check.binding };

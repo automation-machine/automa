@@ -19,7 +19,7 @@ A judge is whoever decides at a control point: a person, a judge agent or a poli
 
 **A control point is a state of the flow in which the runtime waits.** The runtime creates a decision request and takes no further step until an answer arrives as an event.
 
-**A decision request holds what a judge needs to decide without the conversation:** what is asked, the options with the effect of each, the evidence, the risks and a recommendation with its reason. It names the goals the decision concerns and carries the parts of the vision and the strategy that bear on it ([DR-0011: Durable documentation in known places](DR-0011-durable-documentation-in-known-places.md)). [How the kernel runs a flow](../kernel.md#a-control-point) describes the request and the answer as they are built.
+**A decision request holds what a judge needs to decide without the conversation:** what is asked, the options with the effect of each, the evidence, the risks and a recommendation with its reason. A request has no recommendation when the runtime has nothing to recommend from, as for a suggestion a worker made (added on December 26, 2026), and then a judge is asked in every mode. It names the goals the decision concerns and carries the parts of the vision and the strategy that bear on it ([DR-0011: Durable documentation in known places](DR-0011-durable-documentation-in-known-places.md)). [How the kernel runs a flow](../kernel.md#a-control-point) describes the request and the answer as they are built.
 
 **The request carries the whole basis for the decision.** Added on December 25, 2026. A judge, and an agent most of all, knows only what the request says. An agent that has to guess what a reference stands for may guess wrongly and still answer with confidence.
 

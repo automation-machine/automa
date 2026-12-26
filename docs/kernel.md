@@ -118,7 +118,7 @@ A control point is a state that asks for a decision. Its decision request is wha
 | `options` | The choices, each with what follows from it, what speaks for it (`for`) and what speaks against it (`against`). A request with an option that lacks either is refused |
 | `evidence` | What the run established: for a review, the commits with their titles, the files, the review, the results of the checks and the policy that was followed. The request names the exact commits, and the runtime reads the changes from Git for whoever decides |
 | `risks` | What could be wrong with trusting the evidence, such as a fault the reviewer reports or a candidate that changes the test basis. A remark of the reviewer is evidence and not a risk |
-| `recommendation` | One of the options, with the reason |
+| `recommendation` | One of the options, with the reason, or nothing when the runtime has nothing to recommend from |
 | `binding` | What the answer is bound to: the content of the candidate and the policy |
 | `mode`, `judges` | From the policy: whether a judge is asked, and who may answer |
 
@@ -131,7 +131,7 @@ The request is not stored on its own. It is what the current state asks for, so 
 - the kind of judge is not one the policy names, or
 - it has no reason.
 
-**The policy answers only in `auto` mode, and only a request that lists no risk.** It takes the recommendation and is recorded like any other judge, as the kind `policy`. A request with a risk waits for a judge in either mode.
+**The policy answers only in `auto` mode, and only a request that lists no risk.** It takes the recommendation and is recorded like any other judge, as the kind `policy`. A request with a risk waits for a judge in either mode, and so does a request without a recommendation.
 
 **An approval is confirmed before it counts.** After an approval, the flow records the candidate again. If the content of the candidate or the policy is no longer what the judge approved, the approval does not apply: the run goes back to the checks and the review with the new candidate, and the log keeps the earlier answer with the request it was given for.
 
@@ -206,7 +206,7 @@ A simulated worker returns what a script says, turn by turn. The tests use it to
 | `src/runtime/checks.ts` | Running the checks |
 | `src/runtime/host.ts` | Publishing a decision to the host |
 | `src/runtime/workspace.ts` | A worker that reads a candidate through an agent harness |
-| `src/runtime/suggestions.ts` | The suggestions a worker gives with a result, and finding them across the logs |
+| `src/runtime/suggestions.ts` | The suggestions a worker gives with a result, finding them across the logs, and reading one for a judge |
 | `src/runtime/writing.ts` | A worker that writes through an agent harness, and the commit the runtime makes of its changes |
 | `src/adapters/` | The adapters for Claude Code, OpenCode and GitHub |
 | `src/runtime/runs.ts` | Where the logs are kept, and the content of a candidate |
@@ -220,4 +220,5 @@ A simulated worker returns what a script says, turn by turn. The tests use it to
 | `src/cli.ts` | The command line |
 | `src/runtime/simulated-host.ts` | The simulated host |
 | `src/flows/pr-review.ts` | The PR review flow and its policy |
+| `src/flows/suggestion.ts` | The suggestion flow |
 | `src/flows/document.ts` | The generated documents of the flows |

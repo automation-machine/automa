@@ -101,10 +101,15 @@ export function runs(context: Context): number {
 export function suggestions(context: Context): number {
   const { suggestions: found, unread } = suggestionsIn(context.repository);
   if (found.length === 0) context.print(`No run in ${RUNS_DIRECTORY}/ holds a suggestion.`);
-  for (const { id, flow, at, role, title, text } of found) {
+  for (const { id, flow, at, role, title, text, decided } of found) {
     context.print(`${id}  ${title}`);
-    context.print(`  ${text}`);
+    for (const line of text.split('\n')) context.print(`  ${line}`);
     context.print(`  From ${role === null ? 'a worker' : `the ${role}`} of a ${flow} run, ${new Date(at).toLocaleDateString('sv-SE')}.`);
+    context.print(
+      decided === null ? `  Not decided. Ask a judge with: automa start suggestion --suggestion ${id}`
+      : 'waiting' in decided ? `  Waits for a judge. Answer with: automa answer ${decided.waiting.slice(0, 8)} --option <accept|reject> --reason "<why>"`
+      : `  ${decided.option === 'accept' ? 'Accepted' : 'Rejected'} by ${decided.by}: ${decided.reason}`,
+    );
     context.print('');
   }
   if (unread.length > 0) context.print(`${unread.length} ${unread.length === 1 ? 'log' : 'logs'} could not be read: ${unread.map((run) => run.slice(0, 8)).join(', ')}.`);
@@ -142,8 +147,14 @@ async function advance(context: Context, run: Run): Promise<number> {
   }
   const state = String(run.snapshot().value);
   context.print(`The run ended as ${state}.`);
-  if (state === run.flow.accepted.state) {
+  const last = readLog(join(repository, RUNS_DIRECTORY, `${run.id}.jsonl`)).entries.at(-1)?.event;
+  // A run that could not do what it was started for says why in its last event.
+  if (last !== undefined && last.type.endsWith('.unavailable') && typeof last.reason === 'string') context.print(last.reason);
+  const accepts = flows[run.flow.machine.id]?.policy != null;
+  if (state === run.flow.accepted.state && accepts) {
     context.print(`Commit ${RUNS_DIRECTORY}/${run.id}.jsonl so the integration check can read it.`);
+  } else if (!accepts && last?.type === 'decision.answered') {
+    context.print(`Commit ${RUNS_DIRECTORY}/${run.id}.jsonl so the decision is kept with the repository.`);
   }
   return state === run.flow.accepted.state ? 0 : 1;
 }
@@ -161,7 +172,7 @@ function printRequest(context: Context, run: Run, request: DecisionRequest): voi
   print(request.risks.length === 0 ? 'Risks: none listed.' : 'Risks:');
   for (const risk of request.risks) print(`  - ${risk}`);
   print('');
-  print(`Recommendation: ${request.recommendation.option}. ${request.recommendation.reason}`);
+  print(request.recommendation === null ? 'Recommendation: none. The runtime has nothing to recommend from.' : `Recommendation: ${request.recommendation.option}. ${request.recommendation.reason}`);
   print('');
   print('Options:');
   for (const option of request.options) {

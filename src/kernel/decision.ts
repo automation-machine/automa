@@ -31,7 +31,8 @@ export type DecisionRequest = {
   evidence: Record<string, unknown>;
   /** What the judge should know could be wrong. A policy does not decide a request that lists a risk. */
   risks: string[];
-  recommendation: { option: string; reason: string };
+  /** What the runtime recommends, or null when it has nothing to recommend from. A policy does not decide a request without one. */
+  recommendation: { option: string; reason: string } | null;
   /** What the answer is bound to, such as the candidate. */
   binding: Record<string, string>;
   /** `ask` waits for a judge. `auto` lets the policy take the recommendation when no risk is listed. */
@@ -76,8 +77,8 @@ export function readRequest(params: unknown): Read<DecisionRequest> {
   if (!isRecord(request.evidence)) issues.push('evidence: expected an object');
   if (!isTextList(request.risks)) issues.push('risks: expected a list of texts');
   const recommendation = request.recommendation;
-  if (!isRecord(recommendation) || !isText(recommendation.reason) || !ids.includes(recommendation.option) || Object.keys(recommendation).length !== 2) {
-    issues.push('recommendation: expected one of the options and a reason');
+  if (recommendation !== null && (!isRecord(recommendation) || !isText(recommendation.reason) || !ids.includes(recommendation.option) || Object.keys(recommendation).length !== 2)) {
+    issues.push('recommendation: expected one of the options and a reason, or null');
   }
   if (!isRecord(request.binding) || !Object.values(request.binding).every((value) => typeof value === 'string')) {
     issues.push('binding: expected an object of texts');
@@ -104,7 +105,8 @@ export function checkAnswered(fields: Record<string, unknown>): { ok: true; even
   } else if (by.kind === 'policy') {
     if (read.value.mode !== 'auto') issues.push('by: a policy does not decide a request that asks a judge');
     if (read.value.risks.length > 0) issues.push('by: a policy does not decide a request that lists a risk');
-    if (option !== read.value.recommendation.option) issues.push('option: a policy takes the recommendation');
+    if (read.value.recommendation === null) issues.push('by: a policy does not decide a request without a recommendation');
+    else if (option !== read.value.recommendation.option) issues.push('option: a policy takes the recommendation');
   } else if (by.kind !== 'person' && by.kind !== 'agent') {
     issues.push('by: expected the kind "person", "agent" or "policy"');
   } else if (!read.value.judges.includes(by.kind)) {

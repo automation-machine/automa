@@ -23,3 +23,24 @@ Given the logs of a repository, when the suggestions are listed, then each one i
 ### SUGGEST-005: A log that cannot be read does not hide the others
 
 Given logs of which one cannot be read, when the suggestions are listed, then that log is named and the suggestions of the other runs are listed.
+
+### SUGGEST-006: A judge is given the whole suggestion
+
+Given a suggestion in the log of a run, when a judge is asked about it, then the decision request holds its title and text, and the run, the flow and the role it came from, and it does not name the worker.
+
+### SUGGEST-007: The runtime recommends nothing about a suggestion
+
+Given a decision request about a suggestion, when it is made, then it has no recommendation, and it waits for a person.
+
+### SUGGEST-008: The decision is recorded and shown
+
+Given a judge who accepts or rejects a suggestion, when the answer is recorded, then the log holds the request the judge saw, the choice, who answered and the reason, and the list of suggestions shows the suggestion as accepted or rejected with that reason. A suggestion that waits for a judge is shown as waiting, with the run.
+
+### SUGGEST-009: A suggestion is decided once
+
+Given a suggestion that a run has decided or waits to decide, when another run is started for it, then that run ends as stopped and says which run holds the decision. A run for a name that no log holds ends as stopped as well.
+
+### SUGGEST-010: A decided suggestion accepts no candidate
+
+Given a candidate whose only accepted run is that of a suggestion, when the integration check runs, then the candidate may not be integrated.
+

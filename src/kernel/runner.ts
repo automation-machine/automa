@@ -55,7 +55,7 @@ export async function runSteps(run: Run, options: RunnerOptions): Promise<'done'
     if (effects.length > 1) throw new RunnerError(`State ${state} asks for ${effects.length} effects, and a step has one`);
     if (effect.type === DECISION) {
       const request = pendingDecision(run);
-      if (request === null || request.mode !== 'auto' || request.risks.length > 0) return 'waiting';
+      if (request === null || request.mode !== 'auto' || request.risks.length > 0 || request.recommendation === null) return 'waiting';
       answerDecision(run, {
         option: request.recommendation.option,
         by: { kind: 'policy', name: 'auto' },

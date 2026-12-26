@@ -110,11 +110,12 @@ node src/cli.ts start pr-review --candidate main --base origin/main
 
 | Command | What happens |
 |---|---|
-| `start` | Starts a run of a flow and takes steps until the run ends or waits. The options are what the run is about; the flow defines them. For `pr-review`: `--candidate` and `--base` |
+| `start` | Starts a run of a flow and takes steps until the run ends or waits. The options are what the run is about; the flow defines them. For `pr-review`: `--candidate` and `--base`. For `suggestion`: `--suggestion` |
 | `runs` | Lists the runs in `.automa/runs/` of the working tree: the identifier, the flow, the state, and what a waiting run waits for. For a run that has not ended and waits for no decision, it shows when the last event was recorded. The log does not tell whether a process is working on that run or was interrupted |
 | `show` | Prints the decision request a run waits on: the question, the evidence, the changes, the risks, the recommendation, and the options with what speaks for (`+`) and against (`-`) each. Of the changes it prints the first 200 lines and the command that shows them all. Characters that could hide or reorder text in a terminal are printed as codes, such as `<U+001B>`. The evidence is written as indented lines, one field on each, whatever the flow put there. Text of more than twelve lines, such as the output of a check, is shortened in the middle; the log has all that was recorded |
 | `answer` | Records a person's answer and goes on. The name is `--by`, or the `user.name` of Git. The runtime refuses an option the request does not have, and an answer from a person where the policy names none |
 | `resume` | Takes up a run that was interrupted or stopped with a fault |
+| `suggestions` | Lists [the suggestions](#suggestions) in the runs of the working tree, each with what was decided about it |
 | `check` | Runs [the integration check](integration-check.md) |
 
 A fault, such as a role without a worker or a harness that is not installed, stops the command and leaves the run in its state. Nothing is recorded, and `resume` takes the run up when the fault is gone.
@@ -128,13 +129,41 @@ A fault, such as a role without a worker or a harness that is not installed, sto
 
 A reviewer answers one more question with every review: what would have made the review go better? The answer is about the process, such as an input the reviewer missed or work that was wasted, and it does not count against the candidate. A policy approves as before, and a judge who is asked sees the suggestions with the review. [Suggestions](specs/suggestions.md) states the behavior.
 
-`automa suggestions` lists what the runs in the working tree hold, oldest first:
+`automa suggestions` lists what the runs in the working tree hold, oldest first, each with what was decided about it:
 
 ```text
 $ automa suggestions
-7af629be:3.1  Give the reviewer the spec of the changed capability
-  I had to search for the spec. Name it in the inputs of the task.
+de891fd8:3.1  Give the reviewer the full output of the checks
+  The check output in the inputs is cut off at the front, so the earliest test names are missing.
   From the reviewer of a pr-review run, 2026-12-26.
+  Not decided. Ask a judge with: automa start suggestion --suggestion de891fd8:3.1
 ```
 
-The name in front is the start of the run, the number of the event in its log, and the place of the suggestion in that event. Good and poor suggestions are kept alike. Nothing decides between them yet: a flow in which a judge accepts or rejects a suggestion, with the decision recorded like any other, is the next step, and an accepted suggestion then becomes a change to the setup.
+The name in front is the start of the run, the number of the event in its log, and the place of the suggestion in that event. Good and poor suggestions are kept alike.
+
+### Deciding a suggestion
+
+A judge decides a suggestion in [the suggestion flow](flows/suggestion.md):
+
+```text
+$ automa start suggestion --suggestion de891fd8:3.1
+Started run 4c1f0a52-... of the flow suggestion.
+
+Decision needed: Decide the suggestion: Give the reviewer the full output of the checks
+Should the project act on this suggestion?
+...
+Recommendation: none. The runtime has nothing to recommend from.
+...
+$ automa answer 4c1f --option accept --reason "A reviewer should see which tests ran."
+Recorded the answer "accept" by Ada.
+The run ended as accepted.
+Commit .automa/runs/4c1f0a52-....jsonl so the decision is kept with the repository.
+```
+
+- **The request holds the whole suggestion** and the flow and the role it came from. It does not name the worker.
+- **The runtime recommends nothing**, because it cannot tell a good suggestion from a poor one. A person is always asked.
+- **The answer is recorded with what the judge saw and the reason**, as every decision is. A project can later try a judge agent against these answers before it lets one decide ([the goal of a judge agent taking over a control point](goals/a-judge-agent-can-take-over-a-control-point.md)).
+- **A suggestion is decided once.** A second run for the same suggestion ends as stopped and says which run decided it.
+- **Accepting changes nothing by itself.** The suggestion is listed as accepted, and acting on it is a change of its own, through a flow. Nothing links the two yet.
+
+The exit code of `answer` is 0 for an accepted suggestion and 1 for a rejected one, as for any run.

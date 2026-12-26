@@ -350,7 +350,7 @@ test('with the auto policy, a request with a risk waits for a judge', async () =
 
   const request = pendingDecision(run);
   assert.deepEqual(request?.risks, ['The review reports 1 fault.']);
-  assert.equal(request?.recommendation.option, 'reject');
+  assert.equal(request?.recommendation?.option, 'reject');
   assert.equal(request?.options[0]?.against[0], 'The review reports 1 fault.');
   assert.throws(() => answerDecision(run, { ...person, option: 'reject', by: { kind: 'policy', name: 'auto' } }), /does not decide a request that lists a risk/);
   answerDecision(run, { ...person, reason: 'The spec is wrong here, and the wording is fine.' });

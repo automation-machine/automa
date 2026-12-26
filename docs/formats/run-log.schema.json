@@ -367,7 +367,8 @@
           }
         },
         "recommendation": {
-          "type": "object",
+          "description": "What the runtime recommends, or null when it has nothing to recommend from.",
+          "type": ["object", "null"],
           "required": [
             "option",
             "reason"
