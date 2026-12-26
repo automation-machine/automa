@@ -146,7 +146,7 @@ export function check(context: Context, options: Options): number {
 async function advance(context: Context, run: Run): Promise<number> {
   const { repository } = context;
   try {
-    await runSteps(run, { workers: loadWorkers(repository), performers: performers(repository, { local: localHost(repository), github: gitHub(repository) }) });
+    await runSteps(run, { workers: () => loadWorkers(repository), performers: performers(repository, { local: localHost(repository), github: gitHub(repository) }) });
   } catch (error) {
     context.print(`The run stopped with a fault in state ${JSON.stringify(run.snapshot().value)}: ${messageOf(error)}`);
     if (/^No worker takes the role/.test(messageOf(error))) context.print(`Say which agent takes the role in ${WORKERS_PATH}.`);

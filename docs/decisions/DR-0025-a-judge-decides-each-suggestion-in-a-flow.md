@@ -23,7 +23,7 @@ What a run teaches has to end as a change to the setup, and a lesson that stays 
 
 **A judge decides a suggestion in a flow of its own,** from a decision request that holds the whole suggestion and does not name the worker. The runtime recommends nothing, so a person is asked. The answer is recorded like any other decision.
 
-**Suggestions that say the same are decided as one.** Added on December 26, 2026 ("B"). The worker that makes a suggestion is given the earlier ones and says which it repeats, because it has just met the problem and no rule of the runtime can tell that two texts mean the same. Nothing waits for a number of them: a judge can decide after the first, and how often it came is an argument in the request. The other option was a task of its own in which an agent groups them, which costs a call for each run.
+**Suggestions that say the same are decided as one.** Added on December 26, 2026, when the maintainer chose the second of two options ("B"). The worker that makes a suggestion is given the earlier ones and says which it repeats, because it has just met the problem and no rule of the runtime can tell that two texts mean the same. Nothing waits for a number of them: a judge can decide after the first, and how often it came is an argument in the request. The other option was a task of its own in which an agent groups them, which costs a call for each run.
 
 **A decision request may have no recommendation.** A policy does not decide such a request.
 

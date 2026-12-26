@@ -28,8 +28,8 @@ export type Worker = ((task: WorkerTask, context: { signal: AbortSignal }) => un
 export type Performer = (params: unknown, context: { key: string }) => FlowEvent | Promise<FlowEvent>;
 
 export type RunnerOptions = {
-  /** The worker that takes each role. */
-  workers: Record<string, Worker>;
+  /** The worker that takes each role, or how to find them. They are looked for when a task is handed over, so a flow without tasks needs none. */
+  workers: Record<string, Worker> | (() => Record<string, Worker>);
   /** The code that performs each effect other than a task. */
   performers?: Record<string, Performer>;
 };
@@ -45,6 +45,7 @@ export class RunnerError extends Error {
  * from outside.
  */
 export async function runSteps(run: Run, options: RunnerOptions): Promise<'done' | 'waiting'> {
+  let workers: Record<string, Worker> | undefined;
   for (;;) {
     if (run.snapshot().status !== 'active') return 'done';
     const effects = run.effects();
@@ -80,7 +81,8 @@ export async function runSteps(run: Run, options: RunnerOptions): Promise<'done'
 
     const read = readTask(run.flow, effect.params);
     if (!read.ok) throw new RunnerError(`State ${state} asks for a task that is not valid: ${read.issues.join('; ')}`);
-    const worker = Object.hasOwn(options.workers, read.task.role) ? options.workers[read.task.role] : undefined;
+    workers ??= typeof options.workers === 'function' ? options.workers() : options.workers;
+    const worker = Object.hasOwn(workers, read.task.role) ? workers[read.task.role] : undefined;
     if (worker === undefined) throw new RunnerError(`No worker takes the role "${read.task.role}"`);
 
     await performTask(run, read.task, worker);

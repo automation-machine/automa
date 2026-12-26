@@ -18,7 +18,7 @@ Given a review with suggestions and no fault, when the approval is decided, then
 
 ### SUGGEST-004: The suggestions of all runs can be listed
 
-Given the logs of a repository, when the suggestions are listed, then each one is there once, oldest first, with a name of its own, the flow and the role it came from, also when its run followed an earlier version of the flow.
+Given the logs of a repository, when the suggestions are listed, then each one that repeats no other is there once, oldest first, with a name of its own, the flow and the role it came from, also when its run followed an earlier version of the flow.
 
 ### SUGGEST-005: A log that cannot be read does not hide the others
 
@@ -38,7 +38,7 @@ Given a judge who accepts or rejects a suggestion, when the answer is recorded, 
 
 ### SUGGEST-009: A suggestion is decided once
 
-Given a suggestion that a run has decided or waits to decide, when another run is started for it, then that run ends as stopped and says which run holds the decision. A run for a name that no log holds ends as stopped as well. When the logs hold more than one run for a suggestion all the same, as after two branches are merged, an answer counts before a run that waits and the earliest answer before a later one, and the list shows an answer that went the other way.
+Given a suggestion, or a group of them, that a run has decided or waits to decide, when another run is started for it, then that run ends as stopped and says which run holds the decision. A run for a name that no log holds ends as stopped as well. When the logs hold more than one run for a suggestion all the same, as after two branches are merged, an answer counts before a run that waits and the earliest answer before a later one, and the list shows an answer that went the other way.
 
 ### SUGGEST-010: A decided suggestion accepts no candidate
 

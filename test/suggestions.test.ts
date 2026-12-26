@@ -371,7 +371,7 @@ test('SUGGEST-013: a judge decides a group as one, and is given every suggestion
   await start(context, 'suggestion', { suggestion: suggestionsIn(context.repository).groups[0]?.members[1]?.id ?? '' });
 
   const shown = text();
-  assert.match(shown, /Should the project act on this suggestion\? It was made 2 times, in 2 runs, and each worker said that it repeats an earlier one\./);
+  assert.match(shown, /Should the project act on this suggestion\? It was made 2 times, in 2 runs, and each worker after the first said that it repeats an earlier one\./);
   assert.match(shown, new RegExp(`\\n${one}, from the reviewer of a pr-review run, \\d{4}-\\d{2}-\\d{2}: Give the reviewer the spec\\n> I had to search`));
   assert.match(shown, /: Name the spec in the task\n> The spec was not among the inputs\.\n/);
   assert.match(shown, /    \+ It was made 2 times, in 2 runs, by workers that met this while they did real tasks\./);
@@ -396,4 +396,12 @@ test('SUGGEST-013: a suggestion that comes again after the decision is counted, 
   const listed = text();
   assert.match(listed, /  Made 3 times, .*\n  Rejected by Ada, with the reason:\n  > Not now\.\n  Made 1 time more since that decision\./);
   assert.equal(await start(context, 'suggestion', { suggestion: one }), 1);
+});
+
+test('SUGGEST-007: a suggestion is decided also when the file of the workers is not valid, because the flow hands out no task', async () => {
+  const { context, text, name, repository } = await reviewed(missedSpec);
+  repository.write('.automa/workers.json', 'not json');
+
+  assert.equal(await start(context, 'suggestion', { suggestion: name }), 0);
+  assert.equal(await answer(context, runOf(text()), { option: 'accept', reason: 'Yes.', by: 'Ada' }), 0);
 });

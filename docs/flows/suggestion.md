@@ -1,7 +1,7 @@
 <!-- Generated from src/flows/suggestion.ts by `npm run docs`. Do not edit. -->
 # The suggestion flow
 
-Lets a judge decide whether the project acts on a suggestion a worker made. Flow `suggestion`, version 2.
+Lets a judge decide whether the project acts on a suggestion a worker made. Flow `suggestion`, version 3.
 
 ```mermaid
 flowchart TB

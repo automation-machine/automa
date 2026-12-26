@@ -129,7 +129,7 @@ A fault, such as a role without a worker or a harness that is not installed, sto
 
 A reviewer answers one more question with every review: what would have made the review go better? The answer is about the process, such as an input the reviewer missed or work that was wasted, and it does not count against the candidate. A policy approves as before, and a judge who is asked sees the suggestions with the review. [Suggestions](specs/suggestions.md) states the behavior.
 
-The reviewer is given the suggestions made before and says which of them a new one repeats. Suggestions that say the same are then one group: it is listed once with how often it was made, and it is decided once. Nothing waits for a number of them. A judge can decide after the first, and how often a suggestion came is an argument the judge is given.
+The reviewer is given the suggestions made before and says which of them a new one repeats. Suggestions that say the same are then one group: it is listed once with how often it was made, and it is decided once. The list a reviewer is given holds every group, decided ones too, and grows with the runs; nothing shortens it yet. Nothing waits for a number of suggestions. A judge can decide after the first, and how often a suggestion came is an argument the judge is given.
 
 `automa suggestions` lists what the runs in the working tree hold, oldest first, each with what was decided about it:
 
@@ -152,7 +152,7 @@ $ automa start suggestion --suggestion de891fd8:3.1
 Started run 4c1f0a52-... of the flow suggestion.
 
 Decision needed: Decide the suggestion: Give the reviewer the full output of the checks
-Should the project act on this suggestion? It was made 3 times, in 3 runs, and each worker said that it repeats an earlier one.
+Should the project act on this suggestion? It was made 3 times, in 3 runs, and each worker after the first said that it repeats an earlier one.
 
 de891fd8:3.1, from the reviewer of a pr-review run, 2026-12-26: Give the reviewer the full output of the checks
 > The check output in the inputs is cut off at the front, so the earliest test names are missing.

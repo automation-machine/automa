@@ -40,7 +40,7 @@ function request(context: Context): DecisionRequest {
   const asked =
     members.length === 1 && only !== undefined
       ? `Should the project act on this suggestion from ${fromOf(only)}?`
-      : `Should the project act on this suggestion? It was made ${members.length} times, in ${runs} ${runs === 1 ? 'run' : 'runs'}, and each worker said that it repeats an earlier one.`;
+      : `Should the project act on this suggestion? It was made ${members.length} times, in ${runs} ${runs === 1 ? 'run' : 'runs'}, and each worker after the first said that it repeats an earlier one.`;
   return {
     point: 'suggestion',
     title: `Decide the suggestion: ${suggestion?.title ?? ''}`,
@@ -87,7 +87,7 @@ const machine = setup({
   },
 }).createMachine({
   id: 'suggestion',
-  version: '2',
+  version: '3',
   description: 'Lets a judge decide whether the project acts on a suggestion a worker made.',
   context: ({ input }) => ({ input, suggestion: null }),
   initial: 'reading',
