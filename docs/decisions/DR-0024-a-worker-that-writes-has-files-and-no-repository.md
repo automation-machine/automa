@@ -3,7 +3,7 @@ status: accepted
 ---
 # DR-0024: A worker that writes has files and no repository
 
-Accepted by an Automa maintainer on December 26, 2026 ("enig" to each point), when the mechanism had passed its hard cases with a simulated agent. A real agent writes through it in a later step of [the change flow](../change-flow.md#order-of-the-work), and this record is amended if that shows something else.
+Accepted by an Automa maintainer on December 26, 2026 (the maintainer answered "enig", agreed, to each of the four points below), when the mechanism had passed its hard cases with a simulated agent. A real agent writes through it in a later step of [the change flow](../change-flow.md#order-of-the-work), and this record is amended if that shows something else.
 
 ## Context
 

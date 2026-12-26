@@ -149,6 +149,19 @@ test('WRITE-004: the log of a run is protected whatever the task says', async ()
   assert.equal(branch(), null);
 });
 
+test('WRITE-004: a file where the directory of the logs belongs is refused', async () => {
+  for (const path of ['.automa/runs', '.automa']) {
+    const repository = newRepository(null);
+    const from = repository.git('rev-parse', 'HEAD');
+    const harness = agent(({ directory }) => put(directory, path, 'in the way\n'));
+
+    await assert.rejects(
+      Promise.resolve(writesChange(repository.directory, harness)(taskFor(from, { protected: [] }), { signal: new AbortController().signal })),
+      /changed files it may not change: \.automa/,
+    );
+  }
+});
+
 test('WRITE-005: a worker that changes nothing has failed, whatever it answers', async () => {
   const { perform, branch } = setting();
 

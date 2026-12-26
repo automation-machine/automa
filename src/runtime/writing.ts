@@ -6,7 +6,9 @@
 // repository when the task fails or is interrupted.
 import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, matchesGlob } from 'node:path';
+import { join } from 'node:path';
+// The paths of Git have forward slashes on every machine.
+import { matchesGlob } from 'node:path/posix';
 import type { Worker, WorkerTask } from '../kernel/runner.ts';
 import { execFileSync } from 'node:child_process';
 import { exportCommit, git, resolveCommit } from './git.ts';
@@ -67,7 +69,9 @@ export function writesChange(repository: string, harness: Harness): Worker {
       if (links.length > 0) throw new Error(`The worker added or changed what a worker may not: ${links.sort().join(', ')}`);
       if (tree === null || changed.length === 0) throw new Error('The worker changed nothing');
       const files = changed.map(({ path }) => path);
-      const refused = files.filter((file) => [`${RUNS_DIRECTORY}/**`, ...kept].some((pattern) => matchesGlob(file, pattern)));
+      // A file where the directory of the logs belongs would keep every later run from being recorded.
+      const always = [`${RUNS_DIRECTORY}/**`, RUNS_DIRECTORY, RUNS_DIRECTORY.slice(0, RUNS_DIRECTORY.indexOf('/'))];
+      const refused = files.filter((file) => [...always, ...kept].some((pattern) => matchesGlob(file, pattern)));
       if (refused.length > 0) throw new Error(`The worker changed files it may not change: ${refused.join(', ')}`);
 
       const commit = git(repository, ['commit-tree', tree, '-p', start, '-m', title.trim()]).trim();

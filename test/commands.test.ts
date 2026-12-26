@@ -193,7 +193,7 @@ test('a person is shown the start of long changes, and how to read the rest', as
 
   await start(context, 'pr-review', names);
 
-  assert.match(text(), /\n  \+line 194\n  \[106 more lines\. Read them all with: git --attr-source=[0-9a-f]{40} diff --no-ext-diff --no-textconv --no-color --find-renames [0-9a-f]{40}\.\.\.[0-9a-f]{40}\]\n/);
+  assert.match(text(), /\n  \+line 194\n  \[106 more lines\. Read them all with: git --attr-source=[0-9a-f]{40} diff --no-ext-diff --no-textconv --no-color --find-renames [0-9a-f]{40}\.\.\.[0-9a-f]{40} -- \. ":\(exclude\)\.automa\/runs"\]\n/);
 });
 
 test('text of a candidate or a log cannot control the terminal through any command', () => {

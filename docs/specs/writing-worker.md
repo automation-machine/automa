@@ -18,7 +18,7 @@ Given a task that names files the worker may not change, when the worker changes
 
 ### WRITE-004: The logs of runs are always protected
 
-Given any task that lets a worker write, when the worker changes a file under `.automa/runs/`, then the task fails and nothing is committed.
+Given any task that lets a worker write, when the worker changes a file under `.automa/runs/`, or puts a file where that directory or `.automa` belongs, then the task fails and nothing is committed.
 
 ### WRITE-005: A worker that changes nothing has failed
 

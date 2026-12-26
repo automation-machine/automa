@@ -66,7 +66,7 @@ export function diffOf(repository: string, base: string, candidate: string): str
 
 /** The command by which a person reads the same changes in a terminal. */
 export function diffCommand(base: string, candidate: string): string {
-  return ['git', ...exactDiff(base, candidate)].join(' ');
+  return ['git', ...exactDiff(base, candidate), '--', '.', `":(exclude)${RUNS_DIRECTORY}"`].join(' ');
 }
 
 function exactDiff(base: string, candidate: string): string[] {
