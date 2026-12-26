@@ -25,7 +25,7 @@ export type IntegrationCheck = {
   problems: string[];
   /** The run that was accepted for this candidate, when there is one. */
   accepted: { log: string; run: string; binding: Record<string, string> } | null;
-  /** Every log that was read, with why its run does not count. */
+  /** Every log of a flow that accepts a candidate, with why its run does not count. */
   logs: { path: string; problems: string[] }[];
 };
 

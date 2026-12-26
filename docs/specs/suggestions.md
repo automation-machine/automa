@@ -43,4 +43,3 @@ Given a suggestion that a run has decided or waits to decide, when another run i
 ### SUGGEST-010: A decided suggestion accepts no candidate
 
 Given a candidate whose only accepted run is that of a suggestion, when the integration check runs, then the candidate may not be integrated, and the log of the suggestion is not reported as a problem of the candidate.
-

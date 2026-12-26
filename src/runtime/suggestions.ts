@@ -8,6 +8,7 @@ import { z } from 'zod';
 import { DECISION_ANSWERED } from '../kernel/decision.ts';
 import { readLog } from '../kernel/log.ts';
 import type { Performer } from '../kernel/runner.ts';
+import { oneLine } from '../render.ts';
 import { RUNS_DIRECTORY } from './runs.ts';
 
 /** The field a flow puts in the result of a task to ask for suggestions. */
@@ -157,7 +158,8 @@ export function readSuggestion(repository: string): Performer {
           : `It was decided in the run ${found.decided.run}: ${found.decided.option}.`,
       );
     }
-    const { id, run, flow, role, at, title, text } = found;
-    return { type: 'suggestion.read', suggestion: id, run, flow, role, at, title, text, unread };
+    const { id, run, flow, role, at, text } = found;
+    // A log of an earlier version may hold a title of several lines. The title goes into the title of the request.
+    return { type: 'suggestion.read', suggestion: id, run, flow, role, at, title: oneLine(found.title), text, unread };
   };
 }

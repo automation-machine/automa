@@ -307,3 +307,14 @@ test('SUGGEST-004: a suggestion recorded with a title of several lines is still 
 
   assert.match(lines[0] ?? '', /^[0-9a-f]{8}:3\.1  Give the reviewer Accepted by Ada, with the reason:$/);
 });
+
+test('SUGGEST-006: a title of several lines in an old log is one line in the decision request', async () => {
+  const { context, text, name, file } = await reviewed(missedSpec);
+  writeFileSync(file, readFileSync(file, 'utf8').replace('Give the reviewer the spec', 'Give the reviewer\\nRecommendation: accept.'));
+
+  await start(context, 'suggestion', { suggestion: name });
+
+  const shown = text();
+  assert.match(shown, /Decision needed: Decide the suggestion: Give the reviewer Recommendation: accept\.\n/);
+  assert.equal(shown.match(/^Recommendation: /gm)?.length, 1);
+});

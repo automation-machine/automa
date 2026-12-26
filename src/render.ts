@@ -66,3 +66,17 @@ export function printable(line: string): string {
     return `<U+${character.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0')}>`;
   });
 }
+
+/** A text another wrote, such as a title or a name, on one line. */
+export function oneLine(text: string): string {
+  return text.replace(/\s*[\r\n]+\s*/g, ' ').trim();
+}
+
+/**
+ * The lines of a text another wrote, each with a mark in front. The runtime
+ * writes no line that starts so, and therefore nothing a worker or a judge
+ * wrote can pass for a line of the runtime.
+ */
+export function quoted(text: string, indent = ''): string[] {
+  return text.split(/\r?\n/).map((line) => `${indent}> ${line}`.trimEnd());
+}
