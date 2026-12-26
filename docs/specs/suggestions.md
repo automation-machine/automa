@@ -43,3 +43,7 @@ Given a suggestion that a run has decided or waits to decide, when another run i
 ### SUGGEST-010: A decided suggestion accepts no candidate
 
 Given a candidate whose only accepted run is that of a suggestion, when the integration check runs, then the candidate may not be integrated, and the log of the suggestion is not reported as a problem of the candidate.
+
+### SUGGEST-011: What another wrote cannot pass for a line of the runtime
+
+Given a suggestion or a reason whose text has lines that look like those the runtime writes, such as a recommendation or a decision, when the list of suggestions or a decision request is printed, then every line of that text has a mark in front that no line of the runtime has, and a title or a name is printed on one line, also when an earlier log holds it on several.

@@ -25,6 +25,7 @@ type Context = { input: z.infer<typeof input>; suggestion: z.infer<typeof sugges
 
 function request(context: Context): DecisionRequest {
   const { suggestion } = context;
+  const { text: _, ...described } = suggestion ?? { text: '' };
   const from = suggestion === null ? '' : `${suggestion.role === null ? 'a worker' : `the ${suggestion.role}`} of a ${suggestion.flow} run`;
   return {
     point: 'suggestion',
@@ -48,7 +49,8 @@ function request(context: Context): DecisionRequest {
         against: ['The next worker with the same kind of task may meet the same.'],
       },
     ],
-    evidence: { suggestion },
+    // The text is in the question, marked line by line, and is not repeated here without the marks.
+    evidence: { suggestion: described },
     risks:
       suggestion === null || suggestion.unread.length === 0
         ? []
