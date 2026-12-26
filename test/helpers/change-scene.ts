@@ -27,6 +27,7 @@ export const changePolicy = {
   reviewTimeoutMs: 30_000,
   checks: [{ name: 'value', run: 'node check.mjs', timeoutMs: 30_000 }],
   tests: ['test/**'],
+  testBasis: ['check.mjs'],
   setup: ['flows/**'],
   planApproval: { mode: 'ask', judges: ['person'] },
   acceptance: { mode: 'auto', judges: ['person'] },
@@ -52,7 +53,7 @@ export type Edit = (put: (path: string, text: string) => void, directory: string
 /** The work that fulfils the plan: the behavior, and a test that names the criterion. */
 export const goodWork: Edit = (put) => {
   put('export.mjs', 'export const lines = [];\n');
-  put('test/export.test.mjs', '// EXPORT-001 and EXPORT-002\n');
+  put('test/empty-month.test.mjs', '// EXPORT-002\n');
 };
 
 export const fine = (task: WorkerTask) => ({ candidate: task.inputs.candidate, summary: 'It does what the plan says.', findings: [], suggestions: [] });

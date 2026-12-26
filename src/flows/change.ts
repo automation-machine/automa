@@ -34,7 +34,12 @@ export const policy = z.strictObject({
   workTimeoutMs: z.int().positive().describe('How long one round of work may take, in milliseconds.'),
   reviewTimeoutMs: z.int().positive().describe('How long one review may take, in milliseconds.'),
   checks: z.array(check).describe('The checks that must pass on the result, in the order they are run.'),
-  tests: z.array(z.string()).describe('The files of tests, as glob patterns. A new acceptance criterion needs a test among them that names its ID.'),
+  tests: z
+    .array(z.string())
+    .describe('The files of tests, as glob patterns. A new acceptance criterion needs a test among them that names its ID. A change that alters or removes a test the base already had is a risk a judge sees; a test it adds is not.'),
+  testBasis: z
+    .array(z.string())
+    .describe('The files that decide what the checks prove, such as the configuration of the test runner, as glob patterns. A change to one is a risk a judge sees.'),
   setup: z
     .array(z.string())
     .describe('The files of the setup beside the policies and the workers, such as the flows of the project, as glob patterns. A worker may change them only when the approved plan says so, and a person then accepts the result.'),
@@ -121,7 +126,7 @@ type Context = {
 type Event = EventOf<typeof events>;
 
 const unread: Policy = {
-  format: 1, attempts: 1, planTimeoutMs: 1, workTimeoutMs: 1, reviewTimeoutMs: 1, checks: [], tests: [], setup: [],
+  format: 1, attempts: 1, planTimeoutMs: 1, workTimeoutMs: 1, reviewTimeoutMs: 1, checks: [], tests: [], testBasis: [], setup: [],
   planApproval: { mode: 'ask', judges: [] }, acceptance: { mode: 'ask', judges: [] },
 };
 
@@ -182,6 +187,8 @@ function acceptanceRequest(context: Context): DecisionRequest {
   const risks = [
     ...(faults.length > 0 ? [`The review reports ${faults.length} ${faults.length === 1 ? 'fault' : 'faults'} that the rounds of work did not correct.`] : []),
     ...(context.plan?.setup === true || (verified?.setup.length ?? 0) > 0 ? [`The change alters the setup, so a person accepts it: ${verified?.setup.join(', ') || 'the plan says so'}.`] : []),
+    ...((verified?.weakened.length ?? 0) > 0 ? [`The change alters or removes tests the base already had, so the checks may prove less than before: ${verified?.weakened.join(', ')}.`] : []),
+    ...((verified?.testBasis.length ?? 0) > 0 ? [`The change alters the test basis, so the checks may prove less than before: ${verified?.testBasis.join(', ')}.`] : []),
     ...((verified?.frame.length ?? 0) > 0 ? [`The change edits the vision or a goal, which only the owner confirms: ${verified?.frame.join(', ')}.`] : []),
   ];
   const checks = context.checks?.results.map((result) => result.name) ?? [];
@@ -426,6 +433,7 @@ const machine = setup({
           candidate: context.from,
           added: context.plan?.criteria.map((criterion) => criterion.id) ?? [],
           tests: context.policy.tests,
+          testBasis: context.policy.testBasis,
           setup: [...SETUP, ...context.policy.setup],
         }),
       },

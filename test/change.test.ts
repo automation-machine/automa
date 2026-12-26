@@ -1,6 +1,6 @@
 // The change flow with simulated workers: the hard cases of docs/change-flow.md.
 import assert from 'node:assert/strict';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { answerDecision, EventRefused, pendingDecision } from '../src/kernel/run.ts';
@@ -436,4 +436,27 @@ test('CHANGE-019: the integration check compares what the log of a change says a
   const tampered = check();
   assert.equal(tampered.accepted, null);
   assert.match(tampered.logs[0]?.problems.join('\n') ?? '', /the policy is not what the recorded base holds|does not replay/);
+});
+
+test('CHANGE-020: a change that alters or removes a test the base had, or the test basis, is accepted by a person; a test it adds is not a risk', async () => {
+  const added = changeScene();
+  await approved(added);
+  await added.steps({ implementer: [goodWork], reviewer: [fine] });
+  // goodWork adds a test file, and the policy accepted.
+  assert.equal(added.run.snapshot().value, 'integrated');
+
+  for (const [edit, risk] of [
+    [(put, directory) => { goodWork(put, directory, added.tasks[0]!); put('test/export.test.mjs', '// nothing\n'); }, /alters or removes tests the base already had, so the checks may prove less than before: test\/export\.test\.mjs\./],
+    [(put, directory) => { goodWork(put, directory, added.tasks[0]!); rmSync(join(directory, 'test/export.test.mjs')); }, /alters or removes tests the base already had.*test\/export\.test\.mjs\./],
+    [(put, directory) => { goodWork(put, directory, added.tasks[0]!); put('check.mjs', 'process.exit(0);\n'); }, /alters the test basis, so the checks may prove less than before: check\.mjs\./],
+  ] as [Edit, RegExp][]) {
+    const scene = changeScene();
+    await approved(scene);
+
+    assert.equal(await scene.steps({ implementer: [edit], reviewer: [fine] }), 'waiting');
+
+    assert.equal(scene.run.snapshot().value, 'accepting');
+    assert.match(pendingDecision(scene.run)?.risks.join('\n') ?? '', risk);
+    assert.equal(scene.repository.git('rev-parse', 'main'), scene.base);
+  }
 });

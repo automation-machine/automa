@@ -226,8 +226,9 @@ const VerifyParams = z.strictObject({
   candidate: z.string().min(1),
   /** The acceptance IDs the plan added. Each needs a test that names it. */
   added: z.array(z.string()),
-  /** The files of tests and of the setup, as glob patterns. */
+  /** The files of tests, of the configuration of the checks and of the setup, as glob patterns. */
   tests: z.array(z.string()),
+  testBasis: z.array(z.string()),
   setup: z.array(z.string()),
 });
 
@@ -242,6 +243,10 @@ export const workVerified = z.strictObject({
   specProblems: z.array(z.string()),
   /** The added criteria that no test names, and tests that name a criterion that does not hold. */
   linkProblems: z.array(z.string()),
+  /** The tests the base already had that the candidate changes or removes. A test the candidate adds is not among them. */
+  weakened: z.array(z.string()),
+  /** The changed files that decide what the checks prove. */
+  testBasis: z.array(z.string()),
   /** The changed files that belong to the setup, and to the vision and the goals. */
   setup: z.array(z.string()),
   frame: z.array(z.string()),
@@ -251,7 +256,7 @@ export const verifyEffect = { verify: (_: unknown, _params: z.infer<typeof Verif
 
 export function verifyWork(repository: string): Performer {
   return (params) => {
-    const { base, candidate, added, tests, setup } = VerifyParams.parse(params);
+    const { base, candidate, added, tests, testBasis, setup } = VerifyParams.parse(params);
     const before = specsAt(repository, base);
     const after = specsAt(repository, candidate);
     const specProblems = [...after.problems, ...(after.problems.length > 0 ? [] : [...checkSpecs(after.specs), ...checkSpecChange(before.specs, after.specs)])];
@@ -264,6 +269,9 @@ export function verifyWork(repository: string): Performer {
       ...link.problems.filter((problem) => !problem.startsWith('No test names ')),
     ];
     const changed = changedFiles(repository, base, candidate);
+    // A test that was there before can be made to prove less. A new one cannot take anything away.
+    const existed = new Set(git(repository, ['ls-tree', '-r', '-z', '--name-only', base]).split('\0').filter(Boolean));
+    const among = (patterns: string[]) => changed.filter((path) => patterns.some((pattern) => matchesGlob(path, pattern)));
     return {
       type: 'work.verified',
       base,
@@ -273,8 +281,10 @@ export function verifyWork(repository: string): Performer {
       files: changed,
       specProblems,
       linkProblems,
-      setup: changed.filter((path) => setup.some((pattern) => matchesGlob(path, pattern))),
-      frame: changed.filter((path) => FRAME.some((pattern) => matchesGlob(path, pattern))),
+      weakened: among(tests).filter((path) => existed.has(path)),
+      testBasis: among(testBasis),
+      setup: among(setup),
+      frame: among(FRAME),
     };
   };
 }

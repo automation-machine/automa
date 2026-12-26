@@ -80,3 +80,7 @@ Given an accepted result and a base on which the policy of the flow changed mean
 
 Given the log of a change in the candidate, when the integration check runs, then what the log says about the policy, the commits, the files and the content is compared with the repository, and a log that says otherwise does not let the candidate be integrated.
 
+### CHANGE-020: A change that can weaken the checks asks a person
+
+Given work that alters or removes a test the base already had, or a file the policy names as test basis, when the result is to be accepted, then it is listed as a risk and a person is asked, whatever the mode of the policy is. A test that the work adds is not a risk.
+
