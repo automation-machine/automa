@@ -104,3 +104,5 @@ The schema describes one line and the three events of the runtime. It cannot sta
 Format 2 is from December 25, 2026: each option of a decision request says what speaks for and against it. A log in format 1 can still be read as text, and it is not replayed.
 
 A change that an existing reader would misread gets a new format number. A runtime refuses a format it does not read, so an old log is never read by the wrong rules.
+
+Since December 26, 2026 a decision request may have no recommendation (`null`). The format number is unchanged, because no reader can misread it: an earlier runtime refuses such an event, and it only meets one in the log of the suggestion flow, which it refuses as a flow it does not have.

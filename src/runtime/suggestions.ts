@@ -22,6 +22,9 @@ export const suggestions = z
     'What would make this kind of task go better next time: about the task as it was given, its inputs, the checks or the flow. Not about the candidate. Empty when there is nothing to suggest.',
   );
 
+/** A suggestion as a log may hold it. An earlier version of a flow did not hold a title to one line, and it is listed all the same. */
+const recorded = z.array(z.object({ title: z.string().min(1), text: z.string().min(1) }));
+
 export type Suggestion = {
   /** Names the suggestion: the start of its run, the number of the event, and its place in the event. */
   id: string;
@@ -77,7 +80,7 @@ export function suggestionsIn(repository: string): { suggestions: Suggestion[]; 
     for (const entry of entries) {
       // Only the result of a task holds suggestions. A decision repeats them as evidence, and they are counted once.
       if (entry.event.worker === undefined) continue;
-      const parsed = suggestions.safeParse(entry.event.suggestions);
+      const parsed = recorded.safeParse(entry.event.suggestions);
       if (!parsed.success) continue;
       parsed.data.forEach(({ title, text }, index) => {
         found.push({ id: `${run.slice(0, 8)}:${entry.seq}.${index + 1}`, run, flow, at: entry.at, role: roleOf(entry.event.type), title, text, decided: null, otherwise: [] });

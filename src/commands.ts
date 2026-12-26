@@ -103,18 +103,19 @@ export function suggestions(context: Context): number {
   if (found.length === 0) context.print(`No run in ${RUNS_DIRECTORY}/ holds a suggestion.`);
   // What a worker or a judge wrote is kept apart from what the runtime says: a title on one line, and a mark
   // in front of every other line, so none of it can pass for a line of the runtime.
+  const oneLine = (text: string) => text.replace(/\s*[\r\n]+\s*/g, ' ');
   const quoted = (text: string) => text.split(/\r?\n/).map((line) => `  > ${line}`.trimEnd());
   for (const { id, flow, at, role, title, text, decided, otherwise } of found) {
-    context.print(`${id}  ${title.replace(/\s*[\r\n]+\s*/g, ' ')}`);
+    context.print(`${id}  ${oneLine(title)}`);
     for (const line of quoted(text)) context.print(line);
     context.print(`  From ${role === null ? 'a worker' : `the ${role}`} of a ${flow} run, ${new Date(at).toLocaleDateString('sv-SE')}.`);
     context.print(
       decided === null ? `  Not decided. Ask a judge with: automa start suggestion --suggestion ${id}`
       : 'waiting' in decided ? `  Waits for a judge. Answer with: automa answer ${decided.waiting.slice(0, 8)} --option <accept|reject> --reason "<why>"`
-      : `  ${decided.option === 'accept' ? 'Accepted' : 'Rejected'} by ${decided.by.replace(/\s*[\r\n]+\s*/g, ' ')}, with the reason:`,
+      : `  ${decided.option === 'accept' ? 'Accepted' : 'Rejected'} by ${oneLine(decided.by)}, with the reason:`,
     );
     if (decided !== null && 'reason' in decided) for (const line of quoted(decided.reason)) context.print(line);
-    for (const other of otherwise) context.print(`  Another run decided otherwise: ${other.option} by ${other.by}, in the run ${other.run}.`);
+    for (const other of otherwise) context.print(`  Another run decided otherwise: ${oneLine(other.option)} by ${oneLine(other.by)}, in the run ${other.run}.`);
     context.print('');
   }
   if (unread.length > 0) context.print(`${unread.length} ${unread.length === 1 ? 'log' : 'logs'} could not be read: ${unread.map((run) => run.slice(0, 8)).join(', ')}.`);

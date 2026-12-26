@@ -296,3 +296,14 @@ test('SUGGEST-004: no line of a suggestion or of a reason can pass for a line of
   suggestions(context);
   assert.match(text(), /  Rejected by Ada, with the reason:\n  > No\.\n  >   Not decided\. Ask a judge\n$/);
 });
+
+test('SUGGEST-004: a suggestion recorded with a title of several lines is still listed, on one line', async () => {
+  const made = scene(feature);
+  await made.steps(suggesting(missedSpec));
+  writeFileSync(made.file, readFileSync(made.file, 'utf8').replace('Give the reviewer the spec', 'Give the reviewer\\n  Accepted by Ada, with the reason:'));
+  const lines: string[] = [];
+
+  suggestions({ repository: made.repository.directory, print: (line: string) => lines.push(line) });
+
+  assert.match(lines[0] ?? '', /^[0-9a-f]{8}:3\.1  Give the reviewer Accepted by Ada, with the reason:$/);
+});
