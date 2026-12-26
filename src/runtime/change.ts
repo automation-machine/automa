@@ -1,0 +1,352 @@
+// What the runtime does itself in the change flow: it records the base and
+// the frame the project has set, checks a plan against them, writes the
+// approved acceptance criteria into the specs, verifies what a worker made of
+// them, and integrates the accepted result. Each is one effect that returns
+// one event. Nothing here asks a worker or a judge.
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { matchesGlob } from 'node:path/posix';
+import { execFileSync } from 'node:child_process';
+import { z } from 'zod';
+import type { Performer } from '../kernel/runner.ts';
+import { readPolicy } from './candidate.ts';
+import { git, resolveCommit } from './git.ts';
+import { changedFiles, commitsOf, contentOf } from './runs.ts';
+import { checkSpecChange, checkSpecs, linkTests, parseSpec, SPECS_DIRECTORY } from './specs.ts';
+import type { Spec } from './specs.ts';
+import { removeWork, WORK_BRANCHES } from './writing.ts';
+
+/** Where a project keeps its goals and its vision ([DR-0011]). A change to one of them asks the owner. */
+export const GOALS_DIRECTORY = 'docs/goals';
+export const FRAME = ['docs/vision.md', `${GOALS_DIRECTORY}/**`];
+const DECISIONS_DIRECTORY = 'docs/decisions';
+
+/** One acceptance criterion a plan adds, with the spec it belongs to. */
+export const plannedCriterion = z.strictObject({
+  spec: z.string().regex(/^[a-z0-9][a-z0-9-]*\.md$/, 'expected the name of a file, such as export.md').describe('The file of the spec under docs/specs/, such as export.md.'),
+  capability: z.string().nullable().describe('The name of the capability, when the spec does not exist yet. Otherwise null.'),
+  purpose: z.string().nullable().describe('Who needs the capability and what for, when the spec does not exist yet. Otherwise null.'),
+  id: z.string().describe('The acceptance ID, such as EXPORT-004: the prefix of the spec and a number above every number the prefix has had.'),
+  title: z.string().min(1).regex(/^[^\r\n]+$/, 'expected one line'),
+  text: z.string().min(1).describe('The behavior, so that it can hold or fail on its own.'),
+});
+
+type Planned = z.infer<typeof plannedCriterion>;
+
+function files(repository: string, commit: string, directory: string): { path: string; text: string }[] {
+  const paths = git(repository, ['ls-tree', '-r', '-z', '--name-only', commit, '--', `${directory}/`]).split('\0').filter(Boolean);
+  return paths.map((path) => ({ path, text: git(repository, ['cat-file', 'blob', `${commit}:${path}`]) }));
+}
+
+function has(repository: string, commit: string, path: string): boolean {
+  return git(repository, ['ls-tree', '--name-only', commit, '--', path]).trim() !== '';
+}
+
+function specsAt(repository: string, commit: string): { specs: Spec[]; problems: string[] } {
+  const parsed = files(repository, commit, SPECS_DIRECTORY).filter(({ path }) => path.endsWith('.md')).map(({ path, text }) => parseSpec(path, text));
+  return { specs: parsed.map(({ spec }) => spec), problems: parsed.flatMap(({ problems }) => problems) };
+}
+
+const titleOf = (text: string) => /^# +(.+?)\s*$/m.exec(text)?.[1] ?? '';
+
+// --- The base and the frame ---
+
+const BaseParams = z.strictObject({ base: z.string().min(1), policy: z.string().min(1) });
+
+export function baseRecorded<Policy extends z.ZodType>(policy: Policy) {
+  return z.strictObject({
+    /** The branch the change is integrated into, and the commit it stood for when the run recorded it. */
+    baseName: z.string(),
+    base: z.string(),
+    /** The branch the runtime makes for the change, and removes again. */
+    branch: z.string(),
+    policy,
+    policyVersion: z.string(),
+    /** The goals of the project, by the name of their file. Empty when the project has none. */
+    goals: z.array(z.strictObject({ id: z.string(), title: z.string() })),
+    /** Whether the project has a vision and a strategy in the known places. */
+    vision: z.boolean(),
+    strategy: z.boolean(),
+  });
+}
+
+export const baseEffect = { base: (_: unknown, _params: z.infer<typeof BaseParams>): void => {} };
+
+export function recordBase(repository: string): Performer {
+  return (params, { key }) => {
+    const names = BaseParams.parse(params);
+    // The accepted change moves this branch, so it has to be one of the repository's own.
+    try {
+      git(repository, ['show-ref', '--verify', '--quiet', `refs/heads/${names.base}`]);
+    } catch {
+      throw new Error(`"${names.base}" is not a branch of ${repository}. A change is integrated into a local branch`);
+    }
+    const base = resolveCommit(repository, names.base);
+    const goals = files(repository, base, GOALS_DIRECTORY)
+      .filter(({ path }) => path.endsWith('.md') && !path.endsWith('/README.md'))
+      .map(({ path, text }) => ({ id: path.slice(GOALS_DIRECTORY.length + 1, -'.md'.length), title: titleOf(text) }));
+    return {
+      type: 'base.recorded',
+      baseName: names.base,
+      base,
+      // The key starts with the identifier of the run, so each run has a branch of its own.
+      branch: `${WORK_BRANCHES}${key.slice(0, key.lastIndexOf(':'))}`,
+      ...readPolicy(repository, base, names.policy),
+      goals,
+      vision: has(repository, base, 'docs/vision.md'),
+      strategy: has(repository, base, 'docs/strategy.md'),
+    };
+  };
+}
+
+// --- The plan ---
+
+const PlanParams = z.strictObject({ base: z.string().min(1), goal: z.string().nullable(), refers: z.array(z.string()), criteria: z.array(plannedCriterion) });
+
+const written = z.strictObject({ id: z.string(), title: z.string(), text: z.string() });
+
+export const planChecked = z.strictObject({
+  /** The commit the plan was checked against. */
+  base: z.string(),
+  /** What is wrong with the plan. It goes to a judge only when this is empty. */
+  problems: z.array(z.string()),
+  /** The goal the plan names, written out, or null when it names none. */
+  goal: written.nullable(),
+  /** What the plan refers to, written out: acceptance criteria and decision records. */
+  referred: z.array(written),
+});
+
+export const planEffect = { plan: (_: unknown, _params: z.infer<typeof PlanParams>): void => {} };
+
+export function checkPlan(repository: string): Performer {
+  return (params) => {
+    const { base, goal, refers, criteria } = PlanParams.parse(params);
+    const problems: string[] = [];
+    let named: z.infer<typeof written> | null = null;
+    if (goal !== null) {
+      const path = `${GOALS_DIRECTORY}/${goal}.md`;
+      if (/^[a-z0-9-]+$/.test(goal) && has(repository, base, path)) {
+        const text = git(repository, ['cat-file', 'blob', `${base}:${path}`]);
+        named = { id: goal, title: titleOf(text), text };
+      } else {
+        problems.push(`The plan names the goal "${goal}", and the project has no such goal`);
+      }
+    }
+    const before = specsAt(repository, base);
+    const known = new Map(before.specs.flatMap((spec) => spec.criteria.map((criterion) => [criterion.id, criterion] as const)));
+    const referred: z.infer<typeof written>[] = [];
+    for (const id of refers) {
+      const criterion = known.get(id);
+      const record = /^DR-\d{4}$/.test(id) ? files(repository, base, DECISIONS_DIRECTORY).find(({ path }) => path.startsWith(`${DECISIONS_DIRECTORY}/${id}-`)) : undefined;
+      if (criterion !== undefined) referred.push({ id, title: criterion.title, text: criterion.text });
+      else if (record !== undefined) referred.push({ id, title: titleOf(record.text).replace(`${id}: `, ''), text: record.text });
+      else problems.push(`The plan refers to "${id}", and the project has no acceptance criterion or decision record with that identifier`);
+    }
+    const after = specsWith(repository, base, criteria);
+    problems.push(...after.problems, ...(after.problems.length > 0 ? [] : [...checkSpecs(after.specs), ...checkSpecChange(before.specs, after.specs)]));
+    return { type: 'plan.checked', base, problems, goal: named, referred };
+  };
+}
+
+/** The text of each spec a plan changes, with its criteria added. */
+function specTexts(repository: string, base: string, criteria: Planned[]): { texts: Map<string, string>; problems: string[] } {
+  const texts = new Map<string, string>();
+  const problems: string[] = [];
+  for (const criterion of criteria) {
+    const path = `${SPECS_DIRECTORY}/${criterion.spec}`;
+    let text = texts.get(path);
+    if (text === undefined && has(repository, base, path)) text = git(repository, ['cat-file', 'blob', `${base}:${path}`]);
+    if (text === undefined) {
+      if (criterion.capability === null || criterion.purpose === null || criterion.capability.trim() === '' || criterion.purpose.trim() === '') {
+        problems.push(`${path} does not exist, and the plan gives no capability and purpose for a new spec`);
+        continue;
+      }
+      text = `# ${criterion.capability.trim()}\n\n${criterion.purpose.trim()}\n\n## Acceptance criteria\n`;
+    }
+    const lines = text.replace(/\r\n/g, '\n').trimEnd().split('\n');
+    const section = lines.findIndex((line) => /^## +Acceptance criteria\s*$/.test(line));
+    const next = section === -1 ? -1 : lines.findIndex((line, index) => index > section && /^## /.test(line));
+    const added = ['', `### ${criterion.id}: ${criterion.title}`, '', criterion.text.trim()];
+    // A new criterion goes last in its section.
+    if (next === -1) lines.push(...added);
+    else lines.splice(next, 0, ...added.slice(1), '');
+    texts.set(path, `${lines.join('\n')}\n`);
+  }
+  return { texts, problems };
+}
+
+function specsWith(repository: string, base: string, criteria: Planned[]): { specs: Spec[]; problems: string[] } {
+  const { texts, problems } = specTexts(repository, base, criteria);
+  const untouched = files(repository, base, SPECS_DIRECTORY).filter(({ path }) => path.endsWith('.md') && !texts.has(path));
+  const parsed = [...untouched, ...[...texts].map(([path, text]) => ({ path, text }))].map(({ path, text }) => parseSpec(path, text));
+  return { specs: parsed.map(({ spec }) => spec), problems: [...problems, ...parsed.flatMap((each) => each.problems)] };
+}
+
+// --- The spec, written by the runtime ---
+
+const SpecParams = z.strictObject({ base: z.string().min(1), branch: z.string().min(1), title: z.string().min(1), criteria: z.array(plannedCriterion) });
+
+export const specWritten = z.strictObject({ base: z.string(), commit: z.string(), files: z.array(z.string()) });
+
+export const specEffect = { spec: (_: unknown, _params: z.infer<typeof SpecParams>): void => {} };
+
+export function writeSpec(repository: string): Performer {
+  return (params) => {
+    const { base, branch, title, criteria } = SpecParams.parse(params);
+    if (!branch.startsWith(WORK_BRANCHES)) throw new Error(`The runtime writes only to branches under ${WORK_BRANCHES}`);
+    const { texts, problems } = specTexts(repository, base, criteria);
+    if (problems.length > 0) throw new Error(`The approved criteria cannot be written: ${problems.join('; ')}`);
+    const root = mkdtempSync(join(tmpdir(), 'automa-spec-'));
+    try {
+      const env = { GIT_INDEX_FILE: join(root, 'index') };
+      git(repository, ['read-tree', base], env);
+      for (const [path, text] of texts) {
+        const blob = execFileSync('git', ['hash-object', '-w', '--stdin'], { cwd: repository, input: text, encoding: 'utf8', windowsHide: true }).trim();
+        git(repository, ['update-index', '--add', '--cacheinfo', `100644,${blob},${path}`], env);
+      }
+      const tree = git(repository, ['write-tree'], env).trim();
+      const commit = git(repository, ['commit-tree', tree, '-p', base, '-m', `Specify: ${title}`]).trim();
+      git(repository, ['update-ref', `refs/heads/${branch}`, commit]);
+      return { type: 'spec.written', base, commit, files: [...texts.keys()].sort() };
+    } finally {
+      rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    }
+  };
+}
+
+// --- What a worker made of it ---
+
+const VerifyParams = z.strictObject({
+  base: z.string().min(1),
+  candidate: z.string().min(1),
+  /** The acceptance IDs the plan added. Each needs a test that names it. */
+  added: z.array(z.string()),
+  /** The files of tests and of the setup, as glob patterns. */
+  tests: z.array(z.string()),
+  setup: z.array(z.string()),
+});
+
+export const workVerified = z.strictObject({
+  base: z.string(),
+  candidate: z.string(),
+  /** The identifier of the candidate's content, as an approval is bound to it. */
+  content: z.string(),
+  commits: z.array(z.strictObject({ commit: z.string(), title: z.string() })),
+  files: z.array(z.string()),
+  /** What is wrong with the specs of the candidate. A worker cannot correct it, because a worker may not change a spec. */
+  specProblems: z.array(z.string()),
+  /** The added criteria that no test names, and tests that name a criterion that does not hold. */
+  linkProblems: z.array(z.string()),
+  /** The changed files that belong to the setup, and to the vision and the goals. */
+  setup: z.array(z.string()),
+  frame: z.array(z.string()),
+});
+
+export const verifyEffect = { verify: (_: unknown, _params: z.infer<typeof VerifyParams>): void => {} };
+
+export function verifyWork(repository: string): Performer {
+  return (params) => {
+    const { base, candidate, added, tests, setup } = VerifyParams.parse(params);
+    const before = specsAt(repository, base);
+    const after = specsAt(repository, candidate);
+    const specProblems = [...after.problems, ...(after.problems.length > 0 ? [] : [...checkSpecs(after.specs), ...checkSpecChange(before.specs, after.specs)])];
+    const all = git(repository, ['ls-tree', '-r', '-z', '--name-only', candidate]).split('\0').filter(Boolean);
+    const testFiles = all.filter((path) => tests.some((pattern) => matchesGlob(path, pattern))).map((path) => ({ path, text: git(repository, ['cat-file', 'blob', `${candidate}:${path}`]) }));
+    const link = linkTests(after.specs, testFiles);
+    // A criterion from before the change that has no test is not this change's to settle.
+    const linkProblems = [
+      ...added.filter((id) => (link.tested.get(id) ?? []).length === 0).map((id) => `${id}: no test names this criterion`),
+      ...link.problems.filter((problem) => !problem.startsWith('No test names ')),
+    ];
+    const changed = changedFiles(repository, base, candidate);
+    return {
+      type: 'work.verified',
+      base,
+      candidate,
+      content: contentOf(repository, candidate),
+      commits: commitsOf(repository, base, candidate),
+      files: changed,
+      specProblems,
+      linkProblems,
+      setup: changed.filter((path) => setup.some((pattern) => matchesGlob(path, pattern))),
+      frame: changed.filter((path) => FRAME.some((pattern) => matchesGlob(path, pattern))),
+    };
+  };
+}
+
+// --- Integration ---
+
+const IntegrateParams = z.strictObject({ baseName: z.string().min(1), base: z.string().min(1), candidate: z.string().min(1), branch: z.string().min(1) });
+
+export const changeIntegrated = z.strictObject({ baseName: z.string(), commit: z.string() });
+/** The base moved while the change was under way. `candidate` is the change brought up to date, or null when Git could not do it. */
+export const baseMoved = z.strictObject({ base: z.string(), candidate: z.string().nullable(), reason: z.string() });
+
+export const integrateEffect = { integrate: (_: unknown, _params: z.infer<typeof IntegrateParams>): void => {} };
+
+export function integrateChange(repository: string): Performer {
+  return (params) => {
+    const { baseName, base, candidate, branch } = IntegrateParams.parse(params);
+    const ref = `refs/heads/${baseName}`;
+    const current = resolveCommit(repository, baseName);
+    // An attempt that was interrupted after it moved the branch has already integrated.
+    if (current !== candidate) {
+      if (current !== base) return broughtUpToDate(repository, current, candidate, branch);
+      if (checkedOut(repository) === ref) {
+        // The user's files are brought along. Git refuses when uncommitted work is in the way, and nothing is changed.
+        try {
+          git(repository, ['merge', '--ff-only', '--quiet', candidate]);
+        } catch (error) {
+          throw new Error(`The accepted change cannot be integrated into ${baseName} while uncommitted work is in the way. ${stderrOf(error)}`);
+        }
+      } else {
+        git(repository, ['update-ref', ref, candidate, base]);
+      }
+    }
+    removeWork(repository, branch);
+    return { type: 'change.integrated', baseName, commit: candidate };
+  };
+}
+
+function broughtUpToDate(repository: string, current: string, candidate: string, branch: string) {
+  let tree: string;
+  try {
+    tree = git(repository, ['merge-tree', '--write-tree', '--no-messages', current, candidate]).trim().split('\n')[0] ?? '';
+  } catch {
+    return { type: 'base.moved', base: current, candidate: null, reason: 'The base has changed the same lines as the change, and Git cannot bring the two together.' };
+  }
+  const merged = git(repository, ['commit-tree', tree, '-p', current, '-p', candidate, '-m', 'Bring the change up to date with its base']).trim();
+  git(repository, ['update-ref', `refs/heads/${branch}`, merged]);
+  return { type: 'base.moved', base: current, candidate: merged, reason: 'The base moved while the change was under way.' };
+}
+
+function checkedOut(repository: string): string | null {
+  try {
+    return git(repository, ['symbolic-ref', '--quiet', 'HEAD']).trim();
+  } catch {
+    return null;
+  }
+}
+
+function stderrOf(error: unknown): string {
+  const text = (error as { stderr?: unknown } | null)?.stderr;
+  return typeof text === 'string' ? text.trim().split('\n').slice(0, 3).join(' ') : '';
+}
+
+// --- Giving a change up ---
+
+const DiscardParams = z.strictObject({ branch: z.string() });
+
+export const workDiscarded = z.strictObject({ branch: z.string() });
+
+export const discardEffect = { discard: (_: unknown, _params: z.infer<typeof DiscardParams>): void => {} };
+
+export function discardWork(repository: string): Performer {
+  return (params) => {
+    const { branch } = DiscardParams.parse(params);
+    // A run that ends before it recorded its base has made no branch.
+    if (branch !== '') removeWork(repository, branch);
+    return { type: 'work.discarded', branch };
+  };
+}

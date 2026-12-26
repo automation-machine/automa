@@ -9,6 +9,7 @@ const usage = `Usage: automa <command> [--repository <directory>]
 
   start <flow> --<input> <value> ...   Start a run. For pr-review: --candidate <name> --base <name>.
                                        For suggestion: --suggestion <name>.
+                                       For change: --request <text> --base <branch>.
   runs                                 List the runs and where each one stands.
   show [<run>]                         Show the decision request a run waits on.
   answer [<run>] --option <id> --reason <text> [--by <name>]

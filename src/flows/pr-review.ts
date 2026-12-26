@@ -44,7 +44,8 @@ const input = z.strictObject({
   base: z.string().min(1),
 });
 
-const review = z.strictObject({
+/** What a reviewer returns. The change flow asks for the same. */
+export const review = z.strictObject({
   /** The commit the reviewer read. */
   candidate: z.string(),
   summary: z.string(),

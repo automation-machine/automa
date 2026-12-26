@@ -1,0 +1,65 @@
+<!-- Generated from src/flows/change.ts by `npm run docs`. Do not edit. -->
+# The change flow
+
+Takes a change from a request to an integrated result. Flow `change`, version 1.
+
+```mermaid
+flowchart TB
+  recording["Runtime: records the base, the policy of the base, and the goals, the vision and the strategy the project has"]
+  planning["Worker: reads the request and the documentation, and proposes a plan with acceptance criteria"]
+  checkingPlan["Runtime: checks the goal, the criteria and what the plan refers to against the project, and writes out what a judge needs"]
+  approving{{"Judge: approves the plan, asks for another, or rejects the change"}}
+  specifying["Runtime: writes the approved criteria into the specs, on the branch of the change"]
+  implementing["Worker: implements the plan with its tests, in a directory of its own"]
+  verifying["Runtime: verifies the specs of the candidate, and that every new criterion has a test that names it"]
+  testing["Runtime: runs the required checks on the candidate and records the evidence"]
+  reviewing["Worker: reviews the result against the plan, read-only"]
+  accepting{{"Judge: accepts the result, asks for a change, or rejects it"}}
+  integrating["Runtime: integrates the candidate that was accepted into the base, and removes the branch of the change"]
+  discarding["Runtime: removes the branch of the change"]
+  integrated(["integrated"])
+  rejected(["rejected"])
+  stopped(["stopped"])
+  recording -- "recorded" --> planning
+  planning -- "a plan in the form that was asked for" --> checkingPlan
+  planning -- "no valid plan, attempts left" --> planning
+  planning -- "no valid plan, attempt limit reached" --> discarding
+  checkingPlan -- "in order" --> approving
+  checkingPlan -- "not in order, attempts left" --> planning
+  checkingPlan -- "not in order, attempt limit reached" --> discarding
+  approving -- "approve" --> specifying
+  approving -- "revise" --> planning
+  approving -- "reject" --> discarding
+  specifying -- "written" --> implementing
+  implementing -- "the runtime committed the changes" --> verifying
+  implementing -- "no valid result, rounds left" --> implementing
+  implementing -- "no valid result, round limit reached" --> discarding
+  verifying -- "in order" --> testing
+  verifying -- "the specs do not hold" --> discarding
+  verifying -- "a criterion without a test, rounds left" --> implementing
+  verifying -- "a criterion without a test, round limit reached" --> discarding
+  testing -- "every check passed" --> reviewing
+  testing -- "a check failed, rounds left" --> implementing
+  testing -- "a check failed, round limit reached" --> discarding
+  reviewing -- "no faults" --> accepting
+  reviewing -- "faults, rounds left" --> implementing
+  reviewing -- "faults, round limit reached" --> accepting
+  reviewing -- "no valid review, rounds left" --> reviewing
+  reviewing -- "no valid review, round limit reached" --> discarding
+  accepting -- "accept" --> integrating
+  accepting -- "change" --> implementing
+  accepting -- "reject" --> discarding
+  integrating -- "integrated" --> integrated
+  integrating -- "the base moved: the acceptance does not apply, and the checks and the review run again" --> verifying
+  integrating -- "the base moved, and the two cannot be brought together" --> discarding
+  discarding -- "a judge rejected it" --> rejected
+  discarding -- "the run could not go on" --> stopped
+  classDef runtime fill:#bfdbfe,color:#000
+  classDef worker fill:#fde68a,color:#000
+  classDef judge fill:#fecaca,color:#000
+  class recording,checkingPlan,specifying,verifying,testing,integrating,discarding runtime
+  class planning,implementing,reviewing worker
+  class approving,accepting judge
+```
+
+[The change flow](../change-flow.md) gives the design and the reasons, and [the spec](../specs/change-flow.md) states the behavior. A project sets the policy of this flow in `.automa/policies/change.json`. The run reads it from the base. [change-policy.schema.json](../formats/change-policy.schema.json) describes the file.

@@ -1,0 +1,363 @@
+// The change flow with simulated workers: the hard cases of docs/change-flow.md.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { answerDecision, EventRefused, pendingDecision } from '../src/kernel/run.ts';
+import { ada, changeScene, faulty, fine, goodWork, plan } from './helpers/change-scene.ts';
+import type { Edit } from './helpers/change-scene.ts';
+import { eventsIn, typesIn } from './helpers/scene.ts';
+
+type Request = NonNullable<ReturnType<typeof pendingDecision>>;
+const evidenceOf = (request: Request | null) => (request?.evidence ?? {}) as Record<string, any>;
+
+/** Runs a scene to the point where the plan is approved, and approves it. */
+async function approved(scene: ReturnType<typeof changeScene>, proposed = plan()) {
+  await scene.steps({ planner: [proposed] });
+  answerDecision(scene.run, ada('approve'));
+}
+
+test('CHANGE-001: a change goes from a request to an integrated result, and the branch of the change is removed', async () => {
+  const scene = changeScene();
+  await approved(scene);
+
+  assert.equal(await scene.steps({ implementer: [goodWork], reviewer: [fine] }), 'done');
+
+  assert.equal(scene.run.snapshot().value, 'integrated');
+  assert.deepEqual(typesIn(scene.file), [
+    'run.started', 'base.recorded', 'plan.proposed', 'plan.checked', 'decision.answered', 'spec.written', 'work.returned',
+    'work.verified', 'checks.finished', 'review.returned', 'decision.answered', 'change.integrated',
+  ]);
+  const { repository } = scene;
+  assert.match(repository.git('show', 'main:docs/specs/export.md'), /### EXPORT-002: A month without invoices gives an empty file\n\nGiven a month without invoices/);
+  assert.equal(repository.git('show', 'main:export.mjs'), 'export const lines = [];');
+  assert.deepEqual(repository.git('log', '--format=%s', `${scene.base}..main`).split('\n'), ['Export an empty month', 'Specify: Export an empty month']);
+  // The user's files follow, and the runtime's branch is gone.
+  assert.equal(readFileSync(join(repository.directory, 'export.mjs'), 'utf8'), 'export const lines = [];\n');
+  assert.equal(scene.has(`refs/heads/${scene.branch}`), false);
+  // The policy accepted, because no risk was listed.
+  assert.deepEqual(eventsIn(scene.file)[10]?.by, { kind: 'policy', name: 'auto' });
+});
+
+test('CHANGE-002: no work is handed out before the plan is approved', async () => {
+  const scene = changeScene();
+
+  assert.equal(await scene.steps({ planner: [plan()], implementer: [goodWork] }), 'waiting');
+
+  assert.equal(scene.run.snapshot().value, 'approving');
+  assert.deepEqual(scene.tasks.map((task) => task.role), ['planner']);
+  assert.equal(scene.has(`refs/heads/${scene.branch}`), false);
+  assert.throws(() => scene.run.record({ type: 'work.returned', from: scene.base, commit: scene.base, files: [], summary: 'Done already.', suggestions: [] }), EventRefused);
+});
+
+test('CHANGE-003: a judge is given the whole basis for the plan: the goal, the criteria and what the plan refers to, written out', async () => {
+  const scene = changeScene();
+  await scene.steps({ planner: [plan({ refers: ['EXPORT-001', 'DR-0001'], alternatives: [{ title: 'A file with a header', for: ['Other tools expect one.'], against: ['An empty month is then not empty.'] }] })] });
+
+  const request = pendingDecision(scene.run);
+  const evidence = evidenceOf(request);
+
+  assert.equal(request?.title, 'Approve the plan: Export an empty month');
+  assert.deepEqual(request?.options.map((option) => option.id), ['approve', 'revise', 'reject']);
+  assert.equal(evidence.request, 'An empty month should export as an empty file.');
+  assert.deepEqual({ id: evidence.goal.id, title: evidence.goal.title }, { id: 'fast-month-end', title: 'The month end takes a day' });
+  assert.match(evidence.goal.text, /The books close in a day\./);
+  assert.deepEqual(evidence.referred.map(({ id, title }: { id: string; title: string }) => `${id}: ${title}`), ['EXPORT-001: Every invoice of the month is in the file', 'DR-0001: Files are text']);
+  assert.match(evidence.referred[1].text, /An export is a text file\./);
+  assert.equal(evidence.plan.criteria[0].text, 'Given a month without invoices, when it is exported, then the file has no lines.');
+  assert.deepEqual(evidence.plan.alternatives[0].against, ['An empty month is then not empty.']);
+  assert.deepEqual(evidence.frame, { vision: 'docs/vision.md', strategy: 'The project has no strategy.' });
+  assert.deepEqual(request?.risks, []);
+});
+
+test('CHANGE-004: a plan that names a goal, a criterion or a decision the project does not have goes back before a judge is asked', async () => {
+  const scene = changeScene();
+
+  await scene.steps({ planner: [plan({ goal: 'world-peace', refers: ['EXPORT-009', 'DR-0042'] }), plan()] });
+
+  assert.equal(scene.run.snapshot().value, 'approving');
+  assert.deepEqual(eventsIn(scene.file)[3]?.problems, [
+    'The plan names the goal "world-peace", and the project has no such goal',
+    'The plan refers to "EXPORT-009", and the project has no acceptance criterion or decision record with that identifier',
+    'The plan refers to "DR-0042", and the project has no acceptance criterion or decision record with that identifier',
+  ]);
+  // The planner is told what to correct, and the judge is asked only about the plan that holds.
+  assert.deepEqual(scene.tasks[1]?.inputs.correct, eventsIn(scene.file)[3]?.problems);
+  assert.equal(typesIn(scene.file).filter((type) => type === 'decision.answered').length, 0);
+});
+
+test('CHANGE-004: a plan that never holds stops the run at the limit of the policy', async () => {
+  const scene = changeScene({ policy: { attempts: 2 } });
+  const wrong = plan({ goal: 'world-peace' });
+
+  assert.equal(await scene.steps({ planner: [wrong, wrong] }), 'done');
+
+  assert.equal(scene.run.snapshot().value, 'stopped');
+  assert.equal(scene.tasks.length, 2);
+});
+
+test('CHANGE-005: a plan whose acceptance ID is taken or out of order goes back to the planner', async () => {
+  for (const [id, problem] of [['EXPORT-001', /EXPORT-001/], ['INVOICE-001', /prefix|INVOICE/]] as const) {
+    const scene = changeScene({ policy: { attempts: 1 } });
+    const [criterion] = plan().criteria;
+
+    await scene.steps({ planner: [plan({ criteria: [{ ...criterion, id }] })] });
+
+    assert.equal(scene.run.snapshot().value, 'stopped');
+    assert.match((eventsIn(scene.file)[3]?.problems as string[]).join('\n'), problem);
+  }
+});
+
+test('CHANGE-006: a project without a vision and goals can use the flow, and the judge is told that there was nothing to hold the plan against', async () => {
+  const scene = changeScene({ bare: true });
+  await scene.steps({ planner: [plan({ goal: null })] });
+
+  const request = pendingDecision(scene.run);
+  assert.equal(evidenceOf(request).goal, 'The project has no goals, so there was nothing to hold the plan against.');
+  assert.deepEqual(evidenceOf(request).frame, { vision: 'The project has no vision.', strategy: 'The project has no strategy.' });
+  assert.deepEqual(request?.risks, []);
+
+  answerDecision(scene.run, ada('approve'));
+  await scene.steps({ implementer: [goodWork], reviewer: [fine] });
+  assert.equal(scene.run.snapshot().value, 'integrated');
+});
+
+test('CHANGE-006: a plan that names no goal in a project that has goals is a risk the judge sees', async () => {
+  const scene = changeScene();
+  await scene.steps({ planner: [plan({ goal: null })] });
+
+  assert.deepEqual(pendingDecision(scene.run)?.risks, ['The plan names no goal that the change serves.']);
+  assert.equal(evidenceOf(pendingDecision(scene.run)).goal, 'The plan names none.');
+});
+
+test('CHANGE-007: after a judge asks for another plan, the approval of the first plan does not apply', async () => {
+  const scene = changeScene();
+  await scene.steps({ planner: [plan()] });
+  const first = pendingDecision(scene.run);
+  answerDecision(scene.run, ada('revise', 'Say what the file is called.'));
+
+  await scene.steps({ planner: [plan({ summary: 'A month without invoices gives an empty file named after the month.' })] });
+
+  assert.deepEqual(scene.tasks[1]?.inputs.correct, ['The judge asked for another plan: Say what the file is called.']);
+  const second = pendingDecision(scene.run);
+  assert.notEqual(second?.binding.plan, first?.binding.plan);
+  assert.throws(() => scene.run.record({ type: 'decision.answered', request: first, ...ada('approve') }), EventRefused);
+  assert.equal(scene.run.snapshot().value, 'approving');
+});
+
+test('CHANGE-008: the runtime writes the approved criteria, and a worker that changes a spec is sent back', async () => {
+  const scene = changeScene();
+  await approved(scene);
+  const loosens: Edit = (put) => {
+    goodWork(put, '', scene.tasks[0]!);
+    put('docs/specs/export.md', '# Export\n\nFor the accountant.\n\n## Acceptance criteria\n\n### EXPORT-001: Some invoices are in the file\n\nIt holds.\n');
+  };
+
+  await scene.steps({ implementer: [loosens, goodWork], reviewer: [fine] });
+
+  assert.equal(scene.run.snapshot().value, 'integrated');
+  const events = eventsIn(scene.file);
+  assert.deepEqual(events[5]?.files, ['docs/specs/export.md']);
+  assert.equal(events[6]?.type, 'task.failed');
+  assert.deepEqual(events[6]?.issues, ['The worker changed files it may not change: docs/specs/export.md']);
+  assert.deepEqual(scene.tasks[2]?.inputs.correct, ['The worker changed files it may not change: docs/specs/export.md']);
+  assert.match(scene.repository.git('show', 'main:docs/specs/export.md'), /EXPORT-001: Every invoice of the month is in the file/);
+});
+
+test('CHANGE-009: a worker may not change the setup unless the approved plan says so', async () => {
+  const scene = changeScene({ policy: { attempts: 1 } });
+  await approved(scene);
+  const loosensPolicy: Edit = (put) => {
+    goodWork(put, '', scene.tasks[0]!);
+    put('.automa/policies/change.json', '{}');
+    put('flows/own.mjs', 'export {};\n');
+  };
+
+  await scene.steps({ implementer: [loosensPolicy] });
+
+  assert.equal(scene.run.snapshot().value, 'stopped');
+  assert.deepEqual(eventsIn(scene.file)[6]?.issues, ['The worker changed files it may not change: .automa/policies/change.json, flows/own.mjs']);
+  assert.equal(scene.has(`refs/heads/${scene.branch}`), false);
+});
+
+test('CHANGE-009: a change to the setup that the plan names is accepted by a person, also when the policy is auto', async () => {
+  const scene = changeScene();
+  await scene.steps({ planner: [plan({ setup: true })] });
+  assert.deepEqual(pendingDecision(scene.run)?.risks, ['The plan alters the setup, which is what later changes are judged by.']);
+  answerDecision(scene.run, ada('approve'));
+  const changesFlow: Edit = (put) => {
+    goodWork(put, '', scene.tasks[0]!);
+    put('flows/own.mjs', 'export {};\n');
+  };
+
+  assert.equal(await scene.steps({ implementer: [changesFlow], reviewer: [fine] }), 'waiting');
+
+  assert.equal(scene.run.snapshot().value, 'accepting');
+  assert.deepEqual(pendingDecision(scene.run)?.risks, ['The change alters the setup, so a person accepts it: flows/own.mjs.']);
+  answerDecision(scene.run, ada('accept'));
+  await scene.steps();
+  assert.equal(scene.run.snapshot().value, 'integrated');
+});
+
+test('CHANGE-010: a new criterion without a test that names it sends the work back, with what is missing', async () => {
+  const scene = changeScene();
+  await approved(scene);
+  const untested: Edit = (put) => put('export.mjs', 'export const lines = [];\n');
+
+  await scene.steps({ implementer: [untested, goodWork], reviewer: [fine] });
+
+  assert.equal(scene.run.snapshot().value, 'integrated');
+  assert.deepEqual(eventsIn(scene.file)[7]?.linkProblems, ['EXPORT-002: no test names this criterion']);
+  assert.deepEqual(scene.tasks[2]?.inputs.correct, ['EXPORT-002: no test names this criterion']);
+  // The second round goes on from the first, and the reviewer is not asked about work that was sent back.
+  assert.equal(scene.tasks[2]?.inputs.from, eventsIn(scene.file)[6]?.commit);
+  assert.deepEqual(scene.tasks.map((task) => task.role), ['planner', 'implementer', 'implementer', 'reviewer']);
+});
+
+test('CHANGE-011: a failing check sends the work back with its output, and the run stops at the limit with the branch removed', async () => {
+  const scene = changeScene({ policy: { attempts: 2 } });
+  await approved(scene);
+  const breaks: Edit = (put) => {
+    goodWork(put, '', scene.tasks[0]!);
+    put('value.txt', 'broken\n');
+  };
+
+  assert.equal(await scene.steps({ implementer: [breaks, breaks] }), 'done');
+
+  assert.equal(scene.run.snapshot().value, 'stopped');
+  assert.match(String((scene.tasks[2]?.inputs.correct as string[])[0]), /^The check "value" \(node check\.mjs\) failed:\n[\s\S]*value\.txt says broken/);
+  assert.deepEqual(scene.tasks.map((task) => task.role), ['planner', 'implementer', 'implementer']);
+  assert.equal(scene.has(`refs/heads/${scene.branch}`), false);
+  assert.equal(scene.repository.git('rev-parse', 'main'), scene.base);
+});
+
+test('CHANGE-012: the workers correct faults between themselves, and a judge sees the result when the reviewer has none left', async () => {
+  const scene = changeScene();
+  await approved(scene);
+
+  await scene.steps({ implementer: [goodWork, (put) => put('export.mjs', 'export const lines = []; // no header\n')], reviewer: [faulty, fine] });
+
+  assert.equal(scene.run.snapshot().value, 'integrated');
+  assert.deepEqual(scene.tasks[3]?.inputs.correct, ['export.mjs:1: The file has a header line.']);
+  assert.deepEqual(scene.tasks.map((task) => task.role), ['planner', 'implementer', 'reviewer', 'implementer', 'reviewer']);
+});
+
+test('CHANGE-012: when the workers never agree, the flow stops trying at the limit and asks a person', async () => {
+  const scene = changeScene({ policy: { attempts: 2 } });
+  await approved(scene);
+  const more: Edit = (put) => put('export.mjs', 'export const lines = []; // again\n');
+
+  assert.equal(await scene.steps({ implementer: [goodWork, more], reviewer: [faulty, faulty] }), 'waiting');
+
+  const request = pendingDecision(scene.run);
+  assert.equal(scene.run.snapshot().value, 'accepting');
+  assert.deepEqual(request?.risks, ['The review reports 1 fault that the rounds of work did not correct.']);
+  assert.deepEqual(request?.recommendation, { option: 'change', reason: 'The review reports faults that are not corrected.' });
+
+  answerDecision(scene.run, ada('reject', 'Not like this.'));
+  await scene.steps();
+  assert.equal(scene.run.snapshot().value, 'rejected');
+  assert.equal(scene.has(`refs/heads/${scene.branch}`), false);
+});
+
+test('CHANGE-013: a change that edits the vision or a goal asks a person, also when the policy is auto', async () => {
+  const scene = changeScene();
+  await approved(scene);
+  const editsGoal: Edit = (put) => {
+    goodWork(put, '', scene.tasks[0]!);
+    put('docs/goals/fast-month-end.md', '# The month end takes a week\n');
+  };
+
+  assert.equal(await scene.steps({ implementer: [editsGoal], reviewer: [fine] }), 'waiting');
+
+  assert.deepEqual(pendingDecision(scene.run)?.risks, ['The change edits the vision or a goal, which only the owner confirms: docs/goals/fast-month-end.md.']);
+  assert.equal(scene.repository.git('rev-parse', 'main'), scene.base);
+});
+
+test('CHANGE-014: when the base moves, the change is brought up to date and the checks and the review run again before it is integrated', async () => {
+  const scene = changeScene({ policy: { acceptance: { mode: 'ask', judges: ['person'] } } });
+  await approved(scene);
+  await scene.steps({ implementer: [goodWork], reviewer: [fine] });
+  const first = pendingDecision(scene.run);
+  scene.repository.write('other.txt', 'someone else\n');
+  const moved = scene.repository.commit('Another change');
+  answerDecision(scene.run, ada('accept'));
+
+  assert.equal(await scene.steps({ reviewer: [fine] }), 'waiting');
+
+  const second = pendingDecision(scene.run);
+  assert.equal(scene.run.snapshot().value, 'accepting');
+  assert.equal(evidenceOf(second).base, moved);
+  assert.notEqual(second?.binding.content, first?.binding.content);
+  assert.deepEqual(typesIn(scene.file).slice(-5), ['decision.answered', 'base.moved', 'work.verified', 'checks.finished', 'review.returned']);
+  // The first acceptance cannot be given again for the new candidate.
+  assert.throws(() => scene.run.record({ type: 'decision.answered', request: first, ...ada('accept') }), EventRefused);
+
+  answerDecision(scene.run, ada('accept'));
+  await scene.steps();
+  assert.equal(scene.run.snapshot().value, 'integrated');
+  assert.equal(scene.repository.git('show', 'main:other.txt'), 'someone else');
+  assert.equal(scene.repository.git('show', 'main:export.mjs'), 'export const lines = [];');
+});
+
+test('CHANGE-015: a second change that takes the same acceptance ID is refused before it is integrated', async () => {
+  const scene = changeScene({ policy: { acceptance: { mode: 'ask', judges: ['person'] } } });
+  await approved(scene);
+  await scene.steps({ implementer: [goodWork], reviewer: [fine] });
+  // Meanwhile another change took EXPORT-002.
+  scene.repository.write('docs/specs/export.md', `${readFileSync(join(scene.repository.directory, 'docs/specs/export.md'), 'utf8')}\n### EXPORT-002: The file is named after the month\n\nIt holds.\n`);
+  scene.repository.write('test/export.test.mjs', '// EXPORT-001 EXPORT-002\n');
+  const other = scene.repository.commit('The other change');
+  answerDecision(scene.run, ada('accept'));
+
+  assert.equal(await scene.steps(), 'done');
+
+  assert.equal(scene.run.snapshot().value, 'stopped');
+  assert.equal(typesIn(scene.file).at(-2), 'base.moved');
+  assert.equal(scene.repository.git('rev-parse', 'main'), other);
+  assert.equal(scene.has(`refs/heads/${scene.branch}`), false);
+});
+
+test('CHANGE-016: uncommitted work of the user that is in the way is left as it is, and the integration waits', async () => {
+  const scene = changeScene();
+  await approved(scene);
+  scene.repository.write('export.mjs', 'my own unfinished work\n');
+
+  await assert.rejects(scene.steps({ implementer: [goodWork], reviewer: [fine] }), /cannot be integrated into main while uncommitted work is in the way/);
+
+  assert.equal(scene.run.snapshot().value, 'integrating');
+  assert.equal(readFileSync(join(scene.repository.directory, 'export.mjs'), 'utf8'), 'my own unfinished work\n');
+  assert.equal(scene.repository.git('rev-parse', 'main'), scene.base);
+  assert.equal(scene.has(`refs/heads/${scene.branch}`), true);
+
+  // When the work is out of the way, the run is taken up and integrates what was accepted.
+  scene.remove('export.mjs');
+  scene.restart();
+  await scene.steps();
+  assert.equal(scene.run.snapshot().value, 'integrated');
+  assert.equal(readFileSync(join(scene.repository.directory, 'export.mjs'), 'utf8'), 'export const lines = [];\n');
+});
+
+test('CHANGE-017: a rejected plan changes nothing, and a run that was interrupted after it moved the base ends as integrated', async () => {
+  const rejected = changeScene();
+  await rejected.steps({ planner: [plan()] });
+  answerDecision(rejected.run, ada('reject', 'We do not want this.'));
+  await rejected.steps();
+  assert.equal(rejected.run.snapshot().value, 'rejected');
+  assert.equal(rejected.repository.git('rev-parse', 'main'), rejected.base);
+
+  const scene = changeScene({ policy: { acceptance: { mode: 'ask', judges: ['person'] } } });
+  await approved(scene);
+  await scene.steps({ implementer: [goodWork], reviewer: [fine] });
+  const candidate = evidenceOf(pendingDecision(scene.run)).candidate;
+  answerDecision(scene.run, ada('accept'));
+  // As when the process stopped after the branch was moved and before the event was recorded.
+  scene.repository.git('merge', '--ff-only', '--quiet', candidate);
+  scene.restart();
+
+  await scene.steps();
+
+  assert.equal(scene.run.snapshot().value, 'integrated');
+  assert.equal(scene.repository.git('rev-parse', 'main'), candidate);
+  assert.equal(scene.has(`refs/heads/${scene.branch}`), false);
+});

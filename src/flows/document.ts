@@ -4,6 +4,7 @@
 import { z } from 'zod';
 import { diagram } from '../kernel/diagram.ts';
 import { workers } from '../runtime/workers.ts';
+import { change, POLICY_PATH as CHANGE_POLICY_PATH, policy as changePolicy } from './change.ts';
 import { POLICY_PATH, policy, prReview } from './pr-review.ts';
 import { suggestion } from './suggestion.ts';
 
@@ -39,6 +40,20 @@ export function documents(): Record<string, string> {
       'A suggestion is what a worker says would make its kind of task go better. The runtime recommends nothing, because it cannot tell a good suggestion from a poor one, so a judge is always asked, and a suggestion is decided once. [The commands](../commands.md#suggestions) shows how a suggestion is listed and decided, and [Suggestions](../specs/suggestions.md) states the behavior.',
       '',
     ].join('\n'),
+    'docs/flows/change.md': [
+      '<!-- Generated from src/flows/change.ts by `npm run docs`. Do not edit. -->',
+      '# The change flow',
+      '',
+      `${change.machine.root.description ?? ''} Flow \`${change.machine.id}\`, version ${change.machine.version ?? '(none)'}.`,
+      '',
+      '```mermaid',
+      diagram(change),
+      '```',
+      '',
+      `[The change flow](../change-flow.md) gives the design and the reasons, and [the spec](../specs/change-flow.md) states the behavior. A project sets the policy of this flow in \`${CHANGE_POLICY_PATH}\`. The run reads it from the base. [change-policy.schema.json](../formats/change-policy.schema.json) describes the file.`,
+      '',
+    ].join('\n'),
+    'docs/formats/change-policy.schema.json': `${JSON.stringify({ title: 'The policy of the change flow', ...z.toJSONSchema(changePolicy, { target: 'draft-2020-12' }) }, null, 2)}\n`,
     'docs/formats/pr-review-policy.schema.json': `${JSON.stringify({ title: 'The policy of the PR review flow', ...schema }, null, 2)}\n`,
     'docs/formats/workers.schema.json': `${JSON.stringify({ title: 'The workers of a project', ...z.toJSONSchema(workers, { target: 'draft-2020-12' }) }, null, 2)}\n`,
   };

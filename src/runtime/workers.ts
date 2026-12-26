@@ -8,6 +8,7 @@ import { claudeCode } from '../adapters/claude-code.ts';
 import { openCode } from '../adapters/opencode.ts';
 import type { Worker } from '../kernel/runner.ts';
 import { readsCandidate } from './workspace.ts';
+import { writesChange } from './writing.ts';
 import type { Harness } from './workspace.ts';
 
 /** The path of the file, from the root of the repository. */
@@ -60,8 +61,16 @@ export function loadWorkers(repository: string): Record<string, Worker> {
     throw new Error(`${WORKERS_PATH} is not valid.\n${detail}`);
   }
   return Object.fromEntries(
-    Object.entries(parsed.roles).map(([role, { harness, ...options }]) => [role, readsCandidate(repository, harnessOf(harness, options))]),
+    Object.entries(parsed.roles).map(([role, { harness, ...options }]) => [role, workerOf(repository, harnessOf(harness, options))]),
   );
+}
+
+/** A worker for either kind of task: one that only reads, and one that also writes. The task says which. */
+function workerOf(repository: string, harness: Harness): Worker {
+  const reads = readsCandidate(repository, harness);
+  const writes = writesChange(repository, harness);
+  const worker: Worker = (task, context) => (task.permissions.includes('write') ? writes(task, context) : reads(task, context));
+  return Object.assign(worker, { identity: harness.identity });
 }
 
 function harnessOf(

@@ -1,0 +1,567 @@
+// The change flow: a change goes from a request to an integrated result. A
+// planner proposes a plan with acceptance criteria and a judge approves it.
+// The runtime writes the criteria into the specs, an implementer does the
+// work in a directory of its own, the runtime commits and checks it, another
+// worker reviews it, and a judge accepts the result before the runtime
+// integrates it. docs/change-flow.md gives the design.
+import { createHash } from 'node:crypto';
+import { assign, setup } from 'xstate';
+import { z } from 'zod';
+import type { DecisionRequest } from '../kernel/decision.ts';
+import { defineFlow, effects } from '../kernel/flow.ts';
+import type { EventOf, Task } from '../kernel/flow.ts';
+import {
+  baseEffect, baseMoved, baseRecorded, changeIntegrated, discardEffect, integrateEffect, planChecked, planEffect,
+  plannedCriterion, specEffect, specWritten, verifyEffect, workDiscarded, workVerified,
+} from '../runtime/change.ts';
+import { check, checksEffect, checksFinished } from '../runtime/checks.ts';
+import { suggestions } from '../runtime/suggestions.ts';
+import { review } from './pr-review.ts';
+
+/** Where a project keeps the policy of this flow. */
+export const POLICY_PATH = '.automa/policies/change.json';
+
+const controlPoint = z.strictObject({
+  mode: z.enum(['ask', 'auto']).describe('"ask" waits for a judge. "auto" takes the recommendation when no risk is listed, and asks otherwise.'),
+  judges: z.array(z.enum(['person', 'agent'])).describe('Who may answer when a judge is asked.'),
+});
+
+/** What a project chooses for this flow. */
+export const policy = z.strictObject({
+  format: z.literal(1).describe('The version of this policy format.'),
+  attempts: z.int().min(1).describe('How many times a plan may be asked for, and how many rounds of work a change may take, before the run stops or asks a person.'),
+  planTimeoutMs: z.int().positive().describe('How long the planner may take, in milliseconds.'),
+  workTimeoutMs: z.int().positive().describe('How long one round of work may take, in milliseconds.'),
+  reviewTimeoutMs: z.int().positive().describe('How long one review may take, in milliseconds.'),
+  checks: z.array(check).describe('The checks that must pass on the result, in the order they are run.'),
+  tests: z.array(z.string()).describe('The files of tests, as glob patterns. A new acceptance criterion needs a test among them that names its ID.'),
+  setup: z
+    .array(z.string())
+    .describe('The files of the setup beside the policies and the workers, such as the flows of the project, as glob patterns. A worker may change them only when the approved plan says so, and a person then accepts the result.'),
+  planApproval: controlPoint.describe('The control point where the plan is approved.'),
+  acceptance: controlPoint.describe('The control point where the result is accepted.'),
+});
+
+/** The files of the setup in every project. */
+const SETUP = ['.automa/policies/**', '.automa/workers.json'];
+
+const input = z.strictObject({
+  /** What is wanted, in the words of whoever asks. */
+  request: z.string().min(1),
+  /** The branch the change is integrated into. */
+  base: z.string().min(1),
+});
+
+const plan = z.strictObject({
+  /** The commit the plan was made for. */
+  base: z.string(),
+  title: z.string().min(1).regex(/^[^\r\n]+$/, 'expected one line').describe('The change in one line. It becomes the title of its commits.'),
+  summary: z.string().min(1).describe('What will be done and why, for a person who approves it.'),
+  goal: z.string().nullable().describe('The goal the change serves, by the name of its file without .md, or null when it serves none.'),
+  criteria: z.array(plannedCriterion).min(1).describe('The acceptance criteria the change adds. A change that alters no accepted behavior does not take this flow.'),
+  refers: z.array(z.string()).describe('The acceptance criteria and decision records the plan builds on, by identifier, such as EXPORT-003 or DR-0007.'),
+  setup: z.boolean().describe('Whether the change alters the setup: a flow, a policy or the workers.'),
+  alternatives: z
+    .array(z.strictObject({ title: z.string().min(1), for: z.array(z.string().min(1)).min(1), against: z.array(z.string().min(1)).min(1) }))
+    .describe('The other ways the change could be made, each with what speaks for it and against it. Empty when there was no real choice.'),
+  suggestions,
+});
+
+const work = z.strictObject({
+  /** The commit the work started from, and the commit the runtime made of it. */
+  from: z.string(),
+  commit: z.string(),
+  files: z.array(z.string()),
+  summary: z.string().min(1).describe('What was done.'),
+  suggestions,
+});
+
+const events = {
+  'base.recorded': baseRecorded(policy),
+  'plan.proposed': plan,
+  'plan.checked': planChecked,
+  'spec.written': specWritten,
+  'work.returned': work,
+  'work.verified': workVerified,
+  'checks.finished': checksFinished,
+  'review.returned': review,
+  'change.integrated': changeIntegrated,
+  'base.moved': baseMoved,
+  'work.discarded': workDiscarded,
+};
+
+type Policy = z.infer<typeof policy>;
+type Plan = Omit<z.infer<typeof plan>, 'suggestions'>;
+type Context = {
+  input: z.infer<typeof input>;
+  base: string;
+  branch: string;
+  policy: Policy;
+  policyVersion: string;
+  goals: { id: string; title: string }[];
+  vision: boolean;
+  strategy: boolean;
+  plan: Plan | null;
+  checked: Omit<z.infer<typeof planChecked>, 'problems' | 'base'> | null;
+  /** What the next attempt at a plan or at the work has to correct. */
+  feedback: string[];
+  /** The commit the next round of work starts from. */
+  from: string;
+  verified: z.infer<typeof workVerified> | null;
+  checks: z.infer<typeof checksFinished> | null;
+  review: z.infer<typeof review> | null;
+  /** How many attempts at a plan, and how many rounds of work, did not hold. */
+  plans: number;
+  rounds: number;
+  /** How the run ends when its work is given up, and why. */
+  outcome: 'rejected' | 'stopped';
+  reason: string;
+};
+
+type Event = EventOf<typeof events>;
+
+const unread: Policy = {
+  format: 1, attempts: 1, planTimeoutMs: 1, workTimeoutMs: 1, reviewTimeoutMs: 1, checks: [], tests: [], setup: [],
+  planApproval: { mode: 'ask', judges: [] }, acceptance: { mode: 'ask', judges: [] },
+};
+
+const hashOf = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
+const faultsIn = (context: Context) => context.review?.findings.filter((finding) => finding.severity === 'fault') ?? [];
+const failedChecks = (event: Event) => (event.type === 'checks.finished' ? event.results.filter((result) => result.exitCode !== 0) : []);
+
+function planRequest(context: Context): DecisionRequest {
+  const { plan, checked } = context;
+  const hasGoals = context.goals.length > 0;
+  const risks = [
+    ...(hasGoals && plan?.goal === null ? ['The plan names no goal that the change serves.'] : []),
+    ...(plan?.setup === true ? ['The plan alters the setup, which is what later changes are judged by.'] : []),
+  ];
+  return {
+    point: 'plan',
+    title: `Approve the plan: ${plan?.title ?? ''}`,
+    question: 'Is this the right change to make, and do the acceptance criteria say what it shall do?',
+    options: [
+      {
+        id: 'approve',
+        label: 'Approve',
+        effect: 'The runtime writes the criteria into the specs, and a worker implements the plan.',
+        for: [
+          checked?.goal != null ? `The plan serves a goal of the project: ${checked.goal.title}.` : 'The criteria and what the plan refers to exist and follow the rules for acceptance IDs.',
+        ],
+        against: [...risks, 'The result is accepted against these criteria, so a weak plan gives a weak result.'],
+      },
+      {
+        id: 'revise',
+        label: 'Revise',
+        effect: 'The planner makes a new plan from your reason, and you are asked again.',
+        for: ['A wrong direction is cheapest to correct before the work is done.'],
+        against: ['It takes another round with the planner.'],
+      },
+      { id: 'reject', label: 'Reject', effect: 'The run ends as rejected, and nothing is changed.', for: ['The change should not be made.'], against: ['The request stays unmet.'] },
+    ],
+    evidence: {
+      request: context.input.request,
+      plan,
+      goal: checked?.goal ?? (hasGoals ? 'The plan names none.' : 'The project has no goals, so there was nothing to hold the plan against.'),
+      frame: { vision: context.vision ? 'docs/vision.md' : 'The project has no vision.', strategy: context.strategy ? 'docs/strategy.md' : 'The project has no strategy.' },
+      referred: checked?.referred ?? [],
+    },
+    risks,
+    recommendation: { option: 'approve', reason: 'The plan is complete: its goal, its criteria and what it refers to were checked against the project.' },
+    binding: { plan: hashOf(plan), base: context.base },
+    mode: context.policy.planApproval.mode,
+    judges: context.policy.planApproval.judges,
+  };
+}
+
+function acceptanceRequest(context: Context): DecisionRequest {
+  const faults = faultsIn(context);
+  const verified = context.verified;
+  const risks = [
+    ...(faults.length > 0 ? [`The review reports ${faults.length} ${faults.length === 1 ? 'fault' : 'faults'} that the rounds of work did not correct.`] : []),
+    ...(context.plan?.setup === true || (verified?.setup.length ?? 0) > 0 ? [`The change alters the setup, so a person accepts it: ${verified?.setup.join(', ') || 'the plan says so'}.`] : []),
+    ...((verified?.frame.length ?? 0) > 0 ? [`The change edits the vision or a goal, which only the owner confirms: ${verified?.frame.join(', ')}.`] : []),
+  ];
+  const checks = context.checks?.results.map((result) => result.name) ?? [];
+  return {
+    point: 'acceptance',
+    title: `Accept the change: ${context.plan?.title ?? ''}`,
+    question: `Does the result do what the approved plan says, so that it can be integrated into ${context.input.base}?`,
+    options: [
+      {
+        id: 'accept',
+        label: 'Accept',
+        effect: `The runtime integrates the change into ${context.input.base} and removes its branch. It does not push.`,
+        for: [
+          checks.length > 0 ? `Every required check passed: ${checks.join(', ')}.` : 'No check failed, because the policy requires none.',
+          'Every new acceptance criterion has a test that names it.',
+          ...(faults.length === 0 ? ['The reviewer found nothing that must be corrected.'] : []),
+        ],
+        against: [...risks, 'A test that names a criterion need not show it, and one reviewer can be wrong.'],
+      },
+      {
+        id: 'change',
+        label: 'Change',
+        effect: 'The implementer does another round from your reason, and the checks and the review run again.',
+        for: [faults.length > 0 ? 'The faults can still be corrected.' : 'You may see something that the checks and the reviewer did not.'],
+        against: ['It takes another round of work.'],
+      },
+      { id: 'reject', label: 'Reject', effect: 'The run ends as rejected, and the branch of the change is removed.', for: ['The change should not be integrated.'], against: ['The work that was done is given up.'] },
+    ],
+    evidence: {
+      plan: context.plan,
+      candidate: verified?.candidate ?? '',
+      base: context.base,
+      commits: verified?.commits ?? [],
+      files: verified?.files ?? [],
+      review: context.review,
+      checks: context.checks,
+      policy: context.policy,
+    },
+    risks,
+    recommendation:
+      faults.length > 0
+        ? { option: 'change', reason: 'The review reports faults that are not corrected.' }
+        : { option: 'accept', reason: 'Every check passed, every new criterion has a test, and the review reports no fault.' },
+    binding: { content: verified?.content ?? '', policyVersion: context.policyVersion, plan: hashOf(context.plan) },
+    mode: context.policy.acceptance.mode,
+    judges: context.policy.acceptance.judges,
+  };
+}
+
+/** What the next round of work has to correct, from the event that sent the work back. */
+function feedbackOf(event: Event): string[] {
+  if (event.type === 'task.failed') return event.issues;
+  if (event.type === 'work.verified') return event.linkProblems;
+  if (event.type === 'checks.finished') return failedChecks(event).map((result) => `The check "${result.name}" (${result.run}) failed:\n${result.output}`);
+  if (event.type === 'review.returned') {
+    return event.findings.filter((finding) => finding.severity === 'fault').map((finding) => `${finding.file}${finding.line === undefined ? '' : `:${finding.line}`}: ${finding.text}`);
+  }
+  return [];
+}
+
+/** Another round of work, when there is one left. */
+const again = { guard: 'roundsLeft', target: 'implementing', reenter: true, actions: 'nextRound' } as const;
+const stop = (reason: string) => ({ target: 'discarding', actions: { type: 'stopWith', params: reason } }) as const;
+
+const machine = setup({
+  types: {} as { context: Context; input: z.infer<typeof input>; events: Event },
+  actions: {
+    ...effects, ...baseEffect, ...planEffect, ...specEffect, ...verifyEffect, ...checksEffect, ...integrateEffect, ...discardEffect,
+    nextRound: assign(({ context, event }) => ({ rounds: context.rounds + 1, feedback: feedbackOf(event) })),
+    stopWith: assign((_, reason: string) => ({ outcome: 'stopped' as const, reason })),
+  },
+  guards: {
+    plansLeft: ({ context }) => context.plans + 1 < context.policy.attempts,
+    roundsLeft: ({ context }) => context.rounds + 1 < context.policy.attempts,
+    planHolds: ({ event }) => event.type === 'plan.checked' && event.problems.length === 0,
+    workHolds: ({ event }) => event.type === 'work.verified' && event.specProblems.length === 0 && event.linkProblems.length === 0,
+    specsBroken: ({ event }) => event.type === 'work.verified' && event.specProblems.length > 0,
+    rejectedByJudge: ({ context }) => context.outcome === 'rejected',
+    checksPassed: ({ context, event }) => event.type === 'checks.finished' && event.candidate === context.verified?.candidate && failedChecks(event).length === 0,
+    noFaults: ({ event }) => event.type === 'review.returned' && event.findings.every((finding) => finding.severity !== 'fault'),
+    upToDate: ({ event }) => event.type === 'base.moved' && event.candidate !== null,
+    chose: ({ event }, option: string) => event.type === 'decision.answered' && event.option === option,
+  },
+}).createMachine({
+  id: 'change',
+  version: '1',
+  description: 'Takes a change from a request to an integrated result.',
+  context: ({ input }) => ({
+    input, base: '', branch: '', policy: unread, policyVersion: '', goals: [], vision: false, strategy: false, plan: null, checked: null,
+    feedback: [], from: '', verified: null, checks: null, review: null, plans: 0, rounds: 0, outcome: 'stopped', reason: '',
+  }),
+  initial: 'recording',
+  states: {
+    recording: {
+      description: 'records the base, the policy of the base, and the goals, the vision and the strategy the project has',
+      entry: { type: 'base', params: ({ context }) => ({ base: context.input.base, policy: POLICY_PATH }) },
+      on: {
+        'base.recorded': {
+          target: 'planning',
+          description: 'recorded',
+          actions: assign(({ event }) => {
+            if (event.type !== 'base.recorded') return {};
+            const { base, branch, policy, policyVersion, goals, vision, strategy } = event;
+            return { base, branch, policy, policyVersion, goals, vision, strategy };
+          }),
+        },
+      },
+    },
+    planning: {
+      description: 'reads the request and the documentation, and proposes a plan with acceptance criteria',
+      entry: {
+        type: 'task',
+        params: ({ context }): Task => ({
+          role: 'planner',
+          objective:
+            'Propose a plan for the change that is requested. Read the vision, the goals, the strategy, the decisions and the specs of the project first. Name the goal the change serves, or say that it serves none. State what the change shall do as acceptance criteria, each one behavior that can hold or fail on its own. Name the criteria and decision records you build on. When there was a real choice, give the alternatives with what speaks for and against each. Under suggestions, say what would have made this planning go better; a suggestion is about the process and not about the change.',
+          inputs: {
+            request: context.input.request,
+            candidate: context.base,
+            base: context.base,
+            goals: context.goals,
+            vision: context.vision ? 'docs/vision.md' : null,
+            strategy: context.strategy ? 'docs/strategy.md' : null,
+            correct: context.feedback,
+          },
+          permissions: ['read'],
+          binding: { base: context.base },
+          timeoutMs: context.policy.planTimeoutMs,
+          result: 'plan.proposed',
+        }),
+      },
+      on: {
+        'plan.proposed': {
+          target: 'checkingPlan',
+          description: 'a plan in the form that was asked for',
+          actions: assign(({ event }) => {
+            if (event.type !== 'plan.proposed') return {};
+            const { type: _, worker: __, suggestions: ___, ...proposed } = event;
+            return { plan: proposed, checked: null };
+          }),
+        },
+        'task.failed': [
+          { guard: 'plansLeft', target: 'planning', reenter: true, description: 'no valid plan, attempts left', actions: assign({ plans: ({ context }) => context.plans + 1 }) },
+          { ...stop('The planner gave no valid plan within the attempts the policy allows.'), description: 'no valid plan, attempt limit reached' },
+        ],
+      },
+    },
+    checkingPlan: {
+      description: 'checks the goal, the criteria and what the plan refers to against the project, and writes out what a judge needs',
+      entry: {
+        type: 'plan',
+        params: ({ context }) => ({ base: context.base, goal: context.plan?.goal ?? null, refers: context.plan?.refers ?? [], criteria: context.plan?.criteria ?? [] }),
+      },
+      on: {
+        'plan.checked': [
+          {
+            guard: 'planHolds',
+            target: 'approving',
+            description: 'in order',
+            actions: assign(({ event }) => (event.type === 'plan.checked' ? { checked: { goal: event.goal, referred: event.referred }, feedback: [] } : {})),
+          },
+          {
+            guard: 'plansLeft',
+            target: 'planning',
+            description: 'not in order, attempts left',
+            actions: assign(({ context, event }) => ({ plans: context.plans + 1, feedback: event.type === 'plan.checked' ? event.problems : [] })),
+          },
+          { ...stop('The plan did not hold against the project within the attempts the policy allows.'), description: 'not in order, attempt limit reached' },
+        ],
+      },
+    },
+    approving: {
+      description: 'approves the plan, asks for another, or rejects the change',
+      entry: { type: 'decision', params: ({ context }) => planRequest(context) },
+      on: {
+        'decision.answered': [
+          { guard: { type: 'chose', params: 'approve' }, target: 'specifying', description: 'approve' },
+          {
+            guard: { type: 'chose', params: 'revise' },
+            target: 'planning',
+            description: 'revise',
+            // A judge who asks for another plan is not an attempt that failed.
+            actions: assign(({ event }) => ({ feedback: event.type === 'decision.answered' ? [`The judge asked for another plan: ${event.reason}`] : [] })),
+          },
+          { target: 'discarding', description: 'reject', actions: assign({ outcome: 'rejected' as const, reason: 'A judge rejected the plan.' }) },
+        ],
+      },
+    },
+    specifying: {
+      description: 'writes the approved criteria into the specs, on the branch of the change',
+      entry: {
+        type: 'spec',
+        params: ({ context }) => ({ base: context.base, branch: context.branch, title: context.plan?.title ?? '', criteria: context.plan?.criteria ?? [] }),
+      },
+      on: {
+        'spec.written': { target: 'implementing', description: 'written', actions: assign(({ event }) => (event.type === 'spec.written' ? { from: event.commit } : {})) },
+      },
+    },
+    implementing: {
+      description: 'implements the plan with its tests, in a directory of its own',
+      entry: {
+        type: 'task',
+        params: ({ context }): Task => ({
+          role: 'implementer',
+          objective:
+            'Implement the approved plan. The specs already hold its acceptance criteria. Write the code and a test for each new criterion; the name of the test contains the acceptance ID. Update the documentation the change affects. Under suggestions, say what would have made this work go better; a suggestion is about the process and not about the change.',
+          inputs: {
+            from: context.from,
+            branch: context.branch,
+            title: context.plan?.title ?? '',
+            protected: ['docs/specs/**', ...(context.plan?.setup === true ? [] : [...SETUP, ...context.policy.setup])],
+            plan: context.plan,
+            correct: context.feedback,
+          },
+          permissions: ['read', 'write'],
+          binding: { from: context.from },
+          timeoutMs: context.policy.workTimeoutMs,
+          result: 'work.returned',
+        }),
+      },
+      on: {
+        'work.returned': {
+          target: 'verifying',
+          description: 'the runtime committed the changes',
+          actions: assign(({ event }) => (event.type === 'work.returned' ? { from: event.commit } : {})),
+        },
+        'task.failed': [
+          { ...again, description: 'no valid result, rounds left' },
+          { ...stop('The implementer gave no valid result within the rounds the policy allows.'), description: 'no valid result, round limit reached' },
+        ],
+      },
+    },
+    verifying: {
+      description: 'verifies the specs of the candidate, and that every new criterion has a test that names it',
+      entry: {
+        type: 'verify',
+        params: ({ context }) => ({
+          base: context.base,
+          candidate: context.from,
+          added: context.plan?.criteria.map((criterion) => criterion.id) ?? [],
+          tests: context.policy.tests,
+          setup: [...SETUP, ...context.policy.setup],
+        }),
+      },
+      on: {
+        'work.verified': [
+          {
+            guard: 'workHolds',
+            target: 'testing',
+            description: 'in order',
+            actions: assign(({ event }) => {
+              if (event.type !== 'work.verified') return {};
+              const { type: _, ...verified } = event;
+              return { verified, checks: null, review: null };
+            }),
+          },
+          { guard: 'specsBroken', ...stop('The specs of the candidate do not hold, and a worker may not change a spec.'), description: 'the specs do not hold' },
+          { ...again, description: 'a criterion without a test, rounds left' },
+          { ...stop('A new criterion still has no test that names it, and the rounds the policy allows are used.'), description: 'a criterion without a test, round limit reached' },
+        ],
+      },
+    },
+    testing: {
+      description: 'runs the required checks on the candidate and records the evidence',
+      entry: { type: 'checks', params: ({ context }) => ({ candidate: context.verified?.candidate ?? '', checks: context.policy.checks }) },
+      on: {
+        'checks.finished': [
+          {
+            guard: 'checksPassed',
+            target: 'reviewing',
+            description: 'every check passed',
+            actions: assign(({ event }) => {
+              if (event.type !== 'checks.finished') return {};
+              const { type: _, ...finished } = event;
+              return { checks: finished };
+            }),
+          },
+          { ...again, description: 'a check failed, rounds left' },
+          { ...stop('A required check still fails, and the rounds the policy allows are used.'), description: 'a check failed, round limit reached' },
+        ],
+      },
+    },
+    reviewing: {
+      description: 'reviews the result against the plan, read-only',
+      entry: {
+        type: 'task',
+        params: ({ context }): Task => ({
+          role: 'reviewer',
+          objective:
+            'Review the changes of the candidate against the approved plan and report what you find. Hold the result against the goal and the acceptance criteria of the plan, and say whether each test that names a criterion shows it. Report a fault only for something that is wrong and should be corrected before the candidate is integrated. Report anything else worth saying as a remark. The required checks have already passed on this candidate. Under suggestions, say what would have made this review go better; a suggestion is about the process and not about the candidate.',
+          inputs: {
+            candidate: context.verified?.candidate ?? '',
+            base: context.base,
+            plan: context.plan,
+            goal: context.checked?.goal ?? null,
+            commits: context.verified?.commits ?? [],
+            files: context.verified?.files ?? [],
+            checks: context.checks?.results ?? [],
+          },
+          permissions: ['read'],
+          binding: { candidate: context.verified?.candidate ?? '' },
+          timeoutMs: context.policy.reviewTimeoutMs,
+          result: 'review.returned',
+        }),
+      },
+      on: {
+        'review.returned': [
+          { guard: 'noFaults', target: 'accepting', description: 'no faults', actions: assign(({ event }) => ({ review: reviewOf(event) })) },
+          { ...again, description: 'faults, rounds left' },
+          // The workers did not agree within the limit, so a judge sees the result with its faults.
+          { target: 'accepting', description: 'faults, round limit reached', actions: assign(({ event }) => ({ review: reviewOf(event) })) },
+        ],
+        'task.failed': [
+          { guard: 'roundsLeft', target: 'reviewing', reenter: true, description: 'no valid review, rounds left', actions: assign({ rounds: ({ context }) => context.rounds + 1 }) },
+          { ...stop('The reviewer gave no valid review within the rounds the policy allows.'), description: 'no valid review, round limit reached' },
+        ],
+      },
+    },
+    accepting: {
+      description: 'accepts the result, asks for a change, or rejects it',
+      entry: { type: 'decision', params: ({ context }) => acceptanceRequest(context) },
+      on: {
+        'decision.answered': [
+          { guard: { type: 'chose', params: 'accept' }, target: 'integrating', description: 'accept' },
+          {
+            guard: { type: 'chose', params: 'change' },
+            target: 'implementing',
+            description: 'change',
+            // A judge who asks for a change gives the workers their rounds again.
+            actions: assign(({ event }) => ({ rounds: 0, feedback: event.type === 'decision.answered' ? [`The judge asked for a change: ${event.reason}`] : [] })),
+          },
+          { target: 'discarding', description: 'reject', actions: assign({ outcome: 'rejected' as const, reason: 'A judge rejected the result.' }) },
+        ],
+      },
+    },
+    integrating: {
+      description: 'integrates the candidate that was accepted into the base, and removes the branch of the change',
+      entry: {
+        type: 'integrate',
+        params: ({ context }) => ({ baseName: context.input.base, base: context.base, candidate: context.verified?.candidate ?? '', branch: context.branch }),
+      },
+      on: {
+        'change.integrated': { target: 'integrated', description: 'integrated' },
+        'base.moved': [
+          {
+            guard: 'upToDate',
+            target: 'verifying',
+            description: 'the base moved: the acceptance does not apply, and the checks and the review run again',
+            actions: assign(({ event }) => (event.type === 'base.moved' && event.candidate !== null ? { base: event.base, from: event.candidate, verified: null, checks: null, review: null } : {})),
+          },
+          { ...stop('The base moved, and the change could not be brought up to date with it.'), description: 'the base moved, and the two cannot be brought together' },
+        ],
+      },
+    },
+    discarding: {
+      description: 'removes the branch of the change',
+      entry: { type: 'discard', params: ({ context }) => ({ branch: context.branch }) },
+      on: {
+        'work.discarded': [
+          { guard: 'rejectedByJudge', target: 'rejected', description: 'a judge rejected it' },
+          { target: 'stopped', description: 'the run could not go on' },
+        ],
+      },
+    },
+    integrated: { type: 'final' },
+    rejected: { type: 'final' },
+    stopped: { type: 'final' },
+  },
+});
+
+function reviewOf(event: Event): z.infer<typeof review> | null {
+  if (event.type !== 'review.returned') return null;
+  const { type: _, worker: __, ...returned } = event;
+  return returned;
+}
+
+export const change = defineFlow({
+  machine,
+  input,
+  events,
+  accepted: {
+    state: 'integrated',
+    binding: (context: Context) => ({ content: context.verified?.content ?? '', policyVersion: context.policyVersion }),
+  },
+});

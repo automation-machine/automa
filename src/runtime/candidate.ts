@@ -54,7 +54,7 @@ export function recordCandidate(repository: string): Performer {
 }
 
 /** Reads the policy from a commit, never from the working tree. */
-function readPolicy(repository: string, commit: string, path: string): { policy: unknown; policyVersion: string } {
+export function readPolicy(repository: string, commit: string, path: string): { policy: unknown; policyVersion: string } {
   let policyVersion: string;
   try {
     policyVersion = git(repository, ['rev-parse', '--verify', '--quiet', '--end-of-options', `${commit}:${path}`]).trim();

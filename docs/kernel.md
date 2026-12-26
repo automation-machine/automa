@@ -49,6 +49,7 @@ A flow starts nothing itself. A statechart that uses XState's own actors, delays
 | `checks` | The runtime | Runs the required checks on the candidate and records the evidence |
 | `publish` | The runtime | Publishes a decision to the host the policy names, once |
 | `suggestion` | The runtime | Reads a suggestion and those that say the same from the logs of the repository, for a judge to decide |
+| `base`, `plan`, `spec`, `verify`, `integrate`, `discard` | The runtime | The runtime's own steps of [the change flow](flows/change.md): recording the base, checking a plan, writing the approved criteria, verifying the work, integrating the accepted result, and removing the branch of a change that is given up |
 
 The kernel knows `task` and `decision`. The other effects are performed by trusted code of the runtime that the runner is given, and each returns one event. More effects are added the same way.
 
@@ -222,4 +223,6 @@ A simulated worker returns what a script says, turn by turn. The tests use it to
 | `src/runtime/simulated-host.ts` | The simulated host |
 | `src/flows/pr-review.ts` | The PR review flow and its policy |
 | `src/flows/suggestion.ts` | The suggestion flow |
+| `src/flows/change.ts` | The change flow and its policy |
+| `src/runtime/change.ts` | The runtime's own steps of the change flow |
 | `src/flows/document.ts` | The generated documents of the flows |

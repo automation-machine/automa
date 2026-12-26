@@ -52,7 +52,9 @@ export function writesChange(repository: string, harness: Harness): Worker {
         ...(kept.length > 0 ? [`You may not change these files: ${kept.join(', ')}. A result that changes one is refused.`] : []),
         'The runtime commits your changes and runs the checks when you are done.',
       ];
-      const answer = await harness.run({ prompt: promptFor(task, rules), form: task.form, directory, root, write: true, signal });
+      // The runtime states the commit and the files itself, so the worker is not asked for them.
+      const asked = { ...task, form: withoutFields(task.form, ['commit', 'files']) };
+      const answer = await harness.run({ prompt: promptFor(asked, rules), form: asked.form, directory, root, write: true, signal });
       if (signal.aborted) throw new Error('The worker was stopped before it was done');
       if (typeof answer !== 'object' || answer === null || Array.isArray(answer)) throw new Error('The answer is not an object');
 
@@ -83,6 +85,18 @@ export function writesChange(repository: string, harness: Harness): Worker {
     }
   };
   return Object.assign(worker, { identity: harness.identity });
+}
+
+/** The form of an answer without the fields the runtime fills in. */
+function withoutFields(form: Record<string, unknown> | null, filled: string[]): Record<string, unknown> | null {
+  if (form === null) return null;
+  const properties = typeof form.properties === 'object' && form.properties !== null ? (form.properties as Record<string, unknown>) : {};
+  const required = Array.isArray(form.required) ? form.required : [];
+  return {
+    ...form,
+    properties: Object.fromEntries(Object.entries(properties).filter(([name]) => !filled.includes(name))),
+    required: required.filter((name) => !filled.includes(name)),
+  };
 }
 
 /** Removes the branch of a change. The runtime calls it when a change is integrated or given up. */

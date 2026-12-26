@@ -1,6 +1,6 @@
 # The change flow
 
-**Status: agreed, not built.** An Automa maintainer agreed to the design on December 25, 2026 ([DR-0022: The change flow asks a person for the plan](decisions/DR-0022-the-change-flow-asks-a-person-for-the-plan.md)). [Order of the work](#order-of-the-work) says how far it is.
+**Status: built and tried with simulated workers.** No real agent has written through it yet. An Automa maintainer agreed to the design on December 25, 2026 ([DR-0022: The change flow asks a person for the plan](decisions/DR-0022-the-change-flow-asks-a-person-for-the-plan.md)). [Order of the work](#order-of-the-work) says how far it is.
 
 The change flow takes a change from a request to an integrated result. The PR review flow judges work that already exists. This flow also plans the work and has an agent do it. It is step 3 of [the strategy](strategy.md).
 
@@ -32,6 +32,8 @@ flowchart TB
 ```
 
 The agents correct faults between themselves. A judge sees the result when the reviewer has no faults left to report, or when the attempts are used up.
+
+The diagram shows the design. [The generated page of the flow](flows/change.md) shows every step and transition as the code has them, and [the spec](specs/change-flow.md) states the behavior as acceptance criteria.
 
 ## The choices
 
@@ -144,7 +146,7 @@ Every worker of the flow is asked for [suggestions](glossary.md#running-a-flow) 
 
 ## Hard cases
 
-Each becomes a test with simulated workers before a real agent runs the flow. The cases of [the first trial](strategy.md#the-first-trial) also apply.
+Each is a test with simulated workers, in `test/change.test.ts` and `test/writing.test.ts`, before a real agent runs the flow. The cases of [the first trial](strategy.md#the-first-trial) also apply.
 
 | Case | Expected behavior |
 |---|---|
@@ -159,7 +161,7 @@ Each becomes a test with simulated workers before a real agent runs the flow. Th
 | A new criterion has no test that names it | The result goes back to the implementer |
 | The implementer and the reviewer never agree | The flow stops trying at the limit and asks a person |
 | The plan is revised after an approval | The earlier approval does not apply |
-| Two changes use the same acceptance ID | The second is refused before it is integrated |
+| Two changes use the same acceptance ID | The second is refused before it is integrated: the run stops, and its branch is removed |
 | The base moves while the change is under way | The checks and the review run again on the updated candidate |
 | The process stops while an agent writes | Nothing reaches the repository. The aim is that the agent goes on from the work it had done; today the task is given again from the start |
 | A change edits the vision or a goal under an `auto` policy | The owner is asked |
@@ -172,6 +174,9 @@ Each becomes a test with simulated workers before a real agent runs the flow. Th
 ## Left out of the first version
 
 - Plans across several changes, and selecting the next piece of work.
+- A plan that retires or rewords an acceptance criterion. A plan adds criteria, to a spec that exists or to a new one.
+- Planning again when the base moved and the change cannot be brought up to date. The run stops, and the work that was done is given up with its branch.
+- A way to start a change from an accepted suggestion.
 - Investigations that end without a delivery.
 - A choice between several workers for the same role. `.automa/workers.json` names one worker for each role, so the planner, the implementer and the reviewer can already be different agents.
 - Evidence for each criterion from a test report. The first version knows that a test names the criterion and that all the checks passed.
@@ -184,6 +189,6 @@ Each becomes a test with simulated workers before a real agent runs the flow. Th
 1. The format of a spec and its acceptance criteria. Done on December 25, 2026: [the format of a spec](formats/spec.md), tried on two capabilities of Automa in `docs/specs/`.
 2. The whole basis in a decision request. Done on December 25, 2026 for the PR review flow: arguments for and against each option, the titles of the commits, the policy and the changes. The reviewer now gets the results of the checks. The runtime writes out what a plan refers to when there is a plan, in step 4.
 3. A worker that writes: a directory of its own, what it may change, and the commit by the runtime. Done on December 26, 2026 with a simulated agent: [how a worker writes](#how-a-worker-writes). The adapters refuse such a task until step 5.
-4. The flow with simulated workers and the hard cases.
+4. The flow with simulated workers and the hard cases. Done on December 26, 2026: `src/flows/change.ts`, with [the spec](specs/change-flow.md).
 5. Writing with the adapters for OpenCode and Claude Code, and the cost of a task in the log.
 6. A small real change to Automa, made through the flow. From then on, a change to Automa's accepted behavior takes the flow, and what is awkward in use is corrected before more is built.

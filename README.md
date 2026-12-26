@@ -2,7 +2,7 @@
 
 Automa automates known processes. A known process is written as a flow, and the first scenario is software development, which a software factory executes. A flow is a program-controlled route through a piece of work: a runtime decides which step is allowed next, calls an agent or a person for the work inside the step, runs the required checks itself, and records each transition. Agents and models can be replaced without changing the rules of the flow.
 
-**Status.** This repository started from scratch on December 23, 2026, and there is no release yet. The first flow works: it runs the checks of a project, has an agent in Claude Code or OpenCode review a change, and asks a judge to approve it. A run can be interrupted at any step and taken up again. An approval can be published as a comment on a GitHub pull request, and `automa check` tells whether a change was approved before it is integrated. Automa reviews its own changes with this flow. The next flow, which also plans and makes a change, is [designed and partly built](docs/change-flow.md).
+**Status.** This repository started from scratch on December 23, 2026, and there is no release yet. The first flow works: it runs the checks of a project, has an agent in Claude Code or OpenCode review a change, and asks a judge to approve it. A run can be interrupted at any step and taken up again. An approval can be published as a comment on a GitHub pull request, and `automa check` tells whether a change was approved before it is integrated. Automa reviews its own changes with this flow. The next flow, which also plans and makes a change, [is built and tried with simulated agents](docs/change-flow.md); a real agent has not written through it yet. Every reviewer is asked what would make the process better, and a judge decides those suggestions in a flow of their own.
 
 ## Working on Automa
 
@@ -25,6 +25,7 @@ npm run check
 | [The software stack](docs/architecture/stack.md) | The language, the dependencies and the tools, each with what it is used for |
 | [How the kernel runs a flow](docs/kernel.md) | The kernel as it is built so far: flows, effects, tasks, results and runs |
 | [The PR review flow](docs/flows/pr-review.md) | The first flow, as a diagram generated from its code |
+| [The change flow, step by step](docs/flows/change.md) | The flow that plans and makes a change, as a diagram generated from its code |
 | [The suggestion flow](docs/flows/suggestion.md) | The flow in which a judge decides a suggestion a worker made about the process |
 | [The commands](docs/commands.md) | What a person types to start a run, answer a decision request and check a candidate |
 | [The harness adapters](docs/adapters.md) | How an agent in Claude Code or OpenCode takes a worker role, and what the runtime does around it |

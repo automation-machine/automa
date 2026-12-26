@@ -1,0 +1,153 @@
+{
+  "title": "The policy of the change flow",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "format": {
+      "type": "number",
+      "const": 1,
+      "description": "The version of this policy format."
+    },
+    "attempts": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991,
+      "description": "How many times a plan may be asked for, and how many rounds of work a change may take, before the run stops or asks a person."
+    },
+    "planTimeoutMs": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991,
+      "description": "How long the planner may take, in milliseconds."
+    },
+    "workTimeoutMs": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991,
+      "description": "How long one round of work may take, in milliseconds."
+    },
+    "reviewTimeoutMs": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991,
+      "description": "How long one review may take, in milliseconds."
+    },
+    "checks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "run": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The command line, as it would be typed in the root of the repository. The shell of the computer runs it: sh, or cmd on Windows."
+          },
+          "timeoutMs": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "description": "How long the command may run, in milliseconds."
+          }
+        },
+        "required": [
+          "name",
+          "run",
+          "timeoutMs"
+        ],
+        "additionalProperties": false
+      },
+      "description": "The checks that must pass on the result, in the order they are run."
+    },
+    "tests": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The files of tests, as glob patterns. A new acceptance criterion needs a test among them that names its ID."
+    },
+    "setup": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The files of the setup beside the policies and the workers, such as the flows of the project, as glob patterns. A worker may change them only when the approved plan says so, and a person then accepts the result."
+    },
+    "planApproval": {
+      "type": "object",
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": [
+            "ask",
+            "auto"
+          ],
+          "description": "\"ask\" waits for a judge. \"auto\" takes the recommendation when no risk is listed, and asks otherwise."
+        },
+        "judges": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "person",
+              "agent"
+            ]
+          },
+          "description": "Who may answer when a judge is asked."
+        }
+      },
+      "required": [
+        "mode",
+        "judges"
+      ],
+      "additionalProperties": false,
+      "description": "The control point where the plan is approved."
+    },
+    "acceptance": {
+      "type": "object",
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": [
+            "ask",
+            "auto"
+          ],
+          "description": "\"ask\" waits for a judge. \"auto\" takes the recommendation when no risk is listed, and asks otherwise."
+        },
+        "judges": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "person",
+              "agent"
+            ]
+          },
+          "description": "Who may answer when a judge is asked."
+        }
+      },
+      "required": [
+        "mode",
+        "judges"
+      ],
+      "additionalProperties": false,
+      "description": "The control point where the result is accepted."
+    }
+  },
+  "required": [
+    "format",
+    "attempts",
+    "planTimeoutMs",
+    "workTimeoutMs",
+    "reviewTimeoutMs",
+    "checks",
+    "tests",
+    "setup",
+    "planApproval",
+    "acceptance"
+  ],
+  "additionalProperties": false
+}
