@@ -11,6 +11,7 @@ import type { WorkerIdentity } from '../kernel/flow.ts';
 import type { Worker, WorkerTask } from '../kernel/runner.ts';
 import { exportCommit, holdsCommit } from './git.ts';
 import { diffOf } from './runs.ts';
+import { knownSuggestions } from './suggestions.ts';
 
 const DIFF_LIMIT = 200_000;
 
@@ -47,6 +48,9 @@ export function readsCandidate(repository: string, harness: Harness): Worker {
     try {
       const directory = join(root, 'candidate');
       exportCommit(repository, candidate, root, directory);
+      // A task that asks for suggestions gets those made before, so the worker can say which of them a new one repeats.
+      const properties = (task.form?.properties ?? {}) as Record<string, unknown>;
+      const known = Object.hasOwn(properties, 'suggestions') ? knownSuggestions(repository) : null;
       const prompt = promptFor(task, [
         'The current directory holds the files of the candidate. You may read them. You may not change anything, run commands or use the network.',
         '',
@@ -54,10 +58,21 @@ export function readsCandidate(repository: string, harness: Harness): Worker {
         '```diff',
         changes(repository, base, candidate).trimEnd(),
         '```',
+        ...(known === null
+          ? []
+          : [
+              '',
+              'The suggestions made before, with how often each was made and what was decided. When a suggestion of yours says the same as one or more of them, give their names under repeats:',
+              JSON.stringify(known.groups, null, 2),
+            ]),
       ]);
       const result = await harness.run({ prompt, form: task.form, directory, root, write: false, signal });
       if (!holdsCommit(repository, candidate, root, directory)) {
         throw new Error('The worker changed files in a task that only let it read');
+      }
+      if (known !== null) {
+        const unknown = repeatedIn(result).filter((name) => !known.ids.has(name));
+        if (unknown.length > 0) throw new Error(`The answer says that a suggestion repeats ${unknown.map((name) => `"${name}"`).join(', ')}, which no earlier suggestion is named`);
       }
       return result;
     } finally {
@@ -65,6 +80,16 @@ export function readsCandidate(repository: string, harness: Harness): Worker {
     }
   };
   return Object.assign(worker, { identity: harness.identity });
+}
+
+/** The names an answer gives under `repeats` in its suggestions. */
+function repeatedIn(result: unknown): string[] {
+  const made = (result as { suggestions?: unknown } | null)?.suggestions;
+  if (!Array.isArray(made)) return [];
+  return made.flatMap((each) => {
+    const repeats = (each as { repeats?: unknown } | null)?.repeats;
+    return Array.isArray(repeats) ? repeats.filter((name) => typeof name === 'string') : [];
+  });
 }
 
 function changes(repository: string, base: string, candidate: string): string {

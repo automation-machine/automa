@@ -187,7 +187,7 @@ const machine = setup({
   },
 }).createMachine({
   id: 'pr-review',
-  version: '8',
+  version: '9',
   description: 'Reviews a candidate against its base without changing it.',
   context: ({ input }) => ({
     input,
@@ -240,7 +240,7 @@ const machine = setup({
         params: ({ context }): Task => ({
           role: 'reviewer',
           objective:
-            'Review the changes of the candidate against the base and report what you find. Report a fault only for something that is wrong and should be corrected before the candidate is integrated. Report anything else worth saying as a remark. The required checks have already passed on this candidate; their results are among the inputs. Under suggestions, say what would have made this review go better: something you missed in the task or its inputs, or work that was wasted. A suggestion is about the process and not about the candidate, and it does not count against the candidate.',
+            'Review the changes of the candidate against the base and report what you find. Report a fault only for something that is wrong and should be corrected before the candidate is integrated. Report anything else worth saying as a remark. The required checks have already passed on this candidate; their results are among the inputs. Under suggestions, say what would have made this review go better: something you missed in the task or its inputs, or work that was wasted. A suggestion is about the process and not about the candidate, and it does not count against the candidate. When it says the same as a suggestion made before, name that one under repeats.',
           inputs: { candidate: context.candidate, base: context.base, commits: context.commits, files: context.files, checks: context.checks?.results ?? [] },
           permissions: ['read'],
           binding: { candidate: context.candidate },

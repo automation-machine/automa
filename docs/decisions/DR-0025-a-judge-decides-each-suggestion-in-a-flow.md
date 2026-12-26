@@ -23,6 +23,8 @@ What a run teaches has to end as a change to the setup, and a lesson that stays 
 
 **A judge decides a suggestion in a flow of its own,** from a decision request that holds the whole suggestion and does not name the worker. The runtime recommends nothing, so a person is asked. The answer is recorded like any other decision.
 
+**Suggestions that say the same are decided as one.** Added on December 26, 2026 ("B"). The worker that makes a suggestion is given the earlier ones and says which it repeats, because it has just met the problem and no rule of the runtime can tell that two texts mean the same. Nothing waits for a number of them: a judge can decide after the first, and how often it came is an argument in the request. The other option was a task of its own in which an agent groups them, which costs a call for each run.
+
 **A decision request may have no recommendation.** A policy does not decide such a request.
 
 **Only a person decides a suggestion in this first version.** This is an exception to [DR-0007: A judge decides from a decision request](DR-0007-a-judge-decides-from-a-decision-request.md), which lets a project set a policy for each control point. The flow has no policy yet, and the commands record only a person's answer, so a policy would change nothing today. The aim is that a project can hand this control point to a policy or a judge agent, and the flow gets a policy when an agent can answer.
@@ -34,6 +36,7 @@ What a run teaches has to end as a change to the setup, and a lesson that stays 
 - A project that uses Automa gets the suggestions and the decisions with the flows it runs, without setting anything up.
 - The decisions are material for a judge agent: what a person saw, chose and gave as the reason.
 - Workers may fill the list with suggestions of little worth. They cost a line each, and the list of suggestions shows which were rejected and why.
+- A worker can put two suggestions together that do not say the same. The judge sees every text of a group and can tell.
 - Accepting a suggestion does not carry it out. Until an accepted suggestion can start a change, a person has to take it from there.
 - A project cannot yet move this control point to an agent.
 - A suggestion is decided once among the logs a working tree holds. Two branches can each decide the same suggestion; when they are merged, the earliest answer counts and the list shows the other.

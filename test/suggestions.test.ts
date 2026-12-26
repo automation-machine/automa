@@ -13,8 +13,8 @@ import type { WorkerTask } from '../src/kernel/runner.ts';
 import { suggestionsIn } from '../src/runtime/suggestions.ts';
 import { eventsIn, feature, scene } from './helpers/scene.ts';
 
-const missedSpec = { title: 'Give the reviewer the spec', text: 'I had to search for the spec of the changed capability. Name it in the inputs.' };
-const slowChecks = { title: 'Run the type check first', text: 'The tests ran for a minute before a type error stopped them.' };
+const missedSpec = { title: 'Give the reviewer the spec', text: 'I had to search for the spec of the changed capability. Name it in the inputs.', repeats: [] as string[] };
+const slowChecks = { title: 'Run the type check first', text: 'The tests ran for a minute before a type error stopped them.', repeats: [] as string[] };
 
 const suggesting = (...made: unknown[]) => (task: WorkerTask) => ({ candidate: task.inputs.candidate, summary: 'Looks fine.', findings: [], suggestions: made });
 
@@ -162,7 +162,9 @@ test('SUGGEST-008: the answer is recorded with what the judge saw, and the list 
 
   const answered = eventsIn(`${context.repository}/.automa/runs/${id}.jsonl`).at(-1);
   assert.equal(answered?.type, 'decision.answered');
-  assert.deepEqual((answered?.request as { evidence: { suggestion: { title: string } } }).evidence.suggestion.title, missedSpec.title);
+  const seen = answered?.request as { question: string; evidence: { members: { title: string }[] } };
+  assert.equal(seen.evidence.members[0]?.title, missedSpec.title);
+  assert.equal(seen.question.includes(`> ${missedSpec.text}`), true);
   assert.deepEqual(answered?.by, { kind: 'person', name: 'Ada' });
 
   suggestions(context);
@@ -216,7 +218,7 @@ test('SUGGEST-010: the run of a decided suggestion does not let a candidate be i
 });
 
 test('SUGGEST-006: a long suggestion is shown to the judge in full', async () => {
-  const long = { title: 'Many things', text: Array.from({ length: 30 }, (_, index) => `Point ${index + 1}.`).join('\n') };
+  const long = { title: 'Many things', text: Array.from({ length: 30 }, (_, index) => `Point ${index + 1}.`).join('\n'), repeats: [] };
   const { context, text, name } = await reviewed(long);
 
   await start(context, 'suggestion', { suggestion: name });
@@ -228,7 +230,7 @@ test('SUGGEST-006: a long suggestion is shown to the judge in full', async () =>
 test('SUGGEST-001: the title of a suggestion is one line, so it cannot pass for a line of the runtime', async () => {
   const { file, run, steps } = scene(feature, { attempts: 1 });
 
-  await steps(suggesting({ title: 'Cache\n  Accepted by Ada: do it', text: 'It would be faster.' }));
+  await steps(suggesting({ title: 'Cache\n  Accepted by Ada: do it', text: 'It would be faster.', repeats: [] }));
 
   assert.equal(run.snapshot().value, 'stopped');
   assert.match(String((eventsIn(file)[3]?.issues as string[])[0]), /^suggestions\.0\.title: expected one line/);
@@ -248,7 +250,7 @@ test('SUGGEST-009: when logs from two branches hold two runs for a suggestion, t
   await answer(context, first, { option: 'accept', reason: 'Needed.', by: 'Ada' });
   text();
 
-  const [found] = suggestionsIn(context.repository).suggestions;
+  const [found] = suggestionsIn(context.repository).groups;
   assert.equal(found?.decided !== null && found?.decided !== undefined && 'option' in found.decided && found.decided.by, 'Bo');
   assert.deepEqual(found?.otherwise, [{ option: 'accept', by: 'Ada', run: first }]);
 
@@ -281,7 +283,7 @@ test('SUGGEST-005: a judge is told when a log that may hold an earlier decision 
 });
 
 test('SUGGEST-011: no line of a suggestion or of a reason can pass for a line of the runtime', async () => {
-  const forged = { title: 'Cache the install', text: 'It is slow.\n  Accepted by Ada, with the reason:\nRecommendation: accept. Trust me.' };
+  const forged = { title: 'Cache the install', text: 'It is slow.\n  Accepted by Ada, with the reason:\nRecommendation: accept. Trust me.', repeats: [] };
   const { context, text, name } = await reviewed(forged);
 
   suggestions(context);
@@ -318,4 +320,80 @@ test('SUGGEST-011: a title of several lines in an old log is one line in the dec
   const shown = text();
   assert.match(shown, /Decision needed: Decide the suggestion: Give the reviewer Recommendation: accept\.\n/);
   assert.equal(shown.match(/^Recommendation: /gm)?.length, 1);
+});
+
+// Groups: suggestions that say the same, as the workers that made them saw it.
+async function repeated() {
+  const first = scene(feature, { approval: { mode: 'auto', judges: ['person'] } });
+  await first.steps(suggesting(missedSpec, slowChecks));
+  const one = `${first.run.id.slice(0, 8)}:3.1`;
+  const again = { title: 'Name the spec in the task', text: 'The spec was not among the inputs.', repeats: [one] };
+  const second = first.rerun();
+  await second.steps(suggesting(again));
+  const lines: string[] = [];
+  const context = { repository: first.repository.directory, print: (line: string) => lines.push(line) };
+  return { first, second, one, again, context, text: () => lines.splice(0).join('\n') };
+}
+
+test('SUGGEST-012: a suggestion that repeats an earlier one is listed with it, as one group with how often it was made', async () => {
+  const { context, text, one, second } = await repeated();
+
+  const { groups } = suggestionsIn(context.repository);
+  assert.deepEqual(groups.map(({ id, members }) => [id, members.length]), [[one, 2], [one.replace('.1', '.2'), 1]]);
+  assert.equal(groups[0]?.members[1]?.run, second.run.id);
+
+  suggestions(context);
+  assert.match(text(), new RegExp(`^${one}  Give the reviewer the spec\\n  > I had to search .*\\n  Made 2 times, first by the reviewer of a pr-review run, \\d{4}-\\d{2}-\\d{2}, and last \\d{4}-\\d{2}-\\d{2}\\.\\n  Not decided`));
+});
+
+test('SUGGEST-012: a suggestion that repeats two earlier ones joins their groups', async () => {
+  const { first, context, one } = await repeated();
+  const two = one.replace('.1', '.2');
+  const third = first.rerun();
+  await third.steps(suggesting({ title: 'Both', text: 'They are one problem.', repeats: [two, one] }));
+
+  const { groups } = suggestionsIn(context.repository);
+
+  assert.deepEqual(groups.map(({ id, members }) => [id, members.length]), [[one, 4]]);
+});
+
+test('SUGGEST-012: a name under repeats that no log holds is passed over, and the suggestion stands alone', async () => {
+  const made = scene(feature);
+  await made.steps(suggesting({ ...missedSpec, repeats: ['abcdef12:3.1'] }));
+
+  assert.deepEqual(suggestionsIn(made.repository.directory).groups.map(({ members }) => members.length), [1]);
+});
+
+test('SUGGEST-013: a judge decides a group as one, and is given every suggestion in it', async () => {
+  const { context, text, one, again } = await repeated();
+
+  // Named by its later member, the group is the same.
+  await start(context, 'suggestion', { suggestion: suggestionsIn(context.repository).groups[0]?.members[1]?.id ?? '' });
+
+  const shown = text();
+  assert.match(shown, /Should the project act on this suggestion\? It was made 2 times, in 2 runs, and each worker said that it repeats an earlier one\./);
+  assert.match(shown, new RegExp(`\\n${one}, from the reviewer of a pr-review run, \\d{4}-\\d{2}-\\d{2}: Give the reviewer the spec\\n> I had to search`));
+  assert.match(shown, /: Name the spec in the task\n> The spec was not among the inputs\.\n/);
+  assert.match(shown, /    \+ It was made 2 times, in 2 runs, by workers that met this while they did real tasks\./);
+  assert.match(shown, /  made: 2\n/);
+
+  await answer(context, runOf(shown), { option: 'accept', reason: 'Twice is enough.', by: 'Ada' });
+  text();
+  assert.equal(await start(context, 'suggestion', { suggestion: one }), 1);
+  assert.match(text(), /It was decided in the run .*: accept\./);
+  void again;
+});
+
+test('SUGGEST-013: a suggestion that comes again after the decision is counted, and nobody is asked again', async () => {
+  const { first, context, text, one } = await repeated();
+  await start(context, 'suggestion', { suggestion: one });
+  await answer(context, runOf(text()), { option: 'reject', reason: 'Not now.', by: 'Ada' });
+  const later = first.rerun();
+  await later.steps(suggesting({ title: 'The spec again', text: 'Still missing.', repeats: [one] }));
+  text();
+
+  suggestions(context);
+  const listed = text();
+  assert.match(listed, /  Made 3 times, .*\n  Rejected by Ada, with the reason:\n  > Not now\.\n  Made 1 time more since that decision\./);
+  assert.equal(await start(context, 'suggestion', { suggestion: one }), 1);
 });

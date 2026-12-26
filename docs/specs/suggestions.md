@@ -47,3 +47,12 @@ Given a candidate whose only accepted run is that of a suggestion, when the inte
 ### SUGGEST-011: What another wrote cannot pass for a line of the runtime
 
 Given a suggestion or a reason whose text has lines that look like those the runtime writes, such as a recommendation or a decision, when the list of suggestions or a decision request is printed, then every line of that text has a mark in front that no line of the runtime has, and a title or a name is printed on one line, also when an earlier log holds it on several.
+
+### SUGGEST-012: Suggestions that say the same are one group
+
+Given a reviewer that is given the suggestions made before, when it names one or more of them as what a new suggestion repeats, then the new one is listed with them as one group, under the name of the earliest, with how often it was made. A suggestion that repeats suggestions of two groups joins the two. An answer that names a suggestion nobody made is not a valid result, and such a name in an earlier log is passed over.
+
+### SUGGEST-013: A group is decided as one
+
+Given a group of suggestions, when a judge is asked about any of them, then the request holds every suggestion of the group and says how often it was made, and the answer counts for all of them. A suggestion that joins the group after the decision is counted as made since, and no judge is asked again.
+

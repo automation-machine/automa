@@ -97,16 +97,24 @@ export function runs(context: Context): number {
   return 0;
 }
 
-/** Lists what workers suggested about the process, across the runs in the working tree. */
+/** Lists what workers suggested about the process, across the runs in the working tree, with those that say the same as one. */
 export function suggestions(context: Context): number {
-  const { suggestions: found, unread } = suggestionsIn(context.repository);
-  if (found.length === 0) context.print(`No run in ${RUNS_DIRECTORY}/ holds a suggestion.`);
+  const { groups, unread } = suggestionsIn(context.repository);
+  if (groups.length === 0) context.print(`No run in ${RUNS_DIRECTORY}/ holds a suggestion.`);
+  const day = (at: string) => new Date(at).toLocaleDateString('sv-SE');
   // What a worker or a judge wrote is kept apart from what the runtime says: a title or a name on one line,
   // and a mark in front of every other line.
-  for (const { id, flow, at, role, title, text, decided, otherwise } of found) {
-    context.print(`${id}  ${oneLine(title)}`);
-    for (const line of quoted(text, '  ')) context.print(line);
-    context.print(`  From ${role === null ? 'a worker' : `the ${role}`} of a ${flow} run, ${new Date(at).toLocaleDateString('sv-SE')}.`);
+  for (const { id, members, decided, otherwise, since } of groups) {
+    const [first] = members;
+    if (first === undefined) continue;
+    context.print(`${id}  ${oneLine(first.title)}`);
+    for (const line of quoted(first.text, '  ')) context.print(line);
+    const from = `${first.role === null ? 'a worker' : `the ${first.role}`} of a ${first.flow} run`;
+    context.print(
+      members.length === 1
+        ? `  From ${from}, ${day(first.at)}.`
+        : `  Made ${members.length} times, first by ${from}, ${day(first.at)}, and last ${day(members.at(-1)?.at ?? first.at)}.`,
+    );
     context.print(
       decided === null ? `  Not decided. Ask a judge with: automa start suggestion --suggestion ${id}`
       : 'waiting' in decided ? `  Waits for a judge. Answer with: automa answer ${decided.waiting.slice(0, 8)} --option <accept|reject> --reason "<why>"`
@@ -114,6 +122,7 @@ export function suggestions(context: Context): number {
     );
     if (decided !== null && 'reason' in decided) for (const line of quoted(decided.reason, '  ')) context.print(line);
     for (const other of otherwise) context.print(`  Another run decided otherwise: ${oneLine(other.option)} by ${oneLine(other.by)}, in the run ${other.run}.`);
+    if (since > 0) context.print(`  Made ${since} ${since === 1 ? 'time' : 'times'} more since that decision.`);
     context.print('');
   }
   if (unread.length > 0) context.print(`${unread.length} ${unread.length === 1 ? 'log' : 'logs'} could not be read: ${unread.map((run) => run.slice(0, 8)).join(', ')}.`);

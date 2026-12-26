@@ -28,7 +28,11 @@ if (behavior === 'crashes') {
   process.exit(3);
 }
 
-const review = { summary: 'Reviewed by the fake harness.', findings: [], suggestions: [] };
+const review = {
+  summary: 'Reviewed by the fake harness.',
+  findings: [],
+  suggestions: behavior === 'repeats-unknown' ? [{ title: 'Again', text: 'The same as before.', repeats: ['abcdef12:3.1'] }] : [],
+};
 if (kind === 'claude') {
   if (behavior === 'refuses') {
     console.log(JSON.stringify({ type: 'result', subtype: 'error_max_turns', is_error: true, result: 'Ran out of turns' }));

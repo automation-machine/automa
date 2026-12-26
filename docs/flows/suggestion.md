@@ -1,11 +1,11 @@
 <!-- Generated from src/flows/suggestion.ts by `npm run docs`. Do not edit. -->
 # The suggestion flow
 
-Lets a judge decide whether the project acts on a suggestion a worker made. Flow `suggestion`, version 1.
+Lets a judge decide whether the project acts on a suggestion a worker made. Flow `suggestion`, version 2.
 
 ```mermaid
 flowchart TB
-  reading["Runtime: reads the suggestion from the log of its run, and finds out whether it was decided before"]
+  reading["Runtime: reads the suggestion and those that say the same from the logs, and finds out whether they were decided before"]
   deciding{{"Judge: accepts or rejects from a decision request"}}
   accepted(["accepted"])
   rejected(["rejected"])

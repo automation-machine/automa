@@ -129,28 +129,33 @@ A fault, such as a role without a worker or a harness that is not installed, sto
 
 A reviewer answers one more question with every review: what would have made the review go better? The answer is about the process, such as an input the reviewer missed or work that was wasted, and it does not count against the candidate. A policy approves as before, and a judge who is asked sees the suggestions with the review. [Suggestions](specs/suggestions.md) states the behavior.
 
+The reviewer is given the suggestions made before and says which of them a new one repeats. Suggestions that say the same are then one group: it is listed once with how often it was made, and it is decided once. Nothing waits for a number of them. A judge can decide after the first, and how often a suggestion came is an argument the judge is given.
+
 `automa suggestions` lists what the runs in the working tree hold, oldest first, each with what was decided about it:
 
 ```text
 $ automa suggestions
 de891fd8:3.1  Give the reviewer the full output of the checks
   > The check output in the inputs is cut off at the front, so the earliest test names are missing.
-  From the reviewer of a pr-review run, 2026-12-26.
+  Made 3 times, first by the reviewer of a pr-review run, 2026-12-26, and last 2026-12-27.
   Not decided. Ask a judge with: automa start suggestion --suggestion de891fd8:3.1
 ```
 
-The name in front is the start of the run, the number of the event in its log, and the place of the suggestion in that event. Good and poor suggestions are kept alike. What a worker or a judge wrote has `>` in front of every line, so none of it can pass for a line that the runtime wrote.
+The name in front is that of the earliest suggestion of the group: the start of its run, the number of the event in its log, and its place in that event. The text is that of the earliest one. Good and poor suggestions are kept alike. In this list and in the request of the suggestion flow, what a worker or a judge wrote has `>` in front of every line, so none of it can pass for a line that the runtime wrote. The review that a request of the PR review flow shows as evidence is not marked this way.
 
 ### Deciding a suggestion
 
-A judge decides a suggestion in [the suggestion flow](flows/suggestion.md):
+A judge decides a suggestion, with those that say the same, in [the suggestion flow](flows/suggestion.md):
 
 ```text
 $ automa start suggestion --suggestion de891fd8:3.1
 Started run 4c1f0a52-... of the flow suggestion.
 
 Decision needed: Decide the suggestion: Give the reviewer the full output of the checks
-Should the project act on this suggestion?
+Should the project act on this suggestion? It was made 3 times, in 3 runs, and each worker said that it repeats an earlier one.
+
+de891fd8:3.1, from the reviewer of a pr-review run, 2026-12-26: Give the reviewer the full output of the checks
+> The check output in the inputs is cut off at the front, so the earliest test names are missing.
 ...
 Recommendation: none. The runtime has nothing to recommend from.
 ...
@@ -160,10 +165,11 @@ The run ended as accepted.
 Commit .automa/runs/4c1f0a52-....jsonl so the decision is kept with the repository.
 ```
 
-- **The request holds the whole suggestion**, however long it is, and the flow and the role it came from. It does not name the worker.
+- **The request holds every suggestion of the group in full**, however long, each with the flow and the role it came from. It does not name the workers. A judge can so see when two suggestions were put together that do not say the same.
 - **The runtime recommends nothing**, because it cannot tell a good suggestion from a poor one. A person is always asked, and a project cannot yet move this control point to an agent ([DR-0025: A judge decides each suggestion in a flow](decisions/DR-0025-a-judge-decides-each-suggestion-in-a-flow.md)).
 - **The answer is recorded with what the judge saw and the reason**, as every decision is. A project can later try a judge agent against these answers before it lets one decide ([the goal of a judge agent taking over a control point](goals/a-judge-agent-can-take-over-a-control-point.md)).
-- **A suggestion is decided once** among the logs in the working tree. A second run for the same suggestion ends as stopped and says which run decided it. Two branches can still decide the same suggestion each. When their logs meet, the earliest answer counts, and the list shows that another run decided otherwise. A log that cannot be read may hide a decision, so the request lists it as a risk.
+- **A group is decided once** among the logs in the working tree. A second run for it ends as stopped and says which run decided it. A suggestion that comes again afterwards joins the group and is counted, and nobody is asked again: the list says how many times it was made since the decision, which is a reason to take up a rejected one or to look at an accepted one that did not help.
+- **Two branches can still decide the same suggestion each**, and a later suggestion can join two groups that were decided apart. The earliest answer then counts, and the list shows that another run decided otherwise. A log that cannot be read may hide a decision, so the request lists it as a risk.
 - **Accepting changes nothing by itself.** The suggestion is listed as accepted, and acting on it is a change of its own, through a flow. Nothing links the two yet.
 
 The exit code of `answer` is 0 for an accepted suggestion and 1 for a rejected one, as for any run.

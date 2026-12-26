@@ -201,3 +201,23 @@ test('the JSON object is found in an answer with text or a code fence around it'
   assert.throws(() => jsonIn('nothing here'), /holds no JSON object/);
   assert.throws(() => jsonIn('{ not json }'), /holds no valid JSON object/);
 });
+
+test('SUGGEST-012: a reviewer is given the suggestions made before, and an answer that repeats one nobody made has failed', async () => {
+  const made = scene(feature, { attempts: 1 });
+  const before = made.rerun();
+  await before.steps((task) => ({ candidate: task.inputs.candidate, summary: 'Fine.', findings: [], suggestions: [{ title: 'Name the spec', text: 'It was missing.', repeats: [] }] }));
+  const known = `${before.run.id.slice(0, 8)}:3.1`;
+  const record = behave('ok');
+
+  await made.steps(readsCandidate(made.repository.directory, claude()));
+
+  const { prompt } = record();
+  assert.match(prompt, /The suggestions made before, with how often each was made and what was decided\./);
+  assert.equal(prompt.includes(`"name": "${known}"`) && prompt.includes('"title": "Name the spec"') && prompt.includes('"made": 1') && prompt.includes('"decided": "not decided"'), true);
+
+  const other = made.rerun();
+  behave('repeats-unknown');
+  await other.steps(readsCandidate(made.repository.directory, claude()));
+  const failed = eventsIn(`${made.repository.directory}/.automa/runs/${other.run.id}.jsonl`)[3];
+  assert.deepEqual(failed?.issues, ['The answer says that a suggestion repeats "abcdef12:3.1", which no earlier suggestion is named']);
+});

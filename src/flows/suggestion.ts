@@ -1,5 +1,5 @@
-// The suggestion flow: a judge decides whether the project acts on one
-// suggestion a worker made. The runtime reads the suggestion from the log it
+// The suggestion flow: a judge decides whether the project acts on a
+// suggestion a worker made, together with those that say the same. The runtime reads the suggestion from the log it
 // is kept in, and the judge accepts or rejects it from a decision request. The
 // answer is recorded with what the judge saw, like any other decision, so a
 // project can later try a judge agent against the answers people gave.
@@ -23,22 +23,38 @@ const events = {
 
 type Context = { input: z.infer<typeof input>; suggestion: z.infer<typeof suggestionRead> | null };
 
+type Member = z.infer<typeof suggestionRead>['members'][number];
+
+const fromOf = ({ role, flow }: Member) => `${role === null ? 'a worker' : `the ${role}`} of a ${flow} run`;
+
 function request(context: Context): DecisionRequest {
   const { suggestion } = context;
-  const { text: _, ...described } = suggestion ?? { text: '' };
-  const from = suggestion === null ? '' : `${suggestion.role === null ? 'a worker' : `the ${suggestion.role}`} of a ${suggestion.flow} run`;
+  const members = suggestion?.members ?? [];
+  const [only] = members;
+  const runs = new Set(members.map(({ run }) => run)).size;
+  // The text is part of the question, so a judge reads all of it however long it is. Every line of it is
+  // marked as quoted, so nothing a worker wrote can pass for a line of the runtime.
+  const texts = members.map((member) =>
+    [...(members.length === 1 ? [] : [`${member.suggestion}, from ${fromOf(member)}, ${member.at.slice(0, 10)}: ${member.title}`]), ...quoted(member.text)].join('\n'),
+  );
+  const asked =
+    members.length === 1 && only !== undefined
+      ? `Should the project act on this suggestion from ${fromOf(only)}?`
+      : `Should the project act on this suggestion? It was made ${members.length} times, in ${runs} ${runs === 1 ? 'run' : 'runs'}, and each worker said that it repeats an earlier one.`;
   return {
     point: 'suggestion',
     title: `Decide the suggestion: ${suggestion?.title ?? ''}`,
-    // The text is part of the question, so a judge reads all of it however long it is. Every line of it is
-    // marked as quoted, so nothing a worker wrote can pass for a line of the runtime.
-    question: `Should the project act on this suggestion from ${from}?\n\n${quoted(suggestion?.text ?? '').join('\n')}`,
+    question: [asked, ...texts].join('\n\n'),
     options: [
       {
         id: 'accept',
         label: 'Accept',
         effect: 'The run ends as accepted. The suggestion is listed as accepted, and acting on it is a change of its own.',
-        for: [`It comes from ${from}, which met this while it did a real task.`],
+        for: [
+          members.length === 1 && only !== undefined
+            ? `It comes from ${fromOf(only)}, which met this while it did a real task.`
+            : `It was made ${members.length} times, in ${runs} ${runs === 1 ? 'run' : 'runs'}, by workers that met this while they did real tasks.`,
+        ],
         against: ['Acting on it costs work, and what it adds to a task or a flow has to be kept up afterwards.'],
       },
       {
@@ -50,7 +66,7 @@ function request(context: Context): DecisionRequest {
       },
     ],
     // The text is in the question, marked line by line, and is not repeated here without the marks.
-    evidence: { suggestion: described },
+    evidence: { suggestion: suggestion?.suggestion ?? '', made: members.length, members: members.map(({ text: _, ...described }) => described) },
     risks:
       suggestion === null || suggestion.unread.length === 0
         ? []
@@ -71,13 +87,13 @@ const machine = setup({
   },
 }).createMachine({
   id: 'suggestion',
-  version: '1',
+  version: '2',
   description: 'Lets a judge decide whether the project acts on a suggestion a worker made.',
   context: ({ input }) => ({ input, suggestion: null }),
   initial: 'reading',
   states: {
     reading: {
-      description: 'reads the suggestion from the log of its run, and finds out whether it was decided before',
+      description: 'reads the suggestion and those that say the same from the logs, and finds out whether they were decided before',
       entry: { type: 'suggestion', params: ({ context }) => ({ suggestion: context.input.suggestion }) },
       on: {
         'suggestion.read': {

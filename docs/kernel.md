@@ -48,6 +48,7 @@ A flow starts nothing itself. A statechart that uses XState's own actors, delays
 | `candidate` | The runtime | Records the commits that the names of the candidate and the base stand for, the files the candidate changes, and the policy of the base |
 | `checks` | The runtime | Runs the required checks on the candidate and records the evidence |
 | `publish` | The runtime | Publishes a decision to the host the policy names, once |
+| `suggestion` | The runtime | Reads a suggestion and those that say the same from the logs of the repository, for a judge to decide |
 
 The kernel knows `task` and `decision`. The other effects are performed by trusted code of the runtime that the runner is given, and each returns one event. More effects are added the same way.
 
