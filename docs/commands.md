@@ -134,12 +134,12 @@ A reviewer answers one more question with every review: what would have made the
 ```text
 $ automa suggestions
 de891fd8:3.1  Give the reviewer the full output of the checks
-  The check output in the inputs is cut off at the front, so the earliest test names are missing.
+  > The check output in the inputs is cut off at the front, so the earliest test names are missing.
   From the reviewer of a pr-review run, 2026-12-26.
   Not decided. Ask a judge with: automa start suggestion --suggestion de891fd8:3.1
 ```
 
-The name in front is the start of the run, the number of the event in its log, and the place of the suggestion in that event. Good and poor suggestions are kept alike.
+The name in front is the start of the run, the number of the event in its log, and the place of the suggestion in that event. Good and poor suggestions are kept alike. What a worker or a judge wrote has `>` in front of every line, so none of it can pass for a line that the runtime wrote.
 
 ### Deciding a suggestion
 

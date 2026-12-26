@@ -162,7 +162,7 @@ The log of a run is the file `.automa/runs/<run>.jsonl` in the repository, on th
 
 Locally, the runtime gives order and a record. It cannot stop a worker that commits and pushes without it. The refusal is enforced where work is integrated, by a check that reads the logs of runs ([DR-0009: A refusal is enforced where work is integrated](decisions/DR-0009-a-refusal-is-enforced-where-work-is-integrated.md)). [The integration check](integration-check.md) describes the command and how a project uses it.
 
-The check is given the names of the candidate and the base. It reads every log that the candidate's commit holds, and the candidate may be integrated when one of them passes all of this:
+The check is given the names of the candidate and the base. It reads every log that the candidate's commit holds, and passes over the log of a flow that accepts no candidate, such as a decided suggestion. The candidate may be integrated when one of the others passes all of this:
 
 | What is checked | What it catches |
 |---|---|

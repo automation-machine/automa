@@ -100,6 +100,13 @@ test('an answer as the code checks it is valid by the schema', () => {
   assert.deepEqual(checkEvent(flow, answered.event), { ok: true, event: answered.event });
 });
 
+test('an answer to a request without a recommendation is valid by the schema and by the code', () => {
+  const unadvised = { ...answered, event: { ...answered.event, request: { ...answered.event.request, recommendation: null } } };
+
+  assert.equal(valid(unadvised), true, JSON.stringify(valid.errors));
+  assert.deepEqual(checkEvent(flow, unadvised.event), { ok: true, event: unadvised.event });
+});
+
 test('the example in the format document is a valid log', () => {
   const text = readFileSync(new URL('../docs/formats/run-log.md', import.meta.url), 'utf8');
   const example = /```json\n([\s\S]*?)```/.exec(text)?.[1] ?? '';

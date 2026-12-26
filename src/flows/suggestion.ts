@@ -28,8 +28,9 @@ function request(context: Context): DecisionRequest {
   return {
     point: 'suggestion',
     title: `Decide the suggestion: ${suggestion?.title ?? ''}`,
-    // The text is part of the question, so a judge reads all of it however long it is.
-    question: `Should the project act on this suggestion from ${from}?\n\n${suggestion?.text ?? ''}`,
+    // The text is part of the question, so a judge reads all of it however long it is. Every line of it is
+    // marked as quoted, so nothing a worker wrote can pass for a line of the runtime.
+    question: `Should the project act on this suggestion from ${from}?\n\n${quoted(suggestion?.text ?? '')}`,
     options: [
       {
         id: 'accept',
@@ -57,6 +58,11 @@ function request(context: Context): DecisionRequest {
     mode: 'ask',
     judges: ['person'],
   };
+}
+
+/** A text another wrote, with a mark in front of every line. */
+function quoted(text: string): string {
+  return text.split(/\r?\n/).map((line) => `> ${line}`.trimEnd()).join('\n');
 }
 
 const machine = setup({

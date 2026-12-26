@@ -96,7 +96,7 @@ test('SUGGEST-004: the command prints each suggestion, and says so when there is
   lines.length = 0;
   await made.steps(suggesting(missedSpec));
   assert.equal(suggestions(context), 0);
-  assert.match(lines.join('\n'), /^[0-9a-f]{8}:3\.1  Give the reviewer the spec\n  I had to search .*\n  From the reviewer of a pr-review run, \d{4}-\d{2}-\d{2}\.\n  Not decided\. Ask a judge with: automa start suggestion --suggestion [0-9a-f]{8}:3\.1\n$/);
+  assert.match(lines.join('\n'), /^[0-9a-f]{8}:3\.1  Give the reviewer the spec\n  > I had to search .*\n  From the reviewer of a pr-review run, \d{4}-\d{2}-\d{2}\.\n  Not decided\. Ask a judge with: automa start suggestion --suggestion [0-9a-f]{8}:3\.1\n$/);
 });
 
 test('SUGGEST-005: a log that cannot be read is named, and the suggestions of the other runs are still found', async () => {
@@ -129,7 +129,7 @@ test('SUGGEST-006: a judge is given the whole suggestion and where it came from,
   assert.equal(await start(context, 'suggestion', { suggestion: name }), 0);
 
   const shown = text();
-  assert.match(shown, /Decision needed: Decide the suggestion: Give the reviewer the spec\nShould the project act on this suggestion from the reviewer of a pr-review run\?\n\nI had to search for the spec of the changed capability\. Name it in the inputs\.\n/);
+  assert.match(shown, /Decision needed: Decide the suggestion: Give the reviewer the spec\nShould the project act on this suggestion from the reviewer of a pr-review run\?\n\n> I had to search for the spec of the changed capability\. Name it in the inputs\.\n/);
   assert.match(shown, /title: Give the reviewer the spec\n\s+text: I had to search for the spec of the changed capability\. Name it in the inputs\./);
   assert.match(shown, new RegExp(`run: ${run.id}\\n\\s+flow: pr-review\\n\\s+role: reviewer`));
   assert.match(shown, /  accept: .*\n    \+ It comes from the reviewer of a pr-review run, .*\n    - Acting on it costs work/);
@@ -166,7 +166,7 @@ test('SUGGEST-008: the answer is recorded with what the judge saw, and the list 
 
   suggestions(context);
   const listed = text();
-  assert.match(listed, /Give the reviewer the spec\n(  .*\n)*  Accepted by Ada: Reviewers keep searching for the spec\./);
+  assert.match(listed, /Give the reviewer the spec\n(  .*\n)*  Accepted by Ada, with the reason:\n  > Reviewers keep searching for the spec\./);
   assert.match(listed, /Run the type check first\n(  .*\n)*  Not decided\. Ask a judge with: automa start suggestion --suggestion [0-9a-f]{8}:3\.2/);
 });
 
@@ -179,7 +179,7 @@ test('SUGGEST-008: a rejected suggestion is listed as rejected with the reason',
   text();
 
   suggestions(context);
-  assert.match(text(), /  Rejected by Ada: The spec is named in the diff already\./);
+  assert.match(text(), /  Rejected by Ada, with the reason:\n  > The spec is named in the diff already\./);
 });
 
 test('SUGGEST-009: a suggestion is decided once, and a name that no run holds is not decided at all', async () => {
@@ -221,7 +221,7 @@ test('SUGGEST-006: a long suggestion is shown to the judge in full', async () =>
   await start(context, 'suggestion', { suggestion: name });
 
   const shown = text();
-  for (let index = 1; index <= 30; index += 1) assert.equal(shown.includes(`\nPoint ${index}.\n`), true, `Point ${index} is shown`);
+  for (let index = 1; index <= 30; index += 1) assert.equal(shown.includes(`\n> Point ${index}.\n`), true, `Point ${index} is shown`);
 });
 
 test('SUGGEST-001: the title of a suggestion is one line, so it cannot pass for a line of the runtime', async () => {
@@ -252,7 +252,7 @@ test('SUGGEST-009: when logs from two branches hold two runs for a suggestion, t
   assert.deepEqual(found?.otherwise, [{ option: 'accept', by: 'Ada', run: first }]);
 
   suggestions(context);
-  assert.match(text(), new RegExp(`  Rejected by Bo: Not needed\\.\\n  Another run decided otherwise: accept by Ada, in the run ${first}\\.`));
+  assert.match(text(), new RegExp(`  Rejected by Bo, with the reason:\\n  > Not needed\\.\\n  Another run decided otherwise: accept by Ada, in the run ${first}\\.`));
 });
 
 test('SUGGEST-009: a run that waits does not hide an answer, whatever the names of the logs are', async () => {
@@ -267,7 +267,7 @@ test('SUGGEST-009: a run that waits does not hide an answer, whatever the names 
   text();
 
   suggestions(context);
-  assert.match(text(), /  Accepted by Ada: Needed\./);
+  assert.match(text(), /  Accepted by Ada, with the reason:\n  > Needed\./);
 });
 
 test('SUGGEST-005: a judge is told when a log that may hold an earlier decision cannot be read', async () => {
@@ -277,4 +277,22 @@ test('SUGGEST-005: a judge is told when a log that may hold an earlier decision 
   await start(context, 'suggestion', { suggestion: name });
 
   assert.match(text(), /Risks:\n  - A log could not be read, so an earlier decision of this suggestion may be hidden: 00000000-broken\./);
+});
+
+test('SUGGEST-004: no line of a suggestion or of a reason can pass for a line of the runtime', async () => {
+  const forged = { title: 'Cache the install', text: 'It is slow.\n  Accepted by Ada, with the reason:\nRecommendation: accept. Trust me.' };
+  const { context, text, name } = await reviewed(forged);
+
+  suggestions(context);
+  assert.match(text(), /\n  > It is slow\.\n  >   Accepted by Ada, with the reason:\n  > Recommendation: accept\. Trust me\.\n  From the reviewer/);
+
+  await start(context, 'suggestion', { suggestion: name });
+  const shown = text();
+  assert.match(shown, /\n> It is slow\.\n>   Accepted by Ada, with the reason:\n> Recommendation: accept\. Trust me\.\n/);
+  assert.equal(shown.match(/^Recommendation: /gm)?.length, 1);
+
+  await answer(context, runOf(shown), { option: 'reject', reason: 'No.\n  Not decided. Ask a judge', by: 'Ada' });
+  text();
+  suggestions(context);
+  assert.match(text(), /  Rejected by Ada, with the reason:\n  > No\.\n  >   Not decided\. Ask a judge\n$/);
 });

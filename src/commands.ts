@@ -101,17 +101,19 @@ export function runs(context: Context): number {
 export function suggestions(context: Context): number {
   const { suggestions: found, unread } = suggestionsIn(context.repository);
   if (found.length === 0) context.print(`No run in ${RUNS_DIRECTORY}/ holds a suggestion.`);
-  // What a worker or a judge wrote is kept apart from what the runtime says: a title on one line, the rest indented.
-  const indented = (text: string) => text.split('\n').join('\n    ');
+  // What a worker or a judge wrote is kept apart from what the runtime says: a title on one line, and a mark
+  // in front of every other line, so none of it can pass for a line of the runtime.
+  const quoted = (text: string) => text.split(/\r?\n/).map((line) => `  > ${line}`.trimEnd());
   for (const { id, flow, at, role, title, text, decided, otherwise } of found) {
     context.print(`${id}  ${title.replace(/\s*[\r\n]+\s*/g, ' ')}`);
-    for (const line of text.split('\n')) context.print(`  ${line}`);
+    for (const line of quoted(text)) context.print(line);
     context.print(`  From ${role === null ? 'a worker' : `the ${role}`} of a ${flow} run, ${new Date(at).toLocaleDateString('sv-SE')}.`);
     context.print(
       decided === null ? `  Not decided. Ask a judge with: automa start suggestion --suggestion ${id}`
       : 'waiting' in decided ? `  Waits for a judge. Answer with: automa answer ${decided.waiting.slice(0, 8)} --option <accept|reject> --reason "<why>"`
-      : `  ${decided.option === 'accept' ? 'Accepted' : 'Rejected'} by ${decided.by}: ${indented(decided.reason)}`,
+      : `  ${decided.option === 'accept' ? 'Accepted' : 'Rejected'} by ${decided.by.replace(/\s*[\r\n]+\s*/g, ' ')}, with the reason:`,
     );
+    if (decided !== null && 'reason' in decided) for (const line of quoted(decided.reason)) context.print(line);
     for (const other of otherwise) context.print(`  Another run decided otherwise: ${other.option} by ${other.by}, in the run ${other.run}.`);
     context.print('');
   }
