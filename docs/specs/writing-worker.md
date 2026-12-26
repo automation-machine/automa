@@ -10,7 +10,7 @@ Given a task that lets a worker write, when the worker runs, then it has a copy 
 
 ### WRITE-002: The runtime makes the commit
 
-Given a worker that changed, added and removed files, when it is done, then the runtime commits exactly those changes on the branch of the change, on top of the commit the work started from, and the result names that commit and those files whatever the worker answered.
+Given a worker that changed, added and removed files, when it is done, then the runtime commits exactly those changes on the branch of the change, on top of the commit the work started from, and the result names that commit and those files whatever the worker answered. A file that only the machine or the clone ignores is committed, and a file that a `.gitignore` of the project ignores is not, so the same work gives the same commit on every machine.
 
 ### WRITE-003: A change to a protected file is refused
 
@@ -34,7 +34,7 @@ Given a task that lets a worker write, when it ends, whether it succeeded or fai
 
 ### WRITE-008: A link out of the files is refused
 
-Given a worker that adds a symbolic link or a repository inside the repository, when it is done, then the task fails and nothing is committed.
+Given a worker that adds a symbolic link or a repository inside the repository, or changes or removes one that the commit holds, when it is done, then the task fails and nothing is committed. Those that the commit holds and the worker left alone stay in the new commit as they were.
 
 ### WRITE-009: The runtime writes only to its own branches
 

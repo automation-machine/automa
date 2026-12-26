@@ -110,7 +110,7 @@ The runtime sets up where an agent works, so that the rules do not rest on the a
 flowchart TB
   E["Runtime: writes the files of the commit to a new directory outside the repository"] --> W["Worker: reads and changes files there, with no repository and no commands"]
   W --> V["Runtime: reads what was changed"]
-  V -- "nothing changed, a protected file changed, or a link added" --> F["Runtime: records task.failed, and commits nothing"]
+  V -- "nothing changed, a protected file changed, or a link added or changed" --> F["Runtime: records task.failed, and commits nothing"]
   V -- "in order" --> C["Runtime: commits the changes on the branch automa/..."]
   C --> D["Runtime: removes the directory"]
   F --> D

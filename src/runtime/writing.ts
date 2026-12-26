@@ -8,6 +8,7 @@ import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, matchesGlob } from 'node:path';
 import type { Worker, WorkerTask } from '../kernel/runner.ts';
+import { execFileSync } from 'node:child_process';
 import { exportCommit, git, resolveCommit } from './git.ts';
 import { RUNS_DIRECTORY } from './runs.ts';
 import { promptFor } from './workspace.ts';
@@ -53,12 +54,17 @@ export function writesChange(repository: string, harness: Harness): Worker {
       if (signal.aborted) throw new Error('The worker was stopped before it was done');
       if (typeof answer !== 'object' || answer === null || Array.isArray(answer)) throw new Error('The answer is not an object');
 
-      // A link is found in the directory itself: Git may follow one and commit what it points to.
-      const links = linksIn(directory).map((path) => `${path} (a symbolic link)`);
-      const tree = links.length > 0 ? null : treeOf(repository, start, root, directory);
+      // The links and the repositories inside the repository that the commit holds stay as they are.
+      const held = linksAt(repository, start);
+      // A new link is found in the directory itself: Git may follow one and commit what it points to.
+      const links = linksIn(directory).filter((path) => held.get(path) !== SYMLINK).map((path) => `${path} (a symbolic link)`);
+      const tree = links.length > 0 ? null : treeOf(repository, start, root, directory, held);
       const changed = tree === null ? [] : changesOf(repository, start, tree);
-      links.push(...changed.filter(({ mode }) => mode === '160000').map(({ path }) => `${path} (a repository inside the repository)`));
-      if (links.length > 0) throw new Error(`The worker added what a worker may not add: ${links.join(', ')}`);
+      for (const { path, from: before, mode } of changed) {
+        if (mode === GITLINK || before === GITLINK) links.push(`${path} (a repository inside the repository)`);
+        else if (mode === SYMLINK || before === SYMLINK) links.push(`${path} (a symbolic link)`);
+      }
+      if (links.length > 0) throw new Error(`The worker added or changed what a worker may not: ${links.sort().join(', ')}`);
       if (tree === null || changed.length === 0) throw new Error('The worker changed nothing');
       const files = changed.map(({ path }) => path);
       const refused = files.filter((file) => [`${RUNS_DIRECTORY}/**`, ...kept].some((pattern) => matchesGlob(file, pattern)));
@@ -95,7 +101,20 @@ function workBranch(repository: string, branch: string): string {
   return `refs/heads/${branch}`;
 }
 
-/** The symbolic links and junctions in a directory, as paths from it. A commit is written out without any. */
+const SYMLINK = '120000';
+const GITLINK = '160000';
+
+/** The symbolic links and the repositories inside the repository that a commit holds, by path, with the mode of each. */
+function linksAt(repository: string, commit: string): Map<string, string> {
+  const held = new Map<string, string>();
+  for (const entry of git(repository, ['ls-tree', '-r', '-z', commit]).split('\0').filter(Boolean)) {
+    const [mode = ''] = entry.split(' ');
+    if (mode === SYMLINK || mode === GITLINK) held.set(entry.slice(entry.indexOf('\t') + 1), mode);
+  }
+  return held;
+}
+
+/** The symbolic links and junctions in a directory, as paths from it. */
 function linksIn(directory: string, prefix = ''): string[] {
   return readdirSync(join(directory, prefix), { withFileTypes: true }).flatMap((entry) => {
     const path = prefix === '' ? entry.name : `${prefix}/${entry.name}`;
@@ -104,20 +123,56 @@ function linksIn(directory: string, prefix = ''): string[] {
   });
 }
 
-/** The tree Git makes of a directory that started as a commit. What the project ignores stays out. */
-function treeOf(repository: string, commit: string, root: string, directory: string): string {
+/**
+ * The tree Git makes of a directory that started as a commit. What the
+ * project's own .gitignore files ignore stays out. What the machine ignores
+ * does not: the same work gives the same commit on every machine.
+ */
+function treeOf(repository: string, commit: string, root: string, directory: string, held: Map<string, string>): string {
   const env = { GIT_INDEX_FILE: join(root, 'work-index'), GIT_WORK_TREE: directory };
+  const own = ['-c', 'core.excludesFile='];
   git(repository, ['read-tree', commit], env);
-  git(repository, ['add', '--all', '.'], env);
+  git(repository, [...own, 'add', '--all', '.'], env);
+  const ignored = git(repository, [...own, 'ls-files', '--others', '--ignored', '--exclude-standard', '-z'], env).split('\0').filter(Boolean);
+  const byMachine = ignored.length === 0 ? [] : ignoredOutsideProject(repository, own, env, ignored);
+  if (byMachine.length > 0) git(repository, ['add', '--force', '--', ...byMachine], env);
+  // A repository inside the repository is not written out with a commit, so Git sees it as removed. It is put back.
+  for (const [path, mode] of held) {
+    if (mode !== GITLINK) continue;
+    if (git(repository, ['ls-files', '-z', '--', path], env) !== '') continue;
+    const inside = git(repository, ['ls-files', '-z', '--', `${path}/`], env);
+    if (inside !== '') continue;
+    git(repository, ['update-index', '--add', '--cacheinfo', `${GITLINK},${git(repository, ['rev-parse', `${commit}:${path}`]).trim()},${path}`], env);
+  }
   return git(repository, ['write-tree'], env).trim();
 }
 
-/** The files that differ between a commit and a tree, with the mode each has in the tree. */
-function changesOf(repository: string, commit: string, tree: string): { path: string; mode: string }[] {
+/** The ignored files that no .gitignore of the project ignores: the clone's own exclude file does. */
+function ignoredOutsideProject(repository: string, own: string[], env: Record<string, string>, paths: string[]): string[] {
+  const out = execFileSync('git', [...own, 'check-ignore', '--verbose', '-z', '--stdin'], {
+    cwd: repository,
+    input: paths.join('\0'),
+    encoding: 'utf8',
+    env: { ...process.env, ...env },
+    maxBuffer: 256 * 1024 * 1024,
+    windowsHide: true,
+  }).split('\0');
+  const found: string[] = [];
+  // Each match is four fields: the file with the pattern, the line, the pattern and the path.
+  for (let index = 0; index + 3 < out.length; index += 4) {
+    const source = (out[index] ?? '').replaceAll('\\', '/');
+    if (source !== '.gitignore' && !source.endsWith('/.gitignore')) found.push(out[index + 3] ?? '');
+  }
+  return found;
+}
+
+/** The files that differ between a commit and a tree, with the mode each had in the commit and has in the tree. */
+function changesOf(repository: string, commit: string, tree: string): { path: string; from: string; mode: string }[] {
   const parts = git(repository, ['diff-tree', '-r', '--no-renames', '-z', commit, tree]).split('\0').filter(Boolean);
-  const changed: { path: string; mode: string }[] = [];
+  const changed: { path: string; from: string; mode: string }[] = [];
   for (let index = 0; index + 1 < parts.length; index += 2) {
-    changed.push({ path: parts[index + 1] ?? '', mode: (parts[index] ?? '').split(' ')[1] ?? '' });
+    const [before = '', mode = ''] = (parts[index] ?? '').split(' ');
+    changed.push({ path: parts[index + 1] ?? '', from: before.replace(':', ''), mode });
   }
   return changed;
 }

@@ -23,7 +23,7 @@ Write what is agreed in conversation into the repository. A significant choice b
 
 Automa is in draft until its first release. In draft, work is committed directly to `main`, and any document may be edited directly, including an accepted decision record. The one maintainer takes part in every decision, so no change waits for a second approval.
 
-Who reviews depends on the size of the change. Collect small and ordinary changes and run Automa's own PR review flow on them together; its policy approves them when there is no risk. Before pushing a larger change, such as a new flow or a change to the kernel or to a policy, run the `pr-review` skill where it is installed. Correct the faults a review finds. Ask the maintainer only about a real choice, or when you disagree with the reviewer.
+Who reviews depends on the size of the change. Collect small and ordinary changes and run Automa's own PR review flow on them together; its policy approves them when there is no risk. Before pushing a larger change, such as a new flow or a change to the kernel or to a policy, run the `am-pr-review` skill where it is installed. Correct the faults a review finds. Ask the maintainer only about a real choice, or when you disagree with the reviewer.
 
 ## Writing
 

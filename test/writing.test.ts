@@ -216,7 +216,7 @@ test('WRITE-008: a repository inside the repository is refused', async () => {
     run('commit', '--quiet', '--message', 'Inner');
   });
 
-  await assert.rejects(perform(harness), /may not add: vendor \(a repository inside the repository\)/);
+  await assert.rejects(perform(harness), /may not: vendor \(a repository inside the repository\)/);
   assert.equal(branch(), null);
 });
 
@@ -240,8 +240,45 @@ test('WRITE-008: a symbolic link is refused, so nothing outside the directory is
 
   // Removing the directory removes the links and not what they point to.
   assert.equal(readFileSync(join(repository.directory, 'secret.txt'), 'utf8'), 'outside the directory of the worker\n');
-  assert.match(error?.message ?? '', /may not add: linked \(a symbolic link\), src-link\.txt \(a symbolic link\)/);
+  assert.match(error?.message ?? '', /may not: linked \(a symbolic link\), src-link\.txt \(a symbolic link\)/);
   assert.equal(branch(), null);
+});
+
+test('WRITE-008: a link and a repository inside the repository that the commit already holds are left as they are', async () => {
+  const { repository, perform } = setting();
+  const inner = '1234567890123456789012345678901234567890';
+  const target = repository.git('hash-object', '-w', '--stdin');
+  repository.git('update-index', '--add', '--cacheinfo', `160000,${inner},vendor/lib`);
+  repository.git('update-index', '--add', '--cacheinfo', `120000,${target},link.txt`);
+  repository.git('commit', '--quiet', '--message', 'Add a submodule and a link');
+  const from = repository.git('rev-parse', 'HEAD');
+
+  const result = await perform(agent(({ directory }) => put(directory, 'value.txt', 'fixed\n')), taskFor(from));
+
+  assert.deepEqual(result.files, ['value.txt']);
+  assert.match(repository.git('ls-tree', result.commit, 'vendor/lib'), new RegExp(`^160000 commit ${inner}`));
+  assert.match(repository.git('ls-tree', result.commit, 'link.txt'), /^120000 blob/);
+});
+
+test('WRITE-002: what the machine ignores is committed all the same, and what the project ignores is not', async () => {
+  const { repository, perform } = setting();
+  repository.write('.gitignore', '*.tmp\n');
+  const from = repository.commit('Ignore temporary files');
+  put(repository.directory, '.git/info/exclude', '*.local\n');
+  put(repository.directory, '.git/machine-ignore', '*.mine\n');
+  Object.assign(process.env, { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'core.excludesFile', GIT_CONFIG_VALUE_0: join(repository.directory, '.git/machine-ignore') });
+  try {
+    const result = await perform(
+      agent(({ directory }) => {
+        for (const name of ['a.local', 'src/b.mine', 'c.tmp', 'd.txt']) put(directory, name, 'new\n');
+      }),
+      taskFor(from),
+    );
+
+    assert.deepEqual(result.files, ['a.local', 'd.txt', 'src/b.mine']);
+  } finally {
+    for (const name of ['GIT_CONFIG_COUNT', 'GIT_CONFIG_KEY_0', 'GIT_CONFIG_VALUE_0']) delete process.env[name];
+  }
 });
 
 test('WRITE-009: the runtime writes only to branches under automa/, so a task cannot move another branch', async () => {
