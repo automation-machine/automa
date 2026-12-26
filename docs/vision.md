@@ -12,6 +12,10 @@ The first [scenario](glossary.md#projects-and-documentation) is software develop
 
 A factory that runs on its own still has to improve. People and agents adjust its [setup](glossary.md#projects-and-documentation), and the logs of its runs show how well the setup works: where judges reject work, where steps are repeated, what a run costs and which faults are found late. An adjustment to the setup is a change like any other and goes through a flow. The numbers show how the process went. They do not show whether the intent was right, so a factory can be fast and cheap and still build the wrong thing.
 
+The setup is also what learns. Agents remember nothing from one run to the next, so what a run teaches has to end as a change to the setup: a worker's task at one step is adjusted, a step or a check is added, or a flow is made simpler. Removing a step is as good a result as adding one. A lesson that stays a note for an agent to read has not been learned.
+
+A person can ask for an improvement, and the factory can propose one on its own. Either way a judge decides, from evidence in the logs. Removing a check needs more than the fact that it seldom fails: it has to be shown that something else catches the same faults, or that the check costs more than the fault it guards against.
+
 ## What the product is
 
 Automa runs a known process as a flow. A flow defines the steps of a piece of work, their order and the points where a judge decides, in the way a CI pipeline defines a build. A runtime written in code runs the flow: it decides which step is allowed next, hands a worker a bounded task inside that step, runs the required checks itself and records every transition.
