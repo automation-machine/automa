@@ -12,7 +12,7 @@ These are roles. One person can hold several of them, and a text still says whic
 | User | Someone who installs and sets up Automa for a project of their own, alone or in a team. |
 | Judge | Whoever decides at a control point: a person, a judge agent or a policy. |
 | Worker | Whoever performs the task inside a step: a person, an AI agent in any harness, or a program. |
-| Automa maintainer | Someone who develops Automa itself. |
+| Automa maintainer | A person who develops Automa itself. An agent that works on Automa is a worker, not a maintainer. |
 
 Example: in a team of three, an agent implements a change (worker), a colleague accepts the result (judge), and the person who set the product's goals is its owner. A solo developer can be user, judge and owner of the same work.
 

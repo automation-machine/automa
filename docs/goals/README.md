@@ -2,7 +2,7 @@
 
 The outcomes Automa is built for. Each goal says who wants it, why, and what success looks like. [The vision](../vision.md) says what the product is; a goal says what must be true for someone when it works.
 
-**Status: confirmed.** The owner confirmed the first five goals on December 24, 2026 and agreed on the sixth on December 26, 2026.
+**Status: confirmed.** The owner confirmed the first five goals on December 24, 2026 and the sixth on December 26, 2026.
 
 | Goal | Who wants it |
 |---|---|

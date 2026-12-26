@@ -1,6 +1,6 @@
 # A project can see how well its setup works and improve it
 
-**Status: confirmed.** The owner agreed on this goal on December 26, 2026. The wording of who wants it, why and what success looks like was written from that conversation and has not been read by the owner yet.
+**Status: confirmed.** The owner confirmed this goal on December 26, 2026.
 
 **Who wants it:** Owners and operators of a software factory, and the people and agents who adjust its flows and policies.
 
