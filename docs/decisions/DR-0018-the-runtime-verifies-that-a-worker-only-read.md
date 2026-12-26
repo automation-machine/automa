@@ -30,4 +30,4 @@ A review step is read-only ([DR-0009: A refusal is enforced where work is integr
 - The read permission means the same for every harness, and a new adapter does not have to prove it again.
 - The repository cannot be changed by a reviewer through its files, because the reviewer never has them.
 - The comparison covers the directory only. It does not show that a worker left the rest of the machine or the network alone; that needs isolation, which is not built.
-- A task that lets a worker write needs its own rule for what it may change. That is designed with the first step that writes.
+- A task that lets a worker write needs its own rule for what it may change. [DR-0024: A worker that writes has files and no repository](DR-0024-a-worker-that-writes-has-files-and-no-repository.md) gives it.

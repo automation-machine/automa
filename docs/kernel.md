@@ -60,7 +60,7 @@ A state that asks for nothing waits for an event from outside.
 | `role` | Who the task is for, such as `reviewer`. Configuration maps a role to a worker |
 | `objective` | What the worker is to achieve |
 | `inputs` | What the worker works from |
-| `permissions` | What the worker may do, such as `read` |
+| `permissions` | What the worker may do: `read`, or `read` and `write` |
 | `binding` | The inputs the result is about, such as the candidate. The runtime writes them on the result |
 | `timeoutMs` | How long the worker may take, counted while the computer is awake. When the time is up, the runtime tells the worker to stop and records a failed task |
 | `result` | The event that a valid result becomes |
@@ -206,6 +206,7 @@ A simulated worker returns what a script says, turn by turn. The tests use it to
 | `src/runtime/checks.ts` | Running the checks |
 | `src/runtime/host.ts` | Publishing a decision to the host |
 | `src/runtime/workspace.ts` | A worker that reads a candidate through an agent harness |
+| `src/runtime/writing.ts` | A worker that writes through an agent harness, and the commit the runtime makes of its changes |
 | `src/adapters/` | The adapters for Claude Code, OpenCode and GitHub |
 | `src/runtime/runs.ts` | Where the logs are kept, and the content of a candidate |
 | `src/runtime/integration.ts` | The integration check in a repository |

@@ -1,0 +1,123 @@
+// A worker that writes. The runtime writes the files of a commit to a
+// directory of its own and runs an agent harness there with permission to
+// change them. The worker has no repository: when it is done, the runtime
+// reads what it changed, refuses a change to a file the task protects, and
+// makes the commit on the branch of the change itself. Nothing reaches the
+// repository when the task fails or is interrupted.
+import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, matchesGlob } from 'node:path';
+import type { Worker, WorkerTask } from '../kernel/runner.ts';
+import { exportCommit, git, resolveCommit } from './git.ts';
+import { RUNS_DIRECTORY } from './runs.ts';
+import { promptFor } from './workspace.ts';
+import type { Harness } from './workspace.ts';
+
+/** The branches the runtime makes and removes itself. A worker's commits go nowhere else. */
+export const WORK_BRANCHES = 'automa/';
+
+
+/**
+ * Makes a worker that performs a task with the permissions `read` and `write`.
+ * The inputs of the task name the commit the work starts from (`from`), the
+ * branch of the change (`branch`), the title of the commit (`title`) and the
+ * files the worker may not change, as glob patterns (`protected`). The result
+ * is the worker's answer with `commit` and `files` written by the runtime.
+ */
+export function writesChange(repository: string, harness: Harness): Worker {
+  const worker = async (task: WorkerTask, { signal }: { signal: AbortSignal }): Promise<unknown> => {
+    const { from, branch, title } = task.inputs;
+    const kept = task.inputs.protected ?? [];
+    if (typeof from !== 'string' || typeof branch !== 'string' || typeof title !== 'string' || title.trim() === '') {
+      throw new Error('The task names no commit to start from, branch and title for the work');
+    }
+    if (!Array.isArray(kept) || !kept.every((pattern) => typeof pattern === 'string')) {
+      throw new Error('The task gives the files the worker may not change as something else than a list of patterns');
+    }
+    if ([...task.permissions].sort().join() !== 'read,write') {
+      throw new Error(`This worker reads and writes, and the task gives the permissions ${JSON.stringify(task.permissions)}`);
+    }
+    const ref = workBranch(repository, branch);
+    const start = resolveCommit(repository, from);
+
+    const root = mkdtempSync(join(tmpdir(), 'automa-worker-'));
+    try {
+      const directory = join(root, 'work');
+      exportCommit(repository, start, root, directory);
+      const rules = [
+        'The current directory holds the files to work on. You may read and change them, and add and remove files. You may not run commands or use the network.',
+        ...(kept.length > 0 ? [`You may not change these files: ${kept.join(', ')}. A result that changes one is refused.`] : []),
+        'The runtime commits your changes and runs the checks when you are done.',
+      ];
+      const answer = await harness.run({ prompt: promptFor(task, rules), form: task.form, directory, root, write: true, signal });
+      if (signal.aborted) throw new Error('The worker was stopped before it was done');
+      if (typeof answer !== 'object' || answer === null || Array.isArray(answer)) throw new Error('The answer is not an object');
+
+      // A link is found in the directory itself: Git may follow one and commit what it points to.
+      const links = linksIn(directory).map((path) => `${path} (a symbolic link)`);
+      const tree = links.length > 0 ? null : treeOf(repository, start, root, directory);
+      const changed = tree === null ? [] : changesOf(repository, start, tree);
+      links.push(...changed.filter(({ mode }) => mode === '160000').map(({ path }) => `${path} (a repository inside the repository)`));
+      if (links.length > 0) throw new Error(`The worker added what a worker may not add: ${links.join(', ')}`);
+      if (tree === null || changed.length === 0) throw new Error('The worker changed nothing');
+      const files = changed.map(({ path }) => path);
+      const refused = files.filter((file) => [`${RUNS_DIRECTORY}/**`, ...kept].some((pattern) => matchesGlob(file, pattern)));
+      if (refused.length > 0) throw new Error(`The worker changed files it may not change: ${refused.join(', ')}`);
+
+      const commit = git(repository, ['commit-tree', tree, '-p', start, '-m', title.trim()]).trim();
+      git(repository, ['update-ref', ref, commit]);
+      // The runtime states what was committed. What the worker says about it does not count.
+      return { ...answer, commit, files };
+    } finally {
+      rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    }
+  };
+  return Object.assign(worker, { identity: harness.identity });
+}
+
+/** Removes the branch of a change. The runtime calls it when a change is integrated or given up. */
+export function removeWork(repository: string, branch: string): void {
+  const ref = workBranch(repository, branch);
+  // The branch may be gone already, when an interrupted run is taken up again.
+  git(repository, ['update-ref', '-d', ref]);
+}
+
+/** The full name of a branch the runtime may move and remove, or an error for any other. */
+function workBranch(repository: string, branch: string): string {
+  if (!branch.startsWith(WORK_BRANCHES)) {
+    throw new Error(`The runtime writes only to branches under ${WORK_BRANCHES}, and the task names "${branch}"`);
+  }
+  try {
+    git(repository, ['check-ref-format', '--branch', branch]);
+  } catch {
+    throw new Error(`"${branch}" cannot be the name of a branch`);
+  }
+  return `refs/heads/${branch}`;
+}
+
+/** The symbolic links and junctions in a directory, as paths from it. A commit is written out without any. */
+function linksIn(directory: string, prefix = ''): string[] {
+  return readdirSync(join(directory, prefix), { withFileTypes: true }).flatMap((entry) => {
+    const path = prefix === '' ? entry.name : `${prefix}/${entry.name}`;
+    if (entry.isSymbolicLink()) return [path];
+    return entry.isDirectory() ? linksIn(directory, path) : [];
+  });
+}
+
+/** The tree Git makes of a directory that started as a commit. What the project ignores stays out. */
+function treeOf(repository: string, commit: string, root: string, directory: string): string {
+  const env = { GIT_INDEX_FILE: join(root, 'work-index'), GIT_WORK_TREE: directory };
+  git(repository, ['read-tree', commit], env);
+  git(repository, ['add', '--all', '.'], env);
+  return git(repository, ['write-tree'], env).trim();
+}
+
+/** The files that differ between a commit and a tree, with the mode each has in the tree. */
+function changesOf(repository: string, commit: string, tree: string): { path: string; mode: string }[] {
+  const parts = git(repository, ['diff-tree', '-r', '--no-renames', '-z', commit, tree]).split('\0').filter(Boolean);
+  const changed: { path: string; mode: string }[] = [];
+  for (let index = 0; index + 1 < parts.length; index += 2) {
+    changed.push({ path: parts[index + 1] ?? '', mode: (parts[index] ?? '').split(' ')[1] ?? '' });
+  }
+  return changed;
+}

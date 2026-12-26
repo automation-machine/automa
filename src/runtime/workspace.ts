@@ -14,7 +14,7 @@ import { diffOf } from './runs.ts';
 
 const DIFF_LIMIT = 200_000;
 
-/** What a harness is asked to do: answer a prompt in a directory, with read access only. */
+/** What a harness is asked to do: answer a prompt in a directory. */
 export type HarnessRequest = {
   prompt: string;
   /** The JSON Schema the answer must have, or null. */
@@ -23,6 +23,8 @@ export type HarnessRequest = {
   directory: string;
   /** A directory beside it for what the harness needs, such as a configuration file. */
   root: string;
+  /** Whether the agent may change the files of the directory. It may always read them, and never do more. */
+  write: boolean;
   signal: AbortSignal;
 };
 
@@ -45,8 +47,15 @@ export function readsCandidate(repository: string, harness: Harness): Worker {
     try {
       const directory = join(root, 'candidate');
       exportCommit(repository, candidate, root, directory);
-      const prompt = promptFor(task, changes(repository, base, candidate));
-      const result = await harness.run({ prompt, form: task.form, directory, root, signal });
+      const prompt = promptFor(task, [
+        'The current directory holds the files of the candidate. You may read them. You may not change anything, run commands or use the network.',
+        '',
+        'The changes of the candidate against its base:',
+        '```diff',
+        changes(repository, base, candidate).trimEnd(),
+        '```',
+      ]);
+      const result = await harness.run({ prompt, form: task.form, directory, root, write: false, signal });
       if (!holdsCommit(repository, candidate, root, directory)) {
         throw new Error('The worker changed files in a task that only let it read');
       }
@@ -63,20 +72,15 @@ function changes(repository: string, base: string, candidate: string): string {
   return diff.length <= DIFF_LIMIT ? diff : `${diff.slice(0, DIFF_LIMIT)}\n[The diff is longer than this. Read the files for the rest.]`;
 }
 
-/** The task as text for an agent. The same text goes to every harness. */
-function promptFor(task: WorkerTask, diff: string): string {
+/** The task as text for an agent. The same text goes to every harness. `rules` says what the agent has and may do. */
+export function promptFor(task: WorkerTask, rules: string[]): string {
   return [
     task.objective,
-    '',
-    'The current directory holds the files of the candidate. You may read them. You may not change anything, run commands or use the network.',
     '',
     'The inputs of the task:',
     JSON.stringify(task.inputs, null, 2),
     '',
-    'The changes of the candidate against its base:',
-    '```diff',
-    diff.trimEnd(),
-    '```',
+    ...rules,
     '',
     'Answer with one JSON object and nothing else. It must be valid by this JSON Schema:',
     JSON.stringify(task.form ?? {}, null, 2),

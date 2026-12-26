@@ -36,7 +36,8 @@ export type OpenCodeOptions = {
 export function openCode(options: OpenCodeOptions): Harness {
   return {
     identity: { name: options.name ?? 'opencode', harness: 'opencode', model: options.model },
-    async run({ prompt, directory, root, signal }) {
+    async run({ prompt, directory, root, write, signal }) {
+      if (write) throw new Error('The adapter for OpenCode cannot let an agent write yet');
       writeFileSync(join(root, 'opencode.json'), JSON.stringify(configuration, null, 2));
       const args = ['run', '--standalone', '--archived', '--format', 'json', '--agent', AGENT, '--model', options.model];
       const command = options.command ?? [program()];

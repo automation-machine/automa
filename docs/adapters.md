@@ -75,5 +75,5 @@ A policy chooses the host with `host`: `github`, or `local` for a file on the co
 
 - **A limit on cost.** Nothing limits what a review costs, and the cost a harness reports is not recorded.
 - **Isolation.** The comparison shows that the directory is unchanged. It does not show what the agent did elsewhere on the machine.
-- **A worker that writes.** Both adapters refuse a task that lets a worker do more than read.
+- **A worker that writes.** The runtime can give an agent a directory to change and commit the result itself ([the change flow](change-flow.md#how-a-worker-writes)). Both adapters still refuse such a task, because neither has been set up and tried with tools that write.
 - **A person in a worker role.**

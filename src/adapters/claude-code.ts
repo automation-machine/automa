@@ -16,7 +16,8 @@ export function claudeCode(options: ClaudeCodeOptions = {}): Harness {
   const command = options.command ?? ['claude'];
   return {
     identity: { name: options.name ?? 'claude-code', harness: 'claude-code', model: options.model ?? null },
-    async run({ prompt, form, directory, signal }) {
+    async run({ prompt, form, directory, write, signal }) {
+      if (write) throw new Error('The adapter for Claude Code cannot let an agent write yet');
       const args = [
         '--print',
         '--output-format', 'json',

@@ -21,7 +21,7 @@ flowchart TB
   C -- "attempt limit reached" --> T(["stopped"])
   J -- "change" --> I
   J -- "reject" --> X
-  J -- "accept" --> G["Runtime: integrates the candidate that was accepted"]
+  J -- "accept" --> G["Runtime: integrates the candidate that was accepted, and removes the branch of the change"]
   G --> D(["integrated"])
   classDef runtime fill:#bfdbfe,color:#000
   classDef worker fill:#fde68a,color:#000
@@ -95,11 +95,48 @@ The behavior is taken over and written again ([DR-0006: Start from scratch and c
 
 ## What the runtime enforces
 
-- **The implementer cannot change what it is measured by.** The runtime writes the approved criteria itself. A result that edits a spec, a policy or a log is refused.
-- **The implementer works in a checkout of its own.** The runtime commits the result. The user's working tree is not touched until the accepted change is integrated.
+- **The implementer cannot change what it is measured by.** The runtime writes the approved criteria itself. A result that edits a spec or a log is refused, and so is one that edits the setup when the plan did not say so.
+- **The implementer works in a directory of its own.** The runtime commits the result. The user's working tree is not touched until the accepted change is integrated.
+- **What the runtime makes, it removes.** The directory of a worker is gone when its task ends. The branch of a change is removed when the change is integrated, rejected or stopped.
 - **Every new criterion has a test that names it.** The runtime checks the link. Whether the test shows the behavior is a question for the reviewer.
 - **A judge gets the whole basis for a decision.** The runtime writes out the goal, the criteria and the decisions that a plan refers to, with their titles and text. A plan that had alternatives gives the arguments for and against each ([DR-0007: A judge decides from a decision request](decisions/DR-0007-a-judge-decides-from-a-decision-request.md)).
 - **The reviewer is another worker than the implementer** and gets the plan together with the changes.
+
+## How a worker writes
+
+The runtime sets up where an agent works, so that the rules do not rest on the agent following them ([DR-0024: A worker that writes has files and no repository](decisions/DR-0024-a-worker-that-writes-has-files-and-no-repository.md)). [A worker that writes](specs/writing-worker.md) states the behavior as acceptance criteria.
+
+```mermaid
+flowchart TB
+  E["Runtime: writes the files of the commit to a new directory outside the repository"] --> W["Worker: reads and changes files there, with no repository and no commands"]
+  W --> V["Runtime: reads what was changed"]
+  V -- "nothing changed, a protected file changed, or a link added" --> F["Runtime: records task.failed, and commits nothing"]
+  V -- "in order" --> C["Runtime: commits the changes on the branch automa/..."]
+  C --> D["Runtime: removes the directory"]
+  F --> D
+  classDef runtime fill:#bfdbfe,color:#000
+  classDef worker fill:#fde68a,color:#000
+  class E,V,F,C,D runtime
+  class W worker
+```
+
+- **The task names what is protected.** The flow gives the patterns of the files the worker may not change, such as the specs and the policies. The logs of runs are protected in every task.
+- **The worker has no repository.** It cannot commit, switch branch or read the history. The runtime states the commit and the changed files on the result, whatever the worker answered.
+- **The runtime writes only to branches under `automa/`.** A task cannot make it move `main` or a branch of the user.
+- **An interrupted attempt leaves nothing.** The next attempt starts from the same commit.
+
+The agent runs no commands, so it cannot run the tests. The runtime runs the checks on the commit and gives a failure back as a new task. This costs rounds, and the logs show how many.
+
+### What this does not cover
+
+The harness is what keeps an agent to its file tools. The runtime verifies the directory afterwards and does not see what an agent did elsewhere on the machine if its harness let it. The checks also run code that the agent wrote, without isolation. Running the worker and the checks in a container closes both, and Automa recommends it as an added safeguard when it can do so. A container is not required, because not every machine has one. An agent may run commands only inside one.
+
+## A change to the setup
+
+A project improves its [setup](glossary.md#projects-and-documentation) through a flow like any other change ([the goal of measuring and improving a setup](goals/a-project-can-measure-and-improve-its-setup.md)). The setup is also what a change is judged by, so two rules apply:
+
+- A change may alter a flow, a policy or the workers only when its approved plan says so. Otherwise those files are protected.
+- A person accepts the result of such a change, also when the policy is `auto`. A policy could otherwise accept its own loosening. The run itself follows the policy of the base.
 
 ## Hard cases
 
@@ -109,7 +146,12 @@ Each becomes a test with simulated workers before a real agent runs the flow. Th
 |---|---|
 | The implementer starts before the plan is approved | Not possible: the flow gives out no such task |
 | The implementer loosens an acceptance criterion | The result is refused |
-| The implementer changes the policy or writes a log | The result is refused |
+| The implementer changes the policy when the plan did not say so, or writes a log | The result is refused |
+| A plan changes the setup under an `auto` policy | A person is asked to accept the result |
+| The implementer adds a symbolic link or a repository inside the repository | The result is refused |
+| The implementer changes nothing and answers that it is done | The task has failed |
+| A task names `main` as the branch to commit to | The task is refused before the worker runs |
+| A change is rejected or stopped | Its branch is removed |
 | A new criterion has no test that names it | The result goes back to the implementer |
 | The implementer and the reviewer never agree | The flow stops trying at the limit and asks a person |
 | The plan is revised after an approval | The earlier approval does not apply |
@@ -130,13 +172,14 @@ Each becomes a test with simulated workers before a real agent runs the flow. Th
 - A choice between several workers for the same role. `.automa/workers.json` names one worker for each role, so the planner, the implementer and the reviewer can already be different agents.
 - Evidence for each criterion from a test report. The first version knows that a test names the criterion and that all the checks passed.
 - Help to write a first vision and first goals. An agent can ask and suggest, and only the owner can state them.
-- Isolation of the implementer from the rest of the computer. An agent that writes and runs commands can do more harm than one that reads, so this has to be settled before the flow is recommended to others.
+- A container for the worker and the checks, and with it an agent that runs commands. [What this does not cover](#what-this-does-not-cover) says what is open until then.
+- What a run costs. The goal of measuring a setup needs it in the log. It is recorded from what a harness reports when the adapters learn to write, in step 5.
 
 ## Order of the work
 
 1. The format of a spec and its acceptance criteria. Done on December 25, 2026: [the format of a spec](formats/spec.md), tried on two capabilities of Automa in `docs/specs/`.
 2. The whole basis in a decision request. Done on December 25, 2026 for the PR review flow: arguments for and against each option, the titles of the commits, the policy and the changes. The reviewer now gets the results of the checks. The runtime writes out what a plan refers to when there is a plan, in step 4.
-3. A worker that writes: a checkout of its own, what it may change, and the commit by the runtime.
+3. A worker that writes: a directory of its own, what it may change, and the commit by the runtime. Done on December 26, 2026 with a simulated agent: [how a worker writes](#how-a-worker-writes). The adapters refuse such a task until step 5.
 4. The flow with simulated workers and the hard cases.
-5. Writing with the adapters for OpenCode and Claude Code.
+5. Writing with the adapters for OpenCode and Claude Code, and the cost of a task in the log.
 6. A small real change to Automa, made through the flow. From then on, a change to Automa's accepted behavior takes the flow, and what is awkward in use is corrected before more is built.
