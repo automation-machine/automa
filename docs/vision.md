@@ -4,15 +4,17 @@
 
 ## The vision
 
-Automa belongs to a larger vision, Automation Machine: automate everything that can be automated, wherever there is a known process for it.
+Automa belongs to a larger goal, [Automation Machine](glossary.md#projects-and-documentation): automate everything that can be automated, wherever there is a [known process](glossary.md#projects-and-documentation) for it. Automa is the engine for it, and it is extended over time to cover more.
 
-Automa's vision is to automate known processes. A known process is written as a flow, and a runtime controls the flow deterministically. The work inside a step is handed to a worker, who is a person, an AI agent or a program. Workers are mostly meant to be AI agents. They are not expected to be deterministic and are free in how they do the work, as long as they do what was intended. Evidence verifies that they did. Decisions are made by a judge, who is a person, an AI agent or a policy.
+Automa's vision is to automate known processes. A known process is written as a [flow](glossary.md#flows), and the runtime controls the flow deterministically. The work inside a step is handed to a [worker](glossary.md#who-is-who). Workers are mostly meant to be AI agents. They are not expected to be deterministic and are free in how they do the work, as long as they do what was intended. Evidence shows what they did, and a [judge](glossary.md#who-is-who) decides from it whether the intent was followed.
 
-The first scenario is software development, carried out by a software factory. A person can do a task when a project wants that, and the aim of a software factory is to automate as much as possible over time, until it runs without people. The rest of this document describes Automa mostly through this scenario, because that is where it is built and tried first.
+The first [scenario](glossary.md#projects-and-documentation) is software development, which a software factory executes. A person can do a task when a project wants that, and the aim is to automate as much as possible over time, until the factory runs on its own, that is, without people (a dark factory). The rest of this document describes Automa mostly through this scenario, because that is where it is built and tried first.
+
+A factory that runs on its own still has to improve. People and agents adjust its [setup](glossary.md#projects-and-documentation), and the logs of its runs show how well the setup works: where judges reject work, where steps are repeated, what a run costs and which faults are found late. An adjustment to the setup is a change like any other and goes through a flow. The numbers show how the process went. They do not show whether the intent was right, so a factory can be fast and cheap and still build the wrong thing.
 
 ## What the product is
 
-Automa runs a known process as a flow. A flow defines the steps of a piece of work, their order and the points where a judge decides, in the way a CI pipeline defines a build. A runtime written in code runs the flow: it decides which step is allowed next, hands an agent or a person a bounded task inside that step, runs the required checks itself and records every transition.
+Automa runs a known process as a flow. A flow defines the steps of a piece of work, their order and the points where a judge decides, in the way a CI pipeline defines a build. A runtime written in code runs the flow: it decides which step is allowed next, hands a worker a bounded task inside that step, runs the required checks itself and records every transition.
 
 ```mermaid
 flowchart TB
@@ -46,8 +48,8 @@ Agents are expected to take over more of the judge role over time, and they need
 - **Intent reaches the work.** The vision, the goals and the strategy are inputs. The runtime hands the relevant parts to a worker with its task and to a judge with a decision request, so neither has to go looking.
 - **Everything is tracked.** The trace links intent and decisions to acceptance criteria, code, tests and the documented result. A project can see why a change happened and how.
 - **Evidence decides.** What must be shown is agreed before the code is written. Evidence is bound to the exact candidate it was produced from, so a later edit does not inherit an earlier approval.
-- **A judge is a person, an agent or a policy.** The project decides who may judge at each control point, and the record is the same in each case.
-- **A worker is a person or an agent.** Automa does not depend on one agent harness or one model.
+- **The project chooses its judges.** The project decides who may judge at each control point, and the record is the same whoever judges.
+- **Workers can be replaced.** Automa does not depend on one agent harness or one model.
 - **It runs where the work is.** The same flow runs on a developer's computer, in the cloud and in GitHub Actions.
 - **A project can define its own flows.** Automa ships flows for common ways of working, including spec-driven development with change proposals. A project can change a shipped flow to fit a different task, or write its own.
 
@@ -93,7 +95,6 @@ The runtime can enforce the first two. The third needs a judge and can still be 
 
 - Where does the line go between the engine and the flows for software development? The engine is meant to be general, yet candidate, base and evidence are defined today as revisions of a repository and what was produced from them. A second scenario will show what has to move.
 - Which scenario comes after software development, and what must work there before Automa can be said to serve it?
-
 - Where is a refusal enforced when an agent has the same file permissions as the runtime? [DR-0009: A refusal is enforced where work is integrated](decisions/DR-0009-a-refusal-is-enforced-where-work-is-integrated.md) proposes an answer.
 - How can a project assess whether an automated reviewer is sufficiently independent of the agent that produced the work?
 - When is a judge agent good enough to take over a control point, and how is that measured? Agreement with the decisions people made is a start, but it is dominated by easy cases and by a recommendation that both judges read.

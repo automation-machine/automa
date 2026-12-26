@@ -9,9 +9,9 @@ These are roles. One person can hold several of them, and a text still says whic
 | Term | Meaning |
 |---|---|
 | Owner | The product owner: someone who owns the product that a project builds, and states its vision and goals. |
-| User | A developer who uses Automa, alone or in a team. |
+| User | Someone who installs and sets up Automa for a project of their own, alone or in a team. |
 | Judge | Whoever decides at a control point: a person, a judge agent or a policy. |
-| Worker | Whoever performs the task inside a step: a person, an agent in any harness, or a program. |
+| Worker | Whoever performs the task inside a step: a person, an AI agent in any harness, or a program. |
 | Automa maintainer | Someone who develops Automa itself. |
 
 Example: in a team of three, an agent implements a change (worker), a colleague accepts the result (judge), and the person who set the product's goals is its owner. A solo developer can be user, judge and owner of the same work.
@@ -70,7 +70,9 @@ Example: in a team of three, an agent implements a change (worker), a colleague 
 | Change | One coherent result that can be understood and verified together, taken through a flow from intent to integration. |
 | Capability | Something a system does that someone relies on, such as exporting the invoices of a month. |
 | Spec | The accepted behavior of one capability, as a file with acceptance criteria. |
-| Automation Machine | The larger vision that Automa belongs to: automate everything that can be automated, wherever there is a known process for it. |
-| Known process | Work whose steps, order and decision points are known well enough to be written as a flow. |
-| Scenario | One use of Automa for a kind of known process, such as software development in a software factory. |
-| Software factory | A setup where agents carry out software development and a judge may be an agent. It is the first scenario Automa is built for. In a dark factory no person is in the loop. |
+| Automation Machine | The goal that Automa belongs to: automate everything that can be automated, wherever there is a known process for it. |
+| Automa | The engine that works toward Automation Machine, and a contraction of its name. It covers what can be automated today and is extended over time. |
+| Known process | A known way of working or method. It can be carried out in many ways, but the overall process can be described as the same each time. |
+| Scenario | One kind of known process that Automa is used for. Software development is the first. |
+| Setup | What a project has put together to run its work: its flows, its policies and its choice of workers. The setup is what is measured and adjusted; Automa is the engine under it. |
+| Software factory | What executes the software development scenario, from the setup a project chooses. Agents carry out the work, and a judge may be an agent. In a dark factory no person is in the loop. |

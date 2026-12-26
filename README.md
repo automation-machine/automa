@@ -1,6 +1,6 @@
 # Automa
 
-Automa automates known processes. A known process is written as a flow, and the first scenario is software development, carried out by a software factory. A flow is a program-controlled route through a piece of work: a runtime decides which step is allowed next, calls an agent or a person for the work inside the step, runs the required checks itself, and records each transition. Agents and models can be replaced without changing the rules of the flow.
+Automa automates known processes. A known process is written as a flow, and the first scenario is software development, which a software factory executes. A flow is a program-controlled route through a piece of work: a runtime decides which step is allowed next, calls an agent or a person for the work inside the step, runs the required checks itself, and records each transition. Agents and models can be replaced without changing the rules of the flow.
 
 **Status.** This repository started from scratch on December 23, 2026, and there is no release yet. The first flow works: it runs the checks of a project, has an agent in Claude Code or OpenCode review a change, and asks a judge to approve it. A run can be interrupted at any step and taken up again. An approval can be published as a comment on a GitHub pull request, and `automa check` tells whether a change was approved before it is integrated. Automa reviews its own changes with this flow. The next flow, which also plans and makes a change, is [designed and partly built](docs/change-flow.md).
 
