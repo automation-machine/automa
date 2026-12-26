@@ -187,7 +187,7 @@ const machine = setup({
   },
 }).createMachine({
   id: 'pr-review',
-  version: '7',
+  version: '8',
   description: 'Reviews a candidate against its base without changing it.',
   context: ({ input }) => ({
     input,
