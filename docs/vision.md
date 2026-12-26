@@ -1,18 +1,21 @@
 # Vision
 
-**Status: confirmed.** The owner confirmed this vision on December 23, 2026. It was written from the vision of the predecessor repository and from what the owner said when this repository was started. On December 25, 2026 the owner widened it from software development to all intellectual work; the statement below is in the owner's words.
+**Status: confirmed.** The owner confirmed this vision on December 23, 2026. It was written from the vision of the predecessor repository and from what the owner said when this repository was started. On December 25, 2026 the owner widened it from software development to all intellectual work; the vision and the quoted statement below are in the owner's words.
 
 ## The vision
 
+Automa's vision is the automation of intellectual work.
+
 > Build the machinery that turns human intent into autonomous, verifiable execution — across every domain where intelligence can be systematized.
 
-The vision has a name of its own, Automation Machine: the automation of intellectual work. Automa is the machine being built toward it and the technology it rests on.
+Automa is the engine built for it. It controls work through flows, and a flow can be changed or written for a different kind of work. Two things vary from one use of Automa to the next, and Automa treats them differently:
 
-Automa is an engine that controls work through flows, and a flow can be changed or written for a different kind of task. Automa itself is not specific to software development. A software factory is one thing that is built on it, and software development is one of the first kinds of work it is used for. What belongs to one kind of work is put in its flows, and the engine stays general.
+| What varies | Example | Where it lives |
+|---|---|---|
+| The kind of work | Software development, and later other intellectual work | In the flows: the steps, the checks, the evidence and who judges |
+| What the product is about | Booking, payment, or Automa itself in this repository | In the project's durable documentation, which the runtime hands to workers and judges without interpreting it |
 
-Automa has no domain of its own to cover. The domain comes from the product that a project builds with Automa, and a product can have several domains. This repository builds Automa, so here the domain is Automa. A team that uses Automa to build a booking system works in the domain of booking.
-
-Automa is not meant as a better software development process. The rest of this document describes Automa mostly through software development, because that is where it is built and tried first.
+The engine is specific to neither. Software development is the first kind of work Automa is used for, and a software factory is one thing that is built on it. Automa is not meant as a better software development process. The rest of this document describes Automa mostly through software development, because that is where it is built and tried first.
 
 ## What the product is
 
@@ -57,7 +60,7 @@ Agents are expected to take over more of the judge role over time, and they need
 
 ## Whom it serves
 
-In software development, its first kind of work: individual developers and teams who build and maintain software with agents. Architects and reviewers who must understand the consequences of a change before accepting it. Operators of a software factory who need agents to stay inside a process. New contributors, agents and auditors who must recover the reasoning later, even if the original team and tools are gone. Each product that Automa is used on brings its own domains, workers, judges and owner.
+In software development, its first kind of work: individual developers and teams who build and maintain software with agents. Architects and reviewers who must understand the consequences of a change before accepting it. Operators of a software factory who need agents to stay inside a process. New contributors, agents and auditors who must recover the reasoning later, even if the original team and tools are gone. Another kind of work brings its own workers and judges.
 
 ## The problem
 
