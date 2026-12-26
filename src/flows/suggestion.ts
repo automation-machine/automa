@@ -28,7 +28,8 @@ function request(context: Context): DecisionRequest {
   return {
     point: 'suggestion',
     title: `Decide the suggestion: ${suggestion?.title ?? ''}`,
-    question: 'Should the project act on this suggestion?',
+    // The text is part of the question, so a judge reads all of it however long it is.
+    question: `Should the project act on this suggestion from ${from}?\n\n${suggestion?.text ?? ''}`,
     options: [
       {
         id: 'accept',
@@ -46,7 +47,10 @@ function request(context: Context): DecisionRequest {
       },
     ],
     evidence: { suggestion },
-    risks: [],
+    risks:
+      suggestion === null || suggestion.unread.length === 0
+        ? []
+        : [`${suggestion.unread.length === 1 ? 'A log' : `${suggestion.unread.length} logs`} could not be read, so an earlier decision of this suggestion may be hidden: ${suggestion.unread.join(', ')}.`],
     // The runtime cannot tell a good suggestion from a poor one.
     recommendation: null,
     binding: { suggestion: suggestion?.suggestion ?? '' },

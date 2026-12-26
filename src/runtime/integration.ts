@@ -61,6 +61,8 @@ export function checkIntegration(options: IntegrationOptions): IntegrationCheck 
       continue;
     }
     const check = checkLog(repository, flows, entries, { content, base });
+    // The run of a flow that accepts no candidate, such as a decided suggestion, says nothing about this one.
+    if (check === null) continue;
     logs.push({ path, problems: check.problems });
     if (check.problems.length === 0 && accepted === null && check.binding !== null) {
       accepted = { log: path, run: String(entries[0]?.event.run), binding: check.binding };
@@ -77,11 +79,11 @@ function checkLog(
   flows: IntegrationOptions['flows'],
   entries: LogEntry[],
   integrated: { content: string; base: string },
-): { problems: string[]; binding: Record<string, string> | null } {
+): { problems: string[]; binding: Record<string, string> | null } | null {
   const id = String(entries[0]?.event.flow);
   const known = Object.hasOwn(flows, id) ? flows[id] : undefined;
   if (known === undefined) return { problems: [`The run follows the flow "${id}", which is not one this check knows`], binding: null };
-  if (known.policy === null) return { problems: [`The run follows the flow "${id}", which accepts no candidate`], binding: null };
+  if (known.policy === null) return null;
   const policyPath = known.policy;
   try {
     const facts = { content: integrated.content, policyVersion: blobAt(repository, integrated.base, policyPath) };

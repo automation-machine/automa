@@ -6,7 +6,7 @@ A project improves its setup from what its runs teach, and a worker often sees w
 
 ### SUGGEST-001: Every review is asked for suggestions
 
-Given a review task, when a reviewer answers, then the answer has a list of suggestions, which may be empty, and an answer without the list is not a valid result.
+Given a review task, when a reviewer answers, then the answer has a list of suggestions, which may be empty, and an answer without the list is not a valid result. The title of a suggestion is one line.
 
 ### SUGGEST-002: A suggestion is kept in the log of its run
 
@@ -22,11 +22,11 @@ Given the logs of a repository, when the suggestions are listed, then each one i
 
 ### SUGGEST-005: A log that cannot be read does not hide the others
 
-Given logs of which one cannot be read, when the suggestions are listed, then that log is named and the suggestions of the other runs are listed.
+Given logs of which one cannot be read, when the suggestions are listed, then that log is named and the suggestions of the other runs are listed. A judge who is asked about a suggestion is told of such a log as a risk, because it may hold an earlier decision.
 
 ### SUGGEST-006: A judge is given the whole suggestion
 
-Given a suggestion in the log of a run, when a judge is asked about it, then the decision request holds its title and text, and the run, the flow and the role it came from, and it does not name the worker.
+Given a suggestion in the log of a run, when a judge is asked about it, then the decision request holds its title and all of its text, and the run, the flow and the role it came from, and it does not name the worker.
 
 ### SUGGEST-007: The runtime recommends nothing about a suggestion
 
@@ -38,9 +38,9 @@ Given a judge who accepts or rejects a suggestion, when the answer is recorded, 
 
 ### SUGGEST-009: A suggestion is decided once
 
-Given a suggestion that a run has decided or waits to decide, when another run is started for it, then that run ends as stopped and says which run holds the decision. A run for a name that no log holds ends as stopped as well.
+Given a suggestion that a run has decided or waits to decide, when another run is started for it, then that run ends as stopped and says which run holds the decision. A run for a name that no log holds ends as stopped as well. When the logs hold more than one run for a suggestion all the same, as after two branches are merged, an answer counts before a run that waits and the earliest answer before a later one, and the list shows an answer that went the other way.
 
 ### SUGGEST-010: A decided suggestion accepts no candidate
 
-Given a candidate whose only accepted run is that of a suggestion, when the integration check runs, then the candidate may not be integrated.
+Given a candidate whose only accepted run is that of a suggestion, when the integration check runs, then the candidate may not be integrated, and the log of the suggestion is not reported as a problem of the candidate.
 

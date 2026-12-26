@@ -160,10 +160,10 @@ The run ended as accepted.
 Commit .automa/runs/4c1f0a52-....jsonl so the decision is kept with the repository.
 ```
 
-- **The request holds the whole suggestion** and the flow and the role it came from. It does not name the worker.
-- **The runtime recommends nothing**, because it cannot tell a good suggestion from a poor one. A person is always asked.
+- **The request holds the whole suggestion**, however long it is, and the flow and the role it came from. It does not name the worker.
+- **The runtime recommends nothing**, because it cannot tell a good suggestion from a poor one. A person is always asked, and a project cannot yet move this control point to an agent ([DR-0025: A judge decides each suggestion in a flow](decisions/DR-0025-a-judge-decides-each-suggestion-in-a-flow.md)).
 - **The answer is recorded with what the judge saw and the reason**, as every decision is. A project can later try a judge agent against these answers before it lets one decide ([the goal of a judge agent taking over a control point](goals/a-judge-agent-can-take-over-a-control-point.md)).
-- **A suggestion is decided once.** A second run for the same suggestion ends as stopped and says which run decided it.
+- **A suggestion is decided once** among the logs in the working tree. A second run for the same suggestion ends as stopped and says which run decided it. Two branches can still decide the same suggestion each. When their logs meet, the earliest answer counts, and the list shows that another run decided otherwise. A log that cannot be read may hide a decision, so the request lists it as a risk.
 - **Accepting changes nothing by itself.** The suggestion is listed as accepted, and acting on it is a change of its own, through a flow. Nothing links the two yet.
 
 The exit code of `answer` is 0 for an accepted suggestion and 1 for a rejected one, as for any run.

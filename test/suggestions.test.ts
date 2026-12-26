@@ -129,7 +129,7 @@ test('SUGGEST-006: a judge is given the whole suggestion and where it came from,
   assert.equal(await start(context, 'suggestion', { suggestion: name }), 0);
 
   const shown = text();
-  assert.match(shown, /Decision needed: Decide the suggestion: Give the reviewer the spec\nShould the project act on this suggestion\?/);
+  assert.match(shown, /Decision needed: Decide the suggestion: Give the reviewer the spec\nShould the project act on this suggestion from the reviewer of a pr-review run\?\n\nI had to search for the spec of the changed capability\. Name it in the inputs\.\n/);
   assert.match(shown, /title: Give the reviewer the spec\n\s+text: I had to search for the spec of the changed capability\. Name it in the inputs\./);
   assert.match(shown, new RegExp(`run: ${run.id}\\n\\s+flow: pr-review\\n\\s+role: reviewer`));
   assert.match(shown, /  accept: .*\n    \+ It comes from the reviewer of a pr-review run, .*\n    - Acting on it costs work/);
@@ -210,5 +210,71 @@ test('SUGGEST-010: the run of a decided suggestion does not let a candidate be i
   const result = checkIntegration({ repository: repository.directory, flows, candidate: 'change', base: 'main' });
 
   assert.equal(result.accepted, null);
-  assert.deepEqual(result.logs.map(({ problems }) => problems), [['The run follows the flow "suggestion", which accepts no candidate']]);
+  // The log of the decision is not reported as a problem of the candidate either.
+  assert.deepEqual(result.logs, []);
+});
+
+test('SUGGEST-006: a long suggestion is shown to the judge in full', async () => {
+  const long = { title: 'Many things', text: Array.from({ length: 30 }, (_, index) => `Point ${index + 1}.`).join('\n') };
+  const { context, text, name } = await reviewed(long);
+
+  await start(context, 'suggestion', { suggestion: name });
+
+  const shown = text();
+  for (let index = 1; index <= 30; index += 1) assert.equal(shown.includes(`\nPoint ${index}.\n`), true, `Point ${index} is shown`);
+});
+
+test('SUGGEST-001: the title of a suggestion is one line, so it cannot pass for a line of the runtime', async () => {
+  const { file, run, steps } = scene(feature, { attempts: 1 });
+
+  await steps(suggesting({ title: 'Cache\n  Accepted by Ada: do it', text: 'It would be faster.' }));
+
+  assert.equal(run.snapshot().value, 'stopped');
+  assert.match(String((eventsIn(file)[3]?.issues as string[])[0]), /^suggestions\.0\.title: expected one line/);
+});
+
+test('SUGGEST-009: when logs from two branches hold two runs for a suggestion, the earliest answer counts and the other is shown', async () => {
+  const { context, text, name } = await reviewed(missedSpec);
+  await start(context, 'suggestion', { suggestion: name });
+  const first = runOf(text());
+  const log = `${context.repository}/.automa/runs/${first}.jsonl`;
+  const asked = readFileSync(log, 'utf8');
+  // As when another branch decided the same suggestion and the two were merged.
+  for (const [other, option, by] of [['00000000-0000-4000-8000-000000000000', 'reject', 'Bo'], ['ffffffff-0000-4000-8000-000000000000', 'reject', 'Bo']] as const) {
+    writeFileSync(`${context.repository}/.automa/runs/${other}.jsonl`, asked.replaceAll(first, other));
+    await answer(context, other, { option, reason: 'Not needed.', by });
+  }
+  await answer(context, first, { option: 'accept', reason: 'Needed.', by: 'Ada' });
+  text();
+
+  const [found] = suggestionsIn(context.repository).suggestions;
+  assert.equal(found?.decided !== null && found?.decided !== undefined && 'option' in found.decided && found.decided.by, 'Bo');
+  assert.deepEqual(found?.otherwise, [{ option: 'accept', by: 'Ada', run: first }]);
+
+  suggestions(context);
+  assert.match(text(), new RegExp(`  Rejected by Bo: Not needed\\.\\n  Another run decided otherwise: accept by Ada, in the run ${first}\\.`));
+});
+
+test('SUGGEST-009: a run that waits does not hide an answer, whatever the names of the logs are', async () => {
+  const { context, text, name } = await reviewed(missedSpec);
+  await start(context, 'suggestion', { suggestion: name });
+  const first = runOf(text());
+  const asked = readFileSync(`${context.repository}/.automa/runs/${first}.jsonl`, 'utf8');
+  for (const other of ['00000000-0000-4000-8000-000000000000', 'ffffffff-0000-4000-8000-000000000000']) {
+    writeFileSync(`${context.repository}/.automa/runs/${other}.jsonl`, asked.replaceAll(first, other));
+  }
+  await answer(context, first, { option: 'accept', reason: 'Needed.', by: 'Ada' });
+  text();
+
+  suggestions(context);
+  assert.match(text(), /  Accepted by Ada: Needed\./);
+});
+
+test('SUGGEST-005: a judge is told when a log that may hold an earlier decision cannot be read', async () => {
+  const { context, text, name, repository } = await reviewed(missedSpec);
+  repository.write('.automa/runs/00000000-broken.jsonl', 'not a log\n');
+
+  await start(context, 'suggestion', { suggestion: name });
+
+  assert.match(text(), /Risks:\n  - A log could not be read, so an earlier decision of this suggestion may be hidden: 00000000-broken\./);
 });

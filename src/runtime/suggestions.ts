@@ -14,7 +14,7 @@ import { RUNS_DIRECTORY } from './runs.ts';
 export const suggestions = z
   .array(
     z.strictObject({
-      title: z.string().min(1).describe('The suggestion in one line.'),
+      title: z.string().min(1).regex(/^[^\r\n]+$/, 'expected one line').describe('The suggestion in one line.'),
       text: z.string().min(1).describe('What was awkward, missing or wasted, and what would be better.'),
     }),
   )
@@ -34,7 +34,9 @@ export type Suggestion = {
   title: string;
   text: string;
   /** What a judge decided, the run that waits for a judge, or null when nobody was asked. */
-  decided: { option: string; by: string; reason: string; run: string } | { waiting: string } | null;
+  decided: { option: string; by: string; reason: string; run: string; at: string } | { waiting: string; at: string } | null;
+  /** The runs that answered otherwise than `decided`, when more than one run decided the suggestion. */
+  otherwise: { option: string; by: string; run: string }[];
 };
 
 /** The flow in which a judge decides a suggestion. Its runs are read here to tell what was decided. */
@@ -48,7 +50,7 @@ const SUGGESTION_FLOW = 'suggestion';
 export function suggestionsIn(repository: string): { suggestions: Suggestion[]; unread: string[] } {
   const directory = join(repository, RUNS_DIRECTORY);
   const found: Suggestion[] = [];
-  const decided = new Map<string, NonNullable<Suggestion['decided']>>();
+  const decisions = new Map<string, NonNullable<Suggestion['decided']>[]>();
   const unread: string[] = [];
   const files = existsSync(directory) ? readdirSync(directory).filter((file) => file.endsWith('.jsonl')) : [];
   for (const file of files) {
@@ -66,7 +68,9 @@ export function suggestionsIn(repository: string): { suggestions: Suggestion[]; 
       const answer = entries.find((entry) => entry.event.type === DECISION_ANSWERED)?.event;
       if (typeof about === 'string') {
         const by = (answer?.by as { name?: unknown } | undefined)?.name;
-        decided.set(about, answer === undefined ? { waiting: run } : { option: String(answer.option), by: String(by), reason: String(answer.reason), run });
+        const at = entries.find((entry) => entry.event.type === DECISION_ANSWERED)?.at ?? entries[0]?.at ?? '';
+        const one = answer === undefined ? { waiting: run, at } : { option: String(answer.option), by: String(by), reason: String(answer.reason), run, at };
+        decisions.set(about, [...(decisions.get(about) ?? []), one]);
       }
       continue;
     }
@@ -76,14 +80,27 @@ export function suggestionsIn(repository: string): { suggestions: Suggestion[]; 
       const parsed = suggestions.safeParse(entry.event.suggestions);
       if (!parsed.success) continue;
       parsed.data.forEach(({ title, text }, index) => {
-        found.push({ id: `${run.slice(0, 8)}:${entry.seq}.${index + 1}`, run, flow, at: entry.at, role: roleOf(entry.event.type), title, text, decided: null });
+        found.push({ id: `${run.slice(0, 8)}:${entry.seq}.${index + 1}`, run, flow, at: entry.at, role: roleOf(entry.event.type), title, text, decided: null, otherwise: [] });
       });
     }
   }
-  for (const suggestion of found) suggestion.decided = decided.get(suggestion.id) ?? null;
+  for (const suggestion of found) {
+    // Logs from two branches can hold more than one run for a suggestion. An answer counts before a run that
+    // waits, and the earliest answer before a later one, whatever order the files are read in.
+    const runs = [...(decisions.get(suggestion.id) ?? [])].sort((one, other) => Number('waiting' in one) - Number('waiting' in other) || one.at.localeCompare(other.at) || runOf(one).localeCompare(runOf(other)));
+    const [first] = runs;
+    suggestion.decided = first ?? null;
+    if (first !== undefined && !('waiting' in first)) {
+      suggestion.otherwise = runs.flatMap((each) => ('waiting' in each || each.option === first.option ? [] : [{ option: each.option, by: each.by, run: each.run }]));
+    }
+  }
   // Within a run, the order is that of the events and of the list in each.
   found.sort((one, other) => one.at.localeCompare(other.at) || one.run.localeCompare(other.run) || place(one) - place(other));
   return { suggestions: found, unread: unread.sort() };
+}
+
+function runOf(decision: NonNullable<Suggestion['decided']>): string {
+  return 'waiting' in decision ? decision.waiting : decision.run;
 }
 
 /** Where a suggestion stands in its run: the number of its event, then its place in the event. */
@@ -108,6 +125,8 @@ export const suggestionRead = z.strictObject({
   at: z.string(),
   title: z.string(),
   text: z.string(),
+  /** The logs that could not be read when the suggestion was read. One of them may hold an earlier decision. */
+  unread: z.array(z.string()),
 });
 
 /** The fields of the event that says why a suggestion cannot be decided. */
@@ -125,7 +144,8 @@ export function readSuggestion(repository: string): Performer {
   return (params) => {
     const { suggestion: name } = Params.parse(params);
     const unavailable = (reason: string) => ({ type: 'suggestion.unavailable', suggestion: name, reason });
-    const found = suggestionsIn(repository).suggestions.find(({ id }) => id === name);
+    const { suggestions: all, unread } = suggestionsIn(repository);
+    const found = all.find(({ id }) => id === name);
     if (found === undefined) return unavailable(`No run in ${RUNS_DIRECTORY}/ holds a suggestion with this name.`);
     if (found.decided !== null) {
       return unavailable(
@@ -135,6 +155,6 @@ export function readSuggestion(repository: string): Performer {
       );
     }
     const { id, run, flow, role, at, title, text } = found;
-    return { type: 'suggestion.read', suggestion: id, run, flow, role, at, title, text };
+    return { type: 'suggestion.read', suggestion: id, run, flow, role, at, title, text, unread };
   };
 }
