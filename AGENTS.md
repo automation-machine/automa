@@ -1,6 +1,6 @@
 # Repository conventions
 
-Automa runs intellectual work as flows that a runtime in code controls. Software development is one of the first kinds of work it is used for. Read [the vision](docs/vision.md), [the goals](docs/goals/README.md), [the strategy](docs/strategy.md) and [the decisions](docs/decisions/README.md) before proposing work.
+Automa automates known processes by running each as a flow that a runtime in code controls. Software development is the first scenario. Read [the vision](docs/vision.md), [the goals](docs/goals/README.md), [the strategy](docs/strategy.md) and [the decisions](docs/decisions/README.md) before proposing work.
 
 ## What governs the work
 

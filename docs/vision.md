@@ -1,25 +1,18 @@
 # Vision
 
-**Status: confirmed.** The owner confirmed this vision on December 23, 2026. It was written from the vision of the predecessor repository and from what the owner said when this repository was started. On December 25, 2026 the owner widened it from software development to all intellectual work; the vision and the quoted statement below are in the owner's words.
+**Status: confirmed.** The owner confirmed this vision on December 23, 2026. It was written from the vision of the predecessor repository and from what the owner said when this repository was started. On December 26, 2026 the owner widened it from software development to any known process and agreed on the wording of the section "The vision".
 
 ## The vision
 
-Automa's vision is the automation of intellectual work.
+Automa belongs to a larger vision, Automation Machine: automate everything that can be automated, wherever there is a known process for it.
 
-> Build the machinery that turns human intent into autonomous, verifiable execution — across every domain where intelligence can be systematized.
+Automa's vision is to automate known processes. A known process is written as a flow, and a runtime controls the flow deterministically. The work inside a step is handed to a worker, who is a person, an AI agent or a program. Workers are mostly meant to be AI agents. They are not expected to be deterministic and are free in how they do the work, as long as they do what was intended. Evidence verifies that they did. Decisions are made by a judge, who is a person, an AI agent or a policy.
 
-Automa is the engine built for it. It controls work through flows, and a flow can be changed or written for a different kind of work. Two things vary from one use of Automa to the next, and Automa treats them differently:
-
-| What varies | Example | Where it lives |
-|---|---|---|
-| The kind of work | Software development, and later other intellectual work | In the flows: the steps, the checks, the evidence and who judges |
-| What the product is about | Booking, payment, or Automa itself in this repository | In the project's durable documentation, which the runtime hands to workers and judges without interpreting it |
-
-The engine is specific to neither. Software development is the first kind of work Automa is used for, and a software factory is one thing that is built on it. Automa is not meant as a better software development process. The rest of this document describes Automa mostly through software development, because that is where it is built and tried first.
+The first scenario is software development, carried out by a software factory. A person can do a task when a project wants that, and the aim of a software factory is to automate as much as possible over time, until it runs without people. The rest of this document describes Automa mostly through this scenario, because that is where it is built and tried first.
 
 ## What the product is
 
-Automa runs intellectual work as flows. A flow defines the steps of a piece of work, their order and the points where a judge decides, in the way a CI pipeline defines a build. A runtime written in code runs the flow: it decides which step is allowed next, hands an agent or a person a bounded task inside that step, runs the required checks itself and records every transition.
+Automa runs a known process as a flow. A flow defines the steps of a piece of work, their order and the points where a judge decides, in the way a CI pipeline defines a build. A runtime written in code runs the flow: it decides which step is allowed next, hands an agent or a person a bounded task inside that step, runs the required checks itself and records every transition.
 
 ```mermaid
 flowchart TB
@@ -60,7 +53,7 @@ Agents are expected to take over more of the judge role over time, and they need
 
 ## Whom it serves
 
-In software development, its first kind of work: individual developers and teams who build and maintain software with agents. Architects and reviewers who must understand the consequences of a change before accepting it. Operators of a software factory who need agents to stay inside a process. New contributors, agents and auditors who must recover the reasoning later, even if the original team and tools are gone. Another kind of work brings its own workers and judges.
+In software development, its first scenario: individual developers and teams who build and maintain software with agents. Architects and reviewers who must understand the consequences of a change before accepting it. Operators of a software factory who need agents to stay inside a process. New contributors, agents and auditors who must recover the reasoning later, even if the original team and tools are gone. Another scenario brings its own workers and judges.
 
 ## The problem
 
@@ -98,8 +91,8 @@ The runtime can enforce the first two. The third needs a judge and can still be 
 
 ## Open questions
 
-- Where does the line go between the engine and the flows for software development? The engine is meant to be general, yet candidate, base and evidence are defined today as revisions of a repository and what was produced from them. A second kind of work will show what has to move.
-- Which kind of work comes after software development, and what must work there before Automa can be said to serve it?
+- Where does the line go between the engine and the flows for software development? The engine is meant to be general, yet candidate, base and evidence are defined today as revisions of a repository and what was produced from them. A second scenario will show what has to move.
+- Which scenario comes after software development, and what must work there before Automa can be said to serve it?
 
 - Where is a refusal enforced when an agent has the same file permissions as the runtime? [DR-0009: A refusal is enforced where work is integrated](decisions/DR-0009-a-refusal-is-enforced-where-work-is-integrated.md) proposes an answer.
 - How can a project assess whether an automated reviewer is sufficiently independent of the agent that produced the work?

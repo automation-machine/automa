@@ -70,4 +70,7 @@ Example: in a team of three, an agent implements a change (worker), a colleague 
 | Change | One coherent result that can be understood and verified together, taken through a flow from intent to integration. |
 | Capability | Something a system does that someone relies on, such as exporting the invoices of a month. |
 | Spec | The accepted behavior of one capability, as a file with acceptance criteria. |
-| Software factory | A setup where agents carry out software development and a judge may be an agent. It is one thing that can be built on Automa. In a dark factory no person is in the loop. |
+| Automation Machine | The larger vision that Automa belongs to: automate everything that can be automated, wherever there is a known process for it. |
+| Known process | Work whose steps, order and decision points are known well enough to be written as a flow. |
+| Scenario | One use of Automa for a kind of known process, such as software development in a software factory. |
+| Software factory | A setup where agents carry out software development and a judge may be an agent. It is the first scenario Automa is built for. In a dark factory no person is in the loop. |
