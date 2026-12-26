@@ -152,7 +152,7 @@ $ automa start suggestion --suggestion de891fd8:3.1
 Started run 4c1f0a52-... of the flow suggestion.
 
 Decision needed: Decide the suggestion: Give the reviewer the full output of the checks
-Should the project act on this suggestion? It was made 3 times, in 3 runs, and each worker after the first said that it repeats an earlier one.
+Should the project act on this suggestion? It was made 3 times, in 3 runs, and the workers said that these suggestions repeat each other.
 
 de891fd8:3.1, from the reviewer of a pr-review run, 2026-12-26: Give the reviewer the full output of the checks
 > The check output in the inputs is cut off at the front, so the earliest test names are missing.

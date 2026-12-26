@@ -13,7 +13,7 @@ import type { Worker, WorkerTask } from '../kernel/runner.ts';
 import { execFileSync } from 'node:child_process';
 import { exportCommit, git, resolveCommit } from './git.ts';
 import { RUNS_DIRECTORY } from './runs.ts';
-import { promptFor } from './workspace.ts';
+import { earlierSuggestions, promptFor } from './workspace.ts';
 import type { Harness } from './workspace.ts';
 
 /** The branches the runtime makes and removes itself. A worker's commits go nowhere else. */
@@ -52,11 +52,14 @@ export function writesChange(repository: string, harness: Harness): Worker {
         ...(kept.length > 0 ? [`You may not change these files: ${kept.join(', ')}. A result that changes one is refused.`] : []),
         'The runtime commits your changes and runs the checks when you are done.',
       ];
+      const earlier = earlierSuggestions(repository, task);
+      rules.push(...earlier.lines);
       // The runtime states the commit and the files itself, so the worker is not asked for them.
       const asked = { ...task, form: withoutFields(task.form, ['commit', 'files']) };
       const answer = await harness.run({ prompt: promptFor(asked, rules), form: asked.form, directory, root, write: true, signal });
       if (signal.aborted) throw new Error('The worker was stopped before it was done');
       if (typeof answer !== 'object' || answer === null || Array.isArray(answer)) throw new Error('The answer is not an object');
+      earlier.check(answer);
 
       // The links and the repositories inside the repository that the commit holds stay as they are.
       const held = linksAt(repository, start);
@@ -102,8 +105,21 @@ function withoutFields(form: Record<string, unknown> | null, filled: string[]): 
 /** Removes the branch of a change. The runtime calls it when a change is integrated or given up. */
 export function removeWork(repository: string, branch: string): void {
   const ref = workBranch(repository, branch);
+  // Someone who has the branch checked out to look at the work keeps the files and the commit, without the branch.
+  const where = worktreeOf(repository, ref);
+  if (where !== null) git(where, ['checkout', '--quiet', '--detach']);
   // The branch may be gone already, when an interrupted run is taken up again.
   git(repository, ['update-ref', '-d', ref]);
+}
+
+/** The working tree that has a branch checked out, among all the working trees of the repository, or null. */
+export function worktreeOf(repository: string, ref: string): string | null {
+  let path: string | null = null;
+  for (const line of git(repository, ['worktree', 'list', '--porcelain']).split('\n')) {
+    if (line.startsWith('worktree ')) path = line.slice('worktree '.length).trim();
+    else if (line.trim() === `branch ${ref}`) return path;
+  }
+  return null;
 }
 
 /** The full name of a branch the runtime may move and remove, or an error for any other. */

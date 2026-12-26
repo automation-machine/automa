@@ -8,6 +8,7 @@ import type { Flow } from '../kernel/flow.ts';
 import { checkRun } from '../kernel/integration.ts';
 import { parseLog } from '../kernel/log.ts';
 import type { FlowEvent, LogEntry } from '../kernel/log.ts';
+import { classify, SETUP } from './change.ts';
 import { git, resolveCommit } from './git.ts';
 import { changedFiles, commitsOf, contentOf, logFilesAt, RUNS_DIRECTORY } from './runs.ts';
 
@@ -88,13 +89,17 @@ function checkLog(
   try {
     const facts = { content: integrated.content, policyVersion: blobAt(repository, integrated.base, policyPath) };
     const check = checkRun(known.flow, entries, facts);
-    if (check.state === null) return check;
-    // What a log says about the repository is compared with the repository, whichever flow recorded it.
-    const verify = (event: FlowEvent): string[] =>
-      event.type === 'candidate.recorded' ? verifyCandidate(repository, policyPath, event)
-      : event.type === 'base.recorded' ? verifyBase(repository, policyPath, event)
-      : event.type === 'work.verified' ? verifyWork(repository, event)
-      : [];
+    // What a log says about the repository is compared with the repository, whichever flow recorded it and
+    // whether or not the log replays. The policy a change was verified under is the one its run recorded last.
+    let policy: unknown = null;
+    const verify = (event: FlowEvent): string[] => {
+      if (event.type === 'candidate.recorded') return verifyCandidate(repository, policyPath, event);
+      if (event.type === 'base.recorded') {
+        policy = event.policy;
+        return verifyBase(repository, policyPath, event);
+      }
+      return event.type === 'work.verified' ? verifyWork(repository, event, policy) : [];
+    };
     const recorded = entries.flatMap((entry) => verify(entry.event).map((problem) => `Entry ${entry.seq}: ${problem}`));
     return { problems: [...check.problems, ...recorded], binding: check.binding };
   } catch (error) {
@@ -133,10 +138,20 @@ function verifyBase(repository: string, policyPath: string, event: FlowEvent): s
 }
 
 /** Compares what a `work.verified` event of the change flow says about a candidate with the repository. */
-function verifyWork(repository: string, event: FlowEvent): string[] {
+function verifyWork(repository: string, event: FlowEvent, policy: unknown): string[] {
   const { base, candidate, content, commits, files } = event;
   try {
     const problems: string[] = [];
+    // What made a judge be asked: the tests, the test basis, the setup and the frame the candidate changes.
+    const patterns = (name: string) => {
+      const value = (policy as Record<string, unknown> | null)?.[name];
+      return Array.isArray(value) ? value.filter((pattern) => typeof pattern === 'string') : [];
+    };
+    const changed = changedFiles(repository, String(base), String(candidate));
+    const kinds = classify(repository, String(base), changed, { tests: patterns('tests'), testBasis: patterns('testBasis'), setup: [...SETUP, ...patterns('setup')] });
+    for (const [name, what] of [['weakened', 'tests of the base'], ['testBasis', 'files of the test basis'], ['setup', 'files of the setup'], ['frame', 'documents that frame the work']] as const) {
+      if (!isDeepStrictEqual(event[name], kinds[name])) problems.push(`the ${what} that the candidate changes are not the ones recorded`);
+    }
     if (contentOf(repository, String(candidate)) !== content) problems.push('the content is not that of the recorded candidate');
     if (!isDeepStrictEqual(commits, commitsOf(repository, String(base), String(candidate)))) problems.push('the commits are not the ones of the recorded candidate');
     if (!isDeepStrictEqual(files, changedFiles(repository, String(base), String(candidate)))) problems.push('the files are not the ones the candidate changes');

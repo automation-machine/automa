@@ -48,9 +48,7 @@ export function readsCandidate(repository: string, harness: Harness): Worker {
     try {
       const directory = join(root, 'candidate');
       exportCommit(repository, candidate, root, directory);
-      // A task that asks for suggestions gets those made before, so the worker can say which of them a new one repeats.
-      const properties = (task.form?.properties ?? {}) as Record<string, unknown>;
-      const known = Object.hasOwn(properties, 'suggestions') ? knownSuggestions(repository) : null;
+      const earlier = earlierSuggestions(repository, task);
       const prompt = promptFor(task, [
         'The current directory holds the files of the candidate. You may read them. You may not change anything, run commands or use the network.',
         '',
@@ -58,28 +56,40 @@ export function readsCandidate(repository: string, harness: Harness): Worker {
         '```diff',
         changes(repository, base, candidate).trimEnd(),
         '```',
-        ...(known === null
-          ? []
-          : [
-              '',
-              'The suggestions made before, with how often each was made and what was decided. When a suggestion of yours says the same as one or more of them, give their names under repeats:',
-              JSON.stringify(known.groups, null, 2),
-            ]),
+        ...earlier.lines,
       ]);
       const result = await harness.run({ prompt, form: task.form, directory, root, write: false, signal });
       if (!holdsCommit(repository, candidate, root, directory)) {
         throw new Error('The worker changed files in a task that only let it read');
       }
-      if (known !== null) {
-        const unknown = repeatedIn(result).filter((name) => !known.ids.has(name));
-        if (unknown.length > 0) throw new Error(`The answer says that a suggestion repeats ${unknown.map((name) => `"${name}"`).join(', ')}, which no earlier suggestion is named`);
-      }
+      earlier.check(result);
       return result;
     } finally {
       rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     }
   };
   return Object.assign(worker, { identity: harness.identity });
+}
+
+/**
+ * What a task that asks for suggestions is told of those made before, so the worker can say which of them a new
+ * one repeats, and the check of the names an answer gives. The same for a worker that reads and one that writes.
+ */
+export function earlierSuggestions(repository: string, task: WorkerTask): { lines: string[]; check(result: unknown): void } {
+  const properties = (task.form?.properties ?? {}) as Record<string, unknown>;
+  if (!Object.hasOwn(properties, 'suggestions')) return { lines: [], check: () => {} };
+  const known = knownSuggestions(repository);
+  return {
+    lines: [
+      '',
+      'The suggestions made before, with how often each was made and what was decided. When a suggestion of yours says the same as one or more of them, give their names under repeats:',
+      JSON.stringify(known.groups, null, 2),
+    ],
+    check(result) {
+      const unknown = repeatedIn(result).filter((name) => !known.ids.has(name));
+      if (unknown.length > 0) throw new Error(`The answer says that a suggestion repeats ${unknown.map((name) => `"${name}"`).join(', ')}, which no earlier suggestion is named`);
+    },
+  };
 }
 
 /** The names an answer gives under `repeats` in its suggestions. */

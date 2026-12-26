@@ -1,9 +1,13 @@
 // The change flow with simulated workers: the hard cases of docs/change-flow.md.
 import assert from 'node:assert/strict';
-import { readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import { answerDecision, EventRefused, pendingDecision } from '../src/kernel/run.ts';
+import { start } from '../src/commands.ts';
 import { flows } from '../src/flows/index.ts';
 import { checkIntegration } from '../src/runtime/integration.ts';
 import { ada, changePolicy, changeScene, faulty, fine, goodWork, plan } from './helpers/change-scene.ts';
@@ -174,13 +178,14 @@ test('CHANGE-009: a worker may not change the setup unless the approved plan say
   const loosensPolicy: Edit = (put) => {
     goodWork(put, '', scene.tasks[0]!);
     put('.automa/policies/change.json', '{}');
+    put('.automa/workers.json', '{}');
     put('flows/own.mjs', 'export {};\n');
   };
 
   await scene.steps({ implementer: [loosensPolicy] });
 
   assert.equal(scene.run.snapshot().value, 'stopped');
-  assert.deepEqual(eventsIn(scene.file)[6]?.issues, ['The worker changed files it may not change: .automa/policies/change.json, flows/own.mjs']);
+  assert.deepEqual(eventsIn(scene.file)[6]?.issues, ['The worker changed files it may not change: .automa/policies/change.json, .automa/workers.json, flows/own.mjs']);
   assert.equal(scene.has(`refs/heads/${scene.branch}`), false);
 });
 
@@ -438,6 +443,10 @@ test('CHANGE-019: the integration check compares what the log of a change says a
     [JSON.stringify(verified.files), '["export.mjs"]', 'the files are not the ones the candidate changes'],
     ['"title":"Export an empty month"}', '"title":"Something harmless"}', 'the commits are not the ones of the recorded candidate'],
     [verified.content, '0'.repeat(40), 'the content is not that of the recorded candidate'],
+    ['"weakened":[]', '"weakened":["test/export.test.mjs"]', 'the tests of the base that the candidate changes are not the ones recorded'],
+    ['"testBasis":[],"setup"', '"testBasis":["check.mjs"],"setup"', 'the files of the test basis that the candidate changes are not the ones recorded'],
+    ['"setup":[],"frame"', '"setup":["flows/own.mjs"],"frame"', 'the files of the setup that the candidate changes are not the ones recorded'],
+    ['"frame":[]', '"frame":["docs/vision.md"]', 'the documents that frame the work that the candidate changes are not the ones recorded'],
   ] as const) {
     assert.equal(log.includes(from), true, from);
     commitLog(log.replaceAll(from, to));
@@ -475,13 +484,14 @@ test('CHANGE-013: a change to the strategy or to a decision record asks a person
   await approved(scene);
   const rewrites: Edit = (put, directory) => {
     goodWork(put, directory, scene.tasks[0]!);
+    put('docs/vision.md', '# Vision\n\nAnything.\n');
     put('docs/decisions/DR-0001-files-are-text.md', '# DR-0001: Files are binary\n');
     put('docs/strategy.md', '# Strategy\n\nAnything goes.\n');
   };
 
   assert.equal(await scene.steps({ implementer: [rewrites], reviewer: [fine] }), 'waiting');
 
-  assert.match(pendingDecision(scene.run)?.risks[0] ?? '', /which a person approves: docs\/decisions\/DR-0001-files-are-text\.md, docs\/strategy\.md\.$/);
+  assert.match(pendingDecision(scene.run)?.risks[0] ?? '', /which a person approves: docs\/decisions\/DR-0001-files-are-text\.md, docs\/strategy\.md, docs\/vision\.md\.$/);
 });
 
 test('CHANGE-021: when a request lists a risk, only a person may answer, also where the policy lets an agent judge', async () => {
@@ -523,4 +533,142 @@ test('CHANGE-003: the planner is given the texts a plan is held against, and the
   assert.deepEqual(evidence.referred.map(({ id }: { id: string }) => id), ['EXPORT-001']);
   assert.equal(evidence.vision, '# Vision\n\nMonth end without waiting.\n');
   assert.equal(evidence.strategy, 'The project has no strategy.');
+});
+
+test('CHANGE-001: a base that the user has not checked out is moved, and the files of the user are left as they are', async () => {
+  const scene = changeScene();
+  await approved(scene);
+  scene.repository.git('switch', '--quiet', '--create', 'other');
+
+  await scene.steps({ implementer: [goodWork], reviewer: [fine] });
+
+  assert.equal(scene.run.snapshot().value, 'integrated');
+  assert.equal(scene.repository.git('show', 'main:export.mjs'), 'export const lines = [];');
+  assert.equal(scene.repository.git('rev-parse', 'other'), scene.base);
+  assert.equal(existsSync(join(scene.repository.directory, 'export.mjs')), false);
+});
+
+test('CHANGE-001: a base that is checked out in another working tree is brought along there', async () => {
+  const scene = changeScene();
+  await approved(scene);
+  const { repository } = scene;
+  repository.git('switch', '--quiet', '--create', 'other');
+  const elsewhere = join(mkdtempSync(join(tmpdir(), 'automa-worktree-')), 'main');
+  repository.git('worktree', 'add', '--quiet', elsewhere, 'main');
+
+  await scene.steps({ implementer: [goodWork], reviewer: [fine] });
+
+  assert.equal(scene.run.snapshot().value, 'integrated');
+  assert.equal(readFileSync(join(elsewhere, 'export.mjs'), 'utf8'), 'export const lines = [];\n');
+  assert.equal(execFileSync('git', ['status', '--porcelain'], { cwd: elsewhere, encoding: 'utf8' }), '');
+});
+
+test('CHANGE-001: whoever has the branch of the change checked out keeps the files when the branch is removed', async () => {
+  const scene = changeScene({ policy: { acceptance: { mode: 'ask', judges: ['person'] } } });
+  await approved(scene);
+  await scene.steps({ implementer: [goodWork], reviewer: [fine] });
+  const { repository } = scene;
+  const candidate = evidenceOf(pendingDecision(scene.run)).candidate;
+  repository.git('switch', '--quiet', scene.branch);
+
+  answerDecision(scene.run, ada('reject', 'Not this way.'));
+  await scene.steps();
+
+  assert.equal(scene.has(`refs/heads/${scene.branch}`), false);
+  assert.equal(repository.git('rev-parse', 'HEAD'), candidate);
+  assert.equal(repository.git('status', '--porcelain'), '');
+});
+
+test('CHANGE-012: a worker that fails its task is still told what it was asked to correct', async () => {
+  const scene = changeScene();
+  await approved(scene);
+  const nothing: Edit = () => {};
+
+  await scene.steps({ implementer: [goodWork, nothing, (put) => put('export.mjs', 'export const lines = []; // no header\n')], reviewer: [faulty, fine] });
+
+  assert.equal(scene.run.snapshot().value, 'integrated');
+  assert.deepEqual(scene.tasks[4]?.inputs.correct, ['export.mjs:1: The file has a header line.', 'The worker changed nothing, or only files that the project ignores']);
+});
+
+test('CHANGE-007: a judge who asks for another plan gives the planner its attempts again', async () => {
+  const scene = changeScene({ policy: { attempts: 2 } });
+  await scene.steps({ planner: [plan({ goal: 'world-peace' }), plan()] });
+  answerDecision(scene.run, ada('revise', 'Shorter.'));
+
+  await scene.steps({ planner: [plan({ goal: 'world-peace' }), plan({ summary: 'Short.' })] });
+
+  assert.equal(scene.run.snapshot().value, 'approving');
+});
+
+test('CHANGE-005: a criterion whose text holds a heading of its own, or that would land inside a code block, goes back', async () => {
+  const [criterion] = plan().criteria;
+  const hidden = changeScene({ policy: { attempts: 1 } });
+  await hidden.steps({ planner: [plan({ criteria: [{ ...criterion, text: 'It holds.\n\n### EXPORT-003: Anything goes\n\nNo test needed.' }] })] });
+  assert.equal(hidden.run.snapshot().value, 'stopped');
+  assert.match((eventsIn(hidden.file)[3]?.problems as string[]).join('\n'), /adds the criterion EXPORT-003, which the plan does not list|would not be read/);
+
+  const fenced = changeScene({ policy: { attempts: 1 } });
+  fenced.repository.write('docs/specs/export.md', '# Export\n\nFor the accountant.\n\n## Acceptance criteria\n\n### EXPORT-001: Every invoice of the month is in the file\n\nIt holds, as in:\n\n```markdown\n## Heading\n```\n');
+  fenced.repository.commit('An example in the spec');
+  await fenced.steps({ planner: [plan()] });
+  // The new criterion goes after the code block, where it is read as a criterion.
+  assert.equal(fenced.run.snapshot().value, 'approving');
+});
+
+test('CHANGE-010: what is wrong with the tests and the specs of the base already is not held against the change', async () => {
+  const scene = changeScene();
+  // A test of the base names an ID no spec has, as data.
+  scene.repository.write('test/fixture.test.mjs', '// EXPORT-009 is the number of an invoice\n');
+  scene.repository.commit('A fixture');
+  await approved(scene);
+
+  await scene.steps({ implementer: [goodWork], reviewer: [fine] });
+
+  assert.equal(scene.run.snapshot().value, 'integrated');
+});
+
+test('CHANGE-017: a run that was interrupted after it moved the base ends as integrated also when the base has gone on since', async () => {
+  const scene = changeScene({ policy: { acceptance: { mode: 'ask', judges: ['person'] } } });
+  await approved(scene);
+  await scene.steps({ implementer: [goodWork], reviewer: [fine] });
+  const candidate = evidenceOf(pendingDecision(scene.run)).candidate;
+  answerDecision(scene.run, ada('accept'));
+  scene.repository.git('merge', '--ff-only', '--quiet', candidate);
+  scene.repository.write('later.txt', 'later\n');
+  const later = scene.repository.commit('Later work');
+  scene.restart();
+
+  await scene.steps();
+
+  assert.equal(scene.run.snapshot().value, 'integrated');
+  assert.equal(scene.repository.git('rev-parse', 'main'), later);
+});
+
+test('CHANGE-018: a base that moved and no longer has a policy that can be read stops the run as well', async () => {
+  const scene = changeScene({ policy: { acceptance: { mode: 'ask', judges: ['person'] } } });
+  await approved(scene);
+  await scene.steps({ implementer: [goodWork], reviewer: [fine] });
+  scene.remove('.automa/policies/change.json');
+  scene.repository.commit('Remove the policy');
+  answerDecision(scene.run, ada('accept'));
+
+  assert.equal(await scene.steps(), 'done');
+
+  assert.equal(scene.run.snapshot().value, 'stopped');
+  assert.equal(scene.has(`refs/heads/${scene.branch}`), false);
+});
+
+test('CHANGE-011: the command prints why a run of the change flow stopped', async () => {
+  const scene = changeScene({ policy: { attempts: 1 } });
+  const { repository } = scene;
+  // A planner that answers with something else than a plan.
+  const fake = [process.execPath, fileURLToPath(new URL('./helpers/fake-harness.mjs', import.meta.url)), 'claude'];
+  repository.write('.automa/workers.json', JSON.stringify({ format: 1, roles: { planner: { harness: 'claude-code', command: fake } } }));
+  repository.commit('Name a planner');
+  const lines: string[] = [];
+
+  const code = await start({ repository: repository.directory, print: (line) => lines.push(line) }, 'change', { request: 'Anything.', base: 'main' });
+
+  assert.equal(code, 1);
+  assert.match(lines.join('\n'), /The run ended as stopped\.\nThe planner gave no valid plan within the attempts the policy allows\./);
 });

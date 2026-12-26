@@ -327,3 +327,15 @@ test('a task with other permissions, or without what the work needs, is refused 
   await assert.rejects(perform(harness, taskFor(from, { protected: 'docs' })), /something else than a list of patterns/);
   assert.equal(harness.requests.length, 0);
 });
+
+test('SUGGEST-012: a worker that writes is given the suggestions made before, and may not name one that nobody made', async () => {
+  const { from, perform } = setting();
+  const asked = { ...taskFor(from), form: { type: 'object', properties: { summary: {}, suggestions: {} } } };
+  const harness = agent(({ directory }) => {
+    put(directory, 'value.txt', 'fixed\n');
+    return { summary: 'Done.', suggestions: [{ title: 'Again', text: 'As before.', repeats: ['abcdef12:3.1'] }] };
+  });
+
+  await assert.rejects(perform(harness, asked), /says that a suggestion repeats "abcdef12:3\.1", which no earlier suggestion is named/);
+  assert.match(harness.requests[0]?.prompt ?? '', /The suggestions made before, with how often each was made and what was decided\./);
+});

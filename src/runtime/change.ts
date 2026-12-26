@@ -15,7 +15,7 @@ import { git, resolveCommit } from './git.ts';
 import { changedFiles, commitsOf, contentOf } from './runs.ts';
 import { checkSpecChange, checkSpecs, linkTests, parseSpec, SPECS_DIRECTORY } from './specs.ts';
 import type { Spec } from './specs.ts';
-import { removeWork, WORK_BRANCHES } from './writing.ts';
+import { removeWork, WORK_BRANCHES, worktreeOf } from './writing.ts';
 
 /**
  * Where a project keeps the documents that frame its work (DR-0011): the vision, the goals, the strategy and the
@@ -23,6 +23,8 @@ import { removeWork, WORK_BRANCHES } from './writing.ts';
  */
 export const GOALS_DIRECTORY = 'docs/goals';
 const DECISIONS_DIRECTORY = 'docs/decisions';
+/** The files of the setup in every project. A policy can name more. */
+export const SETUP = ['.automa/policies/**', '.automa/workers.json'];
 export const FRAME = ['docs/vision.md', `${GOALS_DIRECTORY}/**`, 'docs/strategy.md', `${DECISIONS_DIRECTORY}/**`];
 
 /** One acceptance criterion a plan adds, with the spec it belongs to. */
@@ -151,7 +153,22 @@ export function checkPlan(repository: string): Performer {
       else problems.push(`The plan refers to "${id}", and the project has no acceptance criterion or decision record with that identifier`);
     }
     const after = specsWith(repository, base, criteria);
-    problems.push(...after.problems, ...(after.problems.length > 0 ? [] : [...checkSpecs(after.specs), ...checkSpecChange(before.specs, after.specs)]));
+    // What is wrong with the specs of the base already is not this plan's to answer for.
+    const old = new Set([...before.problems, ...checkSpecs(before.specs)]);
+    const found = [...after.problems, ...(after.problems.length > 0 ? [] : [...checkSpecs(after.specs), ...checkSpecChange(before.specs, after.specs)])];
+    problems.push(...found.filter((problem) => !old.has(problem)));
+    // The specs must gain exactly what the plan lists, read back as it was written. A text with a heading of
+    // its own could otherwise add a criterion or a section that no judge was shown.
+    const gained = after.specs.flatMap((spec) => spec.criteria.filter(({ id }) => !known.has(id)).map((criterion) => ({ path: spec.path, ...criterion })));
+    for (const planned of criteria) {
+      const read = gained.find(({ id, path }) => id === planned.id && path === `${SPECS_DIRECTORY}/${planned.spec}`);
+      if (read === undefined || read.title !== planned.title || read.text.trim() !== planned.text.trim()) {
+        problems.push(`${planned.id} would not be read from ${planned.spec} as the plan states it. Its text may hold a heading or an unfinished code block`);
+      }
+    }
+    for (const { id } of gained) {
+      if (!criteria.some((planned) => planned.id === id)) problems.push(`The text of a criterion adds the criterion ${id}, which the plan does not list`);
+    }
     return { type: 'plan.checked', base, problems, goal: named, referred };
   };
 }
@@ -172,8 +189,9 @@ function specTexts(repository: string, base: string, criteria: Planned[]): { tex
       text = `# ${criterion.capability.trim()}\n\n${criterion.purpose.trim()}\n\n## Acceptance criteria\n`;
     }
     const lines = text.replace(/\r\n/g, '\n').trimEnd().split('\n');
-    const section = lines.findIndex((line) => /^## +Acceptance criteria\s*$/.test(line));
-    const next = section === -1 ? -1 : lines.findIndex((line, index) => index > section && /^## /.test(line));
+    const headings = sectionsOf(lines);
+    const section = headings.find((index) => /^## +Acceptance criteria\s*$/.test(lines[index] ?? '')) ?? -1;
+    const next = section === -1 ? -1 : (headings.find((index) => index > section) ?? -1);
     const added = ['', `### ${criterion.id}: ${criterion.title}`, '', criterion.text.trim()];
     // A new criterion goes last in its section.
     if (next === -1) lines.push(...added);
@@ -181,6 +199,22 @@ function specTexts(repository: string, base: string, criteria: Planned[]): { tex
     texts.set(path, `${lines.join('\n')}\n`);
   }
   return { texts, problems };
+}
+
+/** The lines that start a section of level 2. What looks like one inside a code block is not one. */
+function sectionsOf(lines: string[]): number[] {
+  const found: number[] = [];
+  let fence: string | null = null;
+  lines.forEach((line, index) => {
+    const mark = /^\s{0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+    if (mark?.[1] !== undefined) {
+      if (fence === null) fence = mark[1];
+      else if (mark[1].startsWith(fence) && mark[2]?.trim() === '') fence = null;
+    } else if (fence === null && /^## /.test(line)) {
+      found.push(index);
+    }
+  });
+  return found;
 }
 
 function specsWith(repository: string, base: string, criteria: Planned[]): { specs: Spec[]; problems: string[] } {
@@ -262,19 +296,16 @@ export function verifyWork(repository: string): Performer {
     const { base, candidate, added, tests, testBasis, setup } = VerifyParams.parse(params);
     const before = specsAt(repository, base);
     const after = specsAt(repository, candidate);
-    const specProblems = [...after.problems, ...(after.problems.length > 0 ? [] : [...checkSpecs(after.specs), ...checkSpecChange(before.specs, after.specs)])];
-    const all = git(repository, ['ls-tree', '-r', '-z', '--name-only', candidate]).split('\0').filter(Boolean);
-    const testFiles = all.filter((path) => tests.some((pattern) => matchesGlob(path, pattern))).map((path) => ({ path, text: git(repository, ['cat-file', 'blob', `${candidate}:${path}`]) }));
-    const link = linkTests(after.specs, testFiles);
-    // A criterion from before the change that has no test is not this change's to settle.
+    // What is wrong with the base already is not this change's to settle: a worker often cannot correct it.
+    const old = new Set([...before.problems, ...checkSpecs(before.specs), ...linkOf(repository, base, before.specs, tests).problems]);
+    const specProblems = [...after.problems, ...(after.problems.length > 0 ? [] : [...checkSpecs(after.specs), ...checkSpecChange(before.specs, after.specs)])].filter((problem) => !old.has(problem));
+    const link = linkOf(repository, candidate, after.specs, tests);
     const linkProblems = [
       ...added.filter((id) => (link.tested.get(id) ?? []).length === 0).map((id) => `${id}: no test names this criterion`),
-      ...link.problems.filter((problem) => !problem.startsWith('No test names ')),
+      // A criterion from before the change that has no test is left alone as well.
+      ...link.problems.filter((problem) => !problem.startsWith('No test names ') && !old.has(problem)),
     ];
     const changed = changedFiles(repository, base, candidate);
-    // A test that was there before can be made to prove less. A new one cannot take anything away.
-    const existed = new Set(git(repository, ['ls-tree', '-r', '-z', '--name-only', base]).split('\0').filter(Boolean));
-    const among = (patterns: string[]) => changed.filter((path) => patterns.some((pattern) => matchesGlob(path, pattern)));
     return {
       type: 'work.verified',
       base,
@@ -284,11 +315,27 @@ export function verifyWork(repository: string): Performer {
       files: changed,
       specProblems,
       linkProblems,
-      weakened: among(tests).filter((path) => existed.has(path)),
-      testBasis: among(testBasis),
-      setup: among(setup),
-      frame: among(FRAME),
+      ...classify(repository, base, changed, { tests, testBasis, setup }),
     };
+  };
+}
+
+function linkOf(repository: string, commit: string, specs: Spec[], tests: string[]) {
+  const all = git(repository, ['ls-tree', '-r', '-z', '--name-only', commit]).split('\0').filter(Boolean);
+  const testFiles = all.filter((path) => tests.some((pattern) => matchesGlob(path, pattern))).map((path) => ({ path, text: git(repository, ['cat-file', 'blob', `${commit}:${path}`]) }));
+  return linkTests(specs, testFiles);
+}
+
+/** The changed files that a judge has to know of, by what they are. The integration check computes the same. */
+export function classify(repository: string, base: string, changed: string[], patterns: { tests: string[]; testBasis: string[]; setup: string[] }) {
+  // A test that was there before can be made to prove less. A new one cannot take anything away.
+  const existed = new Set(git(repository, ['ls-tree', '-r', '-z', '--name-only', base]).split('\0').filter(Boolean));
+  const among = (globs: string[]) => changed.filter((path) => globs.some((pattern) => matchesGlob(path, pattern)));
+  return {
+    weakened: among(patterns.tests).filter((path) => existed.has(path)),
+    testBasis: among(patterns.testBasis),
+    setup: among(patterns.setup),
+    frame: among(FRAME),
   };
 }
 
@@ -313,15 +360,18 @@ export function integrateChange(repository: string): Performer {
     const { baseName, base, candidate, branch, policy } = IntegrateParams.parse(params);
     const ref = `refs/heads/${baseName}`;
     const current = resolveCommit(repository, baseName);
-    // An attempt that was interrupted after it moved the branch has already integrated.
-    if (current !== candidate) {
-      if (current !== base) return { ...broughtUpToDate(repository, current, candidate, branch), policyVersion: readPolicy(repository, current, policy).policyVersion };
-      if (checkedOut(repository) === ref) {
-        // The user's files are brought along. Git refuses when uncommitted work is in the way, and nothing is changed.
+    // An attempt that was interrupted after it moved the branch has already integrated, also when the base has
+    // gone on since.
+    if (!holds(repository, current, candidate)) {
+      if (current !== base) return { ...broughtUpToDate(repository, current, candidate, branch), policyVersion: policyVersionAt(repository, current, policy) };
+      const where = worktreeOf(repository, ref);
+      if (where !== null) {
+        // The files of whoever has the branch checked out are brought along, in whichever working tree that is.
+        // Git refuses when uncommitted work is in the way, and nothing is changed.
         try {
-          git(repository, ['merge', '--ff-only', '--quiet', candidate]);
+          git(where, ['merge', '--ff-only', '--quiet', candidate]);
         } catch (error) {
-          throw new Error(`The accepted change cannot be integrated into ${baseName} while uncommitted work is in the way. ${stderrOf(error)}`);
+          throw new Error(`The accepted change cannot be integrated into ${baseName} while uncommitted work is in the way in ${where}. ${stderrOf(error)}`);
         }
       } else {
         git(repository, ['update-ref', ref, candidate, base]);
@@ -332,11 +382,32 @@ export function integrateChange(repository: string): Performer {
   };
 }
 
+/** Says whether a commit already holds another: it is that commit or comes after it. */
+function holds(repository: string, commit: string, other: string): boolean {
+  try {
+    git(repository, ['merge-base', '--is-ancestor', other, commit]);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** The identifier of the policy at a commit, or nothing when the commit has no policy that can be read: either way not the one a run recorded. */
+function policyVersionAt(repository: string, commit: string, path: string): string {
+  try {
+    return readPolicy(repository, commit, path).policyVersion;
+  } catch {
+    return '';
+  }
+}
+
 function broughtUpToDate(repository: string, current: string, candidate: string, branch: string) {
   let tree: string;
   try {
     tree = git(repository, ['merge-tree', '--write-tree', '--no-messages', current, candidate]).trim().split('\n')[0] ?? '';
-  } catch {
+  } catch (error) {
+    // Git ends with 1 when the two cannot be merged. Anything else is a fault, and the run can be taken up again.
+    if ((error as { status?: unknown } | null)?.status !== 1) throw error;
     return { type: 'base.moved', base: current, candidate: null, reason: 'The base has changed the same lines as the change, and Git cannot bring the two together.' };
   }
   const merged = git(repository, ['commit-tree', tree, '-p', current, '-p', candidate, '-m', 'Bring the change up to date with its base']).trim();
@@ -344,13 +415,6 @@ function broughtUpToDate(repository: string, current: string, candidate: string,
   return { type: 'base.moved', base: current, candidate: merged, reason: 'The base moved while the change was under way.' };
 }
 
-function checkedOut(repository: string): string | null {
-  try {
-    return git(repository, ['symbolic-ref', '--quiet', 'HEAD']).trim();
-  } catch {
-    return null;
-  }
-}
 
 function stderrOf(error: unknown): string {
   const text = (error as { stderr?: unknown } | null)?.stderr;

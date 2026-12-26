@@ -173,6 +173,11 @@ Each is a test with simulated workers, in `test/change.test.ts` and `test/writin
 | A decision request has an option without arguments for and against | The request is refused |
 | The project has no vision or goals | The flow runs, and the decision request says so |
 | The user has uncommitted work | It is left as it is, and the integration waits |
+| The base is checked out in another working tree of the repository | The files there are brought along, and uncommitted work in the way there makes the integration wait |
+| Someone has the branch of the change checked out when it is removed | They keep the files and the commit, without the branch |
+| A worker fails its task after it was asked to correct something | The next attempt is told both |
+| The text of a planned criterion holds a heading of its own | The plan is refused before a judge is asked |
+| The base already has a test or a spec that does not hold | It is not held against the change |
 
 ## Left out of the first version
 

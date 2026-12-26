@@ -53,7 +53,7 @@ Example: in a team of three, an agent implements a change (worker), a colleague 
 | Candidate | The exact revision or snapshot that a check, a review or a decision is about. |
 | Base | The revision that a candidate is compared with and integrated into. |
 | Evidence | What shows that an acceptance criterion holds for a candidate, produced by the runtime and recorded with its inputs. |
-| Test basis | The test commands, the tests and their configuration that a result was produced with. A candidate that changes it is a risk a judge sees; a test the candidate adds is not such a change. |
+| Test basis | The test commands, the tests and their configuration that a result was produced with. A candidate that changes it is a risk a judge sees; a test the candidate adds is not such a change. The change flow tells the two apart, and the PR review flow does not yet. |
 | Acceptance criterion | One checkable behavior stated in a spec. Its acceptance ID links it to tests and evidence. |
 | Acceptance ID | The lasting name of an acceptance criterion, such as `EXPORT-003`. It is never reused. |
 | Bookkeeping | What Automa writes about a run: its log, with the evidence and the decisions in it. Bookkeeping is kept on the branch the run is about and is not part of the candidate. |

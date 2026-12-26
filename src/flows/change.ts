@@ -12,7 +12,7 @@ import { defineFlow, effects } from '../kernel/flow.ts';
 import type { EventOf, Task } from '../kernel/flow.ts';
 import {
   baseEffect, baseMoved, baseRecorded, changeIntegrated, discardEffect, integrateEffect, planChecked, planEffect,
-  plannedCriterion, specEffect, specWritten, verifyEffect, workDiscarded, workVerified,
+  plannedCriterion, SETUP, specEffect, specWritten, verifyEffect, workDiscarded, workVerified,
 } from '../runtime/change.ts';
 import { check, checksEffect, checksFinished } from '../runtime/checks.ts';
 import { suggestions } from '../runtime/suggestions.ts';
@@ -46,9 +46,6 @@ export const policy = z.strictObject({
   planApproval: controlPoint.describe('The control point where the plan is approved.'),
   acceptance: controlPoint.describe('The control point where the result is accepted.'),
 });
-
-/** The files of the setup in every project. */
-const SETUP = ['.automa/policies/**', '.automa/workers.json'];
 
 const input = z.strictObject({
   /** What is wanted, in the words of whoever asks. */
@@ -267,7 +264,8 @@ const machine = setup({
   types: {} as { context: Context; input: z.infer<typeof input>; events: Event },
   actions: {
     ...effects, ...baseEffect, ...planEffect, ...specEffect, ...verifyEffect, ...checksEffect, ...integrateEffect, ...discardEffect,
-    nextRound: assign(({ context, event }) => ({ rounds: context.rounds + 1, feedback: feedbackOf(event) })),
+    // A worker that failed its task still has to correct what it was asked to, so that is kept.
+    nextRound: assign(({ context, event }) => ({ rounds: context.rounds + 1, feedback: event.type === 'task.failed' ? [...context.feedback, ...feedbackOf(event)] : feedbackOf(event) })),
     stopWith: assign((_, reason: string) => ({ outcome: 'stopped' as const, reason })),
   },
   guards: {
@@ -382,8 +380,8 @@ const machine = setup({
             guard: { type: 'chose', params: 'revise' },
             target: 'planning',
             description: 'revise',
-            // A judge who asks for another plan is not an attempt that failed.
-            actions: assign(({ event }) => ({ feedback: event.type === 'decision.answered' ? [`The judge asked for another plan: ${event.reason}`] : [] })),
+            // A judge who asks for another plan is not an attempt that failed, and the planner gets its attempts again.
+            actions: assign(({ event }) => ({ plans: 0, feedback: event.type === 'decision.answered' ? [`The judge asked for another plan: ${event.reason}`] : [] })),
           },
           { target: 'discarding', description: 'reject', actions: assign({ outcome: 'rejected' as const, reason: 'A judge rejected the plan.' }) },
         ],

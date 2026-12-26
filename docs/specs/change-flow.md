@@ -6,7 +6,7 @@ A project wants a change made by agents and needs to know that it was agreed bef
 
 ### CHANGE-001: A change goes from a request to an integrated result
 
-Given a request, a plan a judge approved, work that passes the checks and a review without faults, when the result is accepted, then the base branch holds the approved criteria in its specs and the work, the user's files follow, the branch of the change is gone, and nothing is pushed.
+Given a request, a plan a judge approved, work that passes the checks and a review without faults, when the result is accepted, then the base branch holds the approved criteria in its specs and the work, the branch of the change is gone, and nothing is pushed. The files follow in the working tree that has the base checked out, whichever of the repository's working trees that is, and a user who is on another branch keeps their files as they are. Whoever has the branch of the change checked out when it is removed keeps the files and the commit.
 
 ### CHANGE-002: No work is handed out before the plan is approved
 
@@ -22,7 +22,7 @@ Given a plan that names a goal, an acceptance criterion or a decision record the
 
 ### CHANGE-005: A plan that breaks the rules for acceptance IDs goes back
 
-Given a plan whose acceptance ID is taken, is not above the earlier numbers, or has a prefix that does not belong to its spec, when it is checked, then it goes back like any plan that does not hold.
+Given a plan whose acceptance ID is taken, is not above the earlier numbers, or has a prefix that does not belong to its spec, when it is checked, then it goes back like any plan that does not hold. So does a plan whose criterion would not be read from the spec as the plan states it, or whose text would add a criterion or a section the plan does not list.
 
 ### CHANGE-006: A project without a vision and goals can use the flow
 
@@ -30,7 +30,7 @@ Given a project without goals, when a judge is asked to approve a plan, then the
 
 ### CHANGE-007: An approval is for one plan
 
-Given a judge who asked for another plan, when the new plan is proposed, then the judge is asked again, and an answer to the request for the earlier plan is refused.
+Given a judge who asked for another plan, when the new plan is proposed, then the judge is asked again, an answer to the request for the earlier plan is refused, and the planner has its attempts again.
 
 ### CHANGE-008: Only the runtime writes a spec
 
@@ -42,7 +42,7 @@ Given a plan that does not say that it alters the setup, when a worker changes a
 
 ### CHANGE-010: Every new criterion has a test that names it
 
-Given work in which a new criterion is named by no test, when the runtime verifies it, then the work goes back to the implementer with the criteria that lack a test, the next round goes on from the work that was done, and no reviewer is asked meanwhile.
+Given work in which a new criterion is named by no test, when the runtime verifies it, then the work goes back to the implementer with the criteria that lack a test, the next round goes on from the work that was done, and no reviewer is asked meanwhile. What the tests and the specs of the base already had wrong is not held against the change.
 
 ### CHANGE-011: A failing check sends the work back, and the limit stops the run
 
@@ -50,7 +50,7 @@ Given work on which a required check fails, when rounds are left, then the imple
 
 ### CHANGE-012: The workers correct faults between themselves, up to the limit
 
-Given a review that reports faults, when rounds are left, then the implementer gets the faults and the judge is not asked. When the rounds are used and faults remain, a person is asked, with the faults as a risk.
+Given a review that reports faults, when rounds are left, then the implementer gets the faults and the judge is not asked. When the rounds are used and faults remain, a person is asked, with the faults as a risk. A worker that fails its task is told again what it was asked to correct, with why the attempt failed.
 
 ### CHANGE-013: A change to the documents that frame the work asks a person
 
@@ -70,15 +70,15 @@ Given an accepted result and uncommitted work of the user in a file the change t
 
 ### CHANGE-017: A run ends cleanly
 
-Given a rejected plan, when the run ends, then nothing in the repository is changed. Given a run that was interrupted after the base was moved and before that was recorded, when it is taken up, then it ends as integrated without integrating twice.
+Given a rejected plan, when the run ends, then nothing in the repository is changed. Given a run that was interrupted after the base was moved and before that was recorded, when it is taken up, then it ends as integrated without integrating twice, also when the base has gone on since.
 
 ### CHANGE-018: A run does not go on under a policy the base no longer has
 
-Given an accepted result and a base on which the policy of the flow changed meanwhile, when the runtime integrates, then the run ends as stopped with the reason, the base is unchanged and the branch of the change is removed.
+Given an accepted result and a base on which the policy of the flow changed meanwhile, when the runtime integrates, then the run ends as stopped with the reason, the base is unchanged and the branch of the change is removed. The same holds when the base no longer has a policy that can be read.
 
 ### CHANGE-019: The integration check verifies the log of a change
 
-Given the log of a change in the candidate, when the integration check runs, then what the log says about the policy, the commits, the files and the content is compared with the repository, and a log that says otherwise does not let the candidate be integrated.
+Given the log of a change in the candidate, when the integration check runs, then what the log says about the policy, the commits, the files, the content, and the tests, the test basis, the setup and the framing documents that the candidate changes is compared with the repository, and a log that says otherwise does not let the candidate be integrated.
 
 ### CHANGE-020: A change that can weaken the checks asks a person
 
