@@ -38,7 +38,7 @@ flowchart TB
 
 Not every step has a judge; the diagram shows where one sits when a flow has a control point.
 
-The heart of Automa is the answer to two questions about any piece of work, such as a change to software: was the flow run, and was our intent followed? Automa answers the first by construction, because only the runtime can take a step. It supports the second with evidence that a judge can read.
+Automa answers two questions about any piece of work, such as a change to software: was the flow run, and was our intent followed? It answers the first by construction, because only the runtime can take a step. It supports the second with evidence that a judge can read.
 
 The long-term goal is that people state intent and settle what is really uncertain, and the machine carries out the rest in a way that can be verified. In software development that is a software factory in which agents carry out the whole development phase, ending in a dark factory that runs without people in the loop. Routine coordination is automated.
 
@@ -59,7 +59,14 @@ Agents are expected to take over more of the judge role over time, and they need
 
 ## Whom it serves
 
-In software development, its first scenario: individual developers and teams who build and maintain software with agents. Architects and reviewers who must understand the consequences of a change before accepting it. Operators of a software factory who need agents to stay inside a process. New contributors, agents and auditors who must recover the reasoning later, even if the original team and tools are gone. Another scenario brings its own workers and judges.
+In software development, its first scenario, Automa serves:
+
+- individual developers and teams who build and maintain software with agents
+- architects and reviewers who must understand the consequences of a change before accepting it
+- operators of a software factory who need agents to stay inside a process
+- new contributors, agents and auditors who must recover the reasoning later, even if the original team and tools are gone
+
+Another scenario brings its own workers and judges.
 
 ## The problem
 
