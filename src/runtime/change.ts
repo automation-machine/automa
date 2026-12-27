@@ -58,6 +58,13 @@ function specsAt(repository: string, commit: string): { specs: Spec[]; problems:
 
 const titleOf = (text: string) => /^# +(.+?)\s*$/m.exec(text)?.[1] ?? '';
 
+/** The goals a commit holds, by the name of their file among the goals. A README is not a goal. */
+function goalsAt(repository: string, commit: string): { id: string; title: string; text: string }[] {
+  return files(repository, commit, GOALS_DIRECTORY)
+    .filter(({ path }) => path.endsWith('.md') && !/(^|\/)README\.md$/i.test(path))
+    .map(({ path, text }) => ({ id: path.slice(GOALS_DIRECTORY.length + 1, -'.md'.length), title: titleOf(text), text }));
+}
+
 // --- The base and the frame ---
 
 const BaseParams = z.strictObject({ base: z.string().min(1), policy: z.string().min(1) });
@@ -94,9 +101,7 @@ export function recordBase(repository: string): Performer {
     }
     // The full name of the branch: a tag of the same name would otherwise be read before it.
     const base = resolveCommit(repository, `refs/heads/${names.base}`);
-    const goals = files(repository, base, GOALS_DIRECTORY)
-      .filter(({ path }) => path.endsWith('.md') && !path.endsWith('/README.md'))
-      .map(({ path, text }) => ({ id: path.slice(GOALS_DIRECTORY.length + 1, -'.md'.length), title: titleOf(text), text }));
+    const goals = goalsAt(repository, base);
     return {
       type: 'base.recorded',
       baseName: names.base,
@@ -137,8 +142,9 @@ export function checkPlan(repository: string): Performer {
     let named: z.infer<typeof written> | null = null;
     if (goal !== null) {
       const path = `${GOALS_DIRECTORY}/${goal}.md`;
-      // The name is that of a file among the goals, as the planner was given it. It cannot lead out of them.
-      if (/^[A-Za-z0-9_.-]+(\/[A-Za-z0-9_.-]+)*$/.test(goal) && !goal.split('/').includes('..') && goal !== 'README' && has(repository, base, path)) {
+      // The name is one of those the planner was given: a file among the goals, whatever letters it has. A name
+      // that is not among them, such as one that leads out of the directory, names no goal.
+      if (goalsAt(repository, base).some(({ id }) => id === goal)) {
         const text = git(repository, ['cat-file', 'blob', `${base}:${path}`]);
         named = { id: goal, title: titleOf(text), text };
       } else {

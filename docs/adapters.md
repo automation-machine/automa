@@ -47,7 +47,7 @@ The same two adapters take a task with the permissions `read` and `write`. The s
 | `--no-session-persistence` | The session is not kept |
 | `--json-schema` | The answer comes back as data in the form the task asks for |
 | `--model`, when one is configured | Otherwise Claude Code chooses, and the log records no model |
-| `--effort`, when one is configured | How much the model reasons, such as `medium`. Otherwise Claude Code chooses. The log records it after the model, as in `claude-opus-5-6#medium` |
+| `--effort`, when one is configured | How much the model reasons, such as `medium`. Otherwise Claude Code chooses. The log records it after the model, as in `claude-opus-5-6#medium`, and not at all when no model is configured. The same model at another effort is the same worker when the change flow asks whether a reviewer reviewed its own work |
 
 ## OpenCode
 
@@ -58,6 +58,7 @@ The same two adapters take a task with the permissions `read` and `write`. The s
 | An agent `automa-read`, defined in an `opencode.json` beside the candidate's directory | The agent is denied everything and then allowed to read, glob and grep. The file is not in the candidate, so the comparison is not disturbed |
 | An agent `automa-write` in the same file, for a task that lets a worker write | It is also allowed `edit`, which covers writing and patching a file. A command, the network and a file outside the directory stay denied |
 | `--standalone` and `--archived` | The run uses a server of its own and stays out of the user's session list |
+| `OPENCODE_DISABLE_PROJECT_CONFIG=1` and `OPENCODE_CONFIG` naming that file | OpenCode does not read the configuration of the directory it runs in. It would otherwise add a project's own rules after the agent's, and the last rule decides, so a candidate or a worker could give the agent a tool that runs commands. Tried on December 27, 2026 with OpenCode 2.6.6: with a configuration in the directory and in its `.opencode/` that allowed everything, `opencode debug agents` showed the agent with every permission; with the two variables set it showed only the rules of the runtime |
 | `--format json` | The answer is read from the events OpenCode writes |
 | `--model provider/model` | The model is always named; `#variant` selects a reasoning effort |
 

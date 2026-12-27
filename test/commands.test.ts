@@ -230,3 +230,15 @@ test('a log that names something else than commits gets no command printed for a
 
   assert.equal(lines.join('\n').includes('diff --no-ext-diff'), false);
 });
+
+test('a cost of less than a cent is shown as what it is, not as nothing', async () => {
+  const { repository, context, lines, logs } = project();
+  await start(context, 'pr-review', names);
+  const file = join(repository.directory, '.automa/runs', logs()[0] ?? '');
+  writeFileSync(file, readFileSync(file, 'utf8').replace('"cost":0.25', '"cost":0.000974'));
+  lines.length = 0;
+
+  runs(context);
+
+  assert.match(lines.join('\n'), /reported cost \$0\.0010$/);
+});

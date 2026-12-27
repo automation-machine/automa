@@ -90,5 +90,5 @@ Given a policy that lets an agent judge, when a request lists a change to the se
 
 ### CHANGE-022: A worker that reviews its own work is a risk
 
-Given a project whose implementer and reviewer are the same worker, by name, harness and model, when the result is to be accepted, then the request lists it as a risk without naming the worker, and the policy does not accept on its own.
+Given a project whose implementer and reviewer are the same worker, by name, harness and model, whatever effort each reasons with, when the result is to be accepted, then the request lists it as a risk without naming the worker, and the policy does not accept on its own.
 

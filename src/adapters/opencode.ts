@@ -48,10 +48,15 @@ export function openCode(options: OpenCodeOptions): Harness {
   return {
     identity: { name: options.name ?? 'opencode', harness: 'opencode', model: options.model },
     async run({ prompt, directory, root, write, signal, report }) {
-      writeFileSync(join(root, 'opencode.json'), JSON.stringify(configuration, null, 2));
+      const file = join(root, 'opencode.json');
+      writeFileSync(file, JSON.stringify(configuration, null, 2));
       const args = ['run', '--standalone', '--archived', '--format', 'json', '--agent', write ? WRITING_AGENT : AGENT, '--model', options.model];
       const command = options.command ?? [program()];
-      const { code, stdout, stderr } = await runProgram([...command, ...args], { cwd: directory, input: prompt, signal });
+      // OpenCode reads configuration from the directory it runs in and lets it add to an agent's permissions, last
+      // rule first. A candidate or a worker could so give the agent a tool that runs commands. The configuration
+      // of the project is therefore not read at all, and the agents come from the file the runtime wrote.
+      const env = { OPENCODE_DISABLE_PROJECT_CONFIG: '1', OPENCODE_CONFIG: file };
+      const { code, stdout, stderr } = await runProgram([...command, ...args], { cwd: directory, input: prompt, signal, env });
 
       // The output is one JSON object on each line. The answer is the last text.
       let answer: string | null = null;
@@ -78,7 +83,8 @@ export function openCode(options: OpenCodeOptions): Harness {
         }
         if (event.type === 'text' && typeof event.part?.text === 'string') answer = event.part.text;
       }
-      report?.(usage);
+      // A harness that reported nothing leaves no record of what the task used.
+      if (Object.values(usage).some((value) => value !== null)) report?.(usage);
       if (failure !== null) throw new Error(failure);
       if (code !== 0 || answer === null) throw new Error(`OpenCode gave no answer (exit code ${code}). ${tail(stderr || stdout)}`);
       return jsonIn(answer);

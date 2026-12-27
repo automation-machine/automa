@@ -175,8 +175,10 @@ function verifyMoved(repository: string, event: FlowEvent): string[] {
   const { base, candidate } = event;
   if (candidate === null) return [];
   try {
-    const [, ...parents] = git(repository, ['rev-list', '--parents', '-n', '1', String(candidate)]).trim().split(' ');
-    return candidate !== base && parents.includes(String(base)) ? [] : ['the candidate that was brought up to date is not a commit on the base it names'];
+    // The runtime makes that commit with the new base as its first parent. The earlier candidate is the second,
+    // and a log that named it as the base would leave the change's own files out of every comparison.
+    const [, first] = git(repository, ['rev-list', '--parents', '-n', '1', String(candidate)]).trim().split(' ');
+    return candidate !== base && first === String(base) ? [] : ['the candidate that was brought up to date is not a commit on the base it names'];
   } catch {
     return ['the commits of the base that moved cannot be read from the repository'];
   }

@@ -249,7 +249,10 @@ function acceptanceRequest(context: Context): DecisionRequest {
 }
 
 function sameWorker(one: WorkerIdentity, other: WorkerIdentity): boolean {
-  return one.name === other.name && one.harness === other.harness && one.model === other.model;
+  // The effort a model reasons with is written after its name. It changes how long the model thinks and not who
+  // reviews, so the same model at another effort is the same worker.
+  const model = (identity: WorkerIdentity) => identity.model?.split('#')[0] ?? null;
+  return one.name === other.name && one.harness === other.harness && model(one) === model(other);
 }
 
 /**

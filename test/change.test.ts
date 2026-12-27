@@ -904,3 +904,65 @@ test('CHANGE-019: a log whose base moved onto the candidate itself is refused', 
   const problems = checkIntegration({ repository: repository.directory, flows, candidate: 'main', base: scene.base }).logs[0]?.problems ?? [];
   assert.equal(problems.some((each) => each.endsWith('the candidate that was brought up to date is not a commit on the base it names')), true, problems.join('; '));
 });
+
+test('CHANGE-004: a goal with other letters than the English ones is found, and a README among the goals is no goal', async () => {
+  const scene = changeScene();
+  scene.repository.write('docs/goals/bogføring på tid.md', '# Bogføringen er færdig til tiden\n');
+  scene.repository.write('docs/goals/finance/README.md', '# About these goals\n');
+  scene.repository.commit('More goals');
+
+  await scene.steps({ planner: [plan({ goal: 'bogføring på tid' })] });
+  assert.equal(evidenceOf(pendingDecision(scene.run)).goal.title, 'Bogføringen er færdig til tiden');
+  assert.equal((scene.tasks[0]?.inputs.goals as { id: string }[]).some(({ id }) => /README/i.test(id)), false);
+
+  for (const goal of ['finance/README', './fast-month-end', '../vision']) {
+    const out = changeScene({ policy: { attempts: 1 } });
+    out.repository.write('docs/goals/finance/README.md', '# About these goals\n');
+    out.repository.commit('A README');
+    await out.steps({ planner: [plan({ goal })] });
+    assert.equal(out.run.snapshot().value, 'stopped', goal);
+    assert.deepEqual(eventsIn(out.file)[3]?.problems, [`The plan names the goal "${goal}", and the project has no such goal`]);
+  }
+});
+
+test('CHANGE-014: whoever has the branch of the change checked out keeps the files when the change is brought up to date', async () => {
+  const scene = changeScene({ policy: { acceptance: { mode: 'ask', judges: ['person'] } } });
+  await approved(scene);
+  await scene.steps({ implementer: [goodWork], reviewer: [fine] });
+  const { repository } = scene;
+  const candidate = evidenceOf(pendingDecision(scene.run)).candidate;
+  const elsewhere = join(mkdtempSync(join(tmpdir(), 'automa-worktree-')), 'look');
+  repository.git('worktree', 'add', '--quiet', elsewhere, scene.branch);
+  repository.write('other.txt', 'someone else\n');
+  repository.commit('Another change');
+  answerDecision(scene.run, ada('accept'));
+
+  await scene.steps({ reviewer: [fine] });
+
+  const there = (...args: string[]) => execFileSync('git', args, { cwd: elsewhere, encoding: 'utf8' }).trim();
+  assert.equal(there('rev-parse', 'HEAD'), candidate);
+  assert.equal(there('status', '--porcelain'), '');
+  assert.notEqual(repository.git('rev-parse', scene.branch), candidate);
+});
+
+test('CHANGE-019: a log whose base moved onto the earlier candidate is refused', async () => {
+  const scene = changeScene({ policy: { acceptance: { mode: 'ask', judges: ['person'] } } });
+  await approved(scene);
+  await scene.steps({ implementer: [goodWork], reviewer: [fine] });
+  const earlier = evidenceOf(pendingDecision(scene.run)).candidate as string;
+  scene.repository.write('other.txt', 'someone else\n');
+  const moved = scene.repository.commit('Another change');
+  answerDecision(scene.run, ada('accept'));
+  await scene.steps({ reviewer: [fine] });
+  answerDecision(scene.run, ada('accept'));
+  await scene.steps();
+  const { repository } = scene;
+  // The earlier candidate is a parent of the commit that brought the change up to date, but not the first.
+  writeFileSync(scene.file, readFileSync(scene.file, 'utf8').split('\n').map((line) => (line.includes('"type":"base.moved"') ? line.replace(`"base":"${moved}"`, `"base":"${earlier}"`) : line)).join('\n'));
+  repository.git('add', '--force', '.automa/runs');
+  repository.commit('Keep the log');
+
+  const problems = checkIntegration({ repository: repository.directory, flows, candidate: 'main', base: scene.base }).logs[0]?.problems ?? [];
+
+  assert.equal(problems.some((each) => each.endsWith('the candidate that was brought up to date is not a commit on the base it names')), true, problems.join('; '));
+});

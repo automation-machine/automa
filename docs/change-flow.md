@@ -125,7 +125,7 @@ flowchart TB
 - **The task names what is protected.** The flow gives the patterns of the files the worker may not change, such as the specs and the policies. The logs of runs are protected in every task.
 - **The worker has no repository.** It cannot commit, switch branch or read the history. The runtime states the commit and the changed files on the result, whatever the worker answered.
 - **The runtime writes only to branches under `automa/`.** A task cannot make it move `main` or a branch of the user.
-- **An interrupted attempt leaves nothing in the repository.** Today the next attempt starts over from the same commit. Work that was interrupted may have cost much time and many tokens, so the aim is to keep the directory and let the agent go on from it when the run is taken up, and to remove the directory only when the task has ended. Whether the conversation of the agent can be taken up too depends on the harness, and is tried in step 5.
+- **An interrupted attempt leaves nothing in the repository.** Today the next attempt starts over from the same commit. Work that was interrupted may have cost much time and many tokens, so the aim is to keep the directory and let the agent go on from it when the run is taken up, and to remove the directory only when the task has ended. Whether the conversation of the agent can be taken up too depends on the harness. It has not been tried: both adapters start a session that is not kept.
 
 The agent runs no commands, so it cannot run the tests. The runtime runs the checks on the commit and gives a failure back as a new task. This costs rounds, and the logs show how many.
 
@@ -192,7 +192,7 @@ Each is a test with simulated workers, in `test/change.test.ts` and `test/writin
 - Evidence for each criterion from a test report. The first version knows that a test names the criterion and that all the checks passed.
 - Help to write a first vision and first goals. An agent can ask and suggest, and only the owner can state them.
 - A container for the worker and the checks, and with it an agent that runs commands. [What this does not cover](#what-this-does-not-cover) says what is open until then.
-- A limit on what a run may cost, and numbers across runs. What each task used is in the log, and `automa runs` shows the sum for a run.
+- A limit on what a run may cost, and numbers across runs. What a task used is in the log when its harness reported it, and `automa runs` shows the sum for a run. A task that was stopped or ran out of time records none.
 
 ## Order of the work
 

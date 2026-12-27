@@ -19,8 +19,9 @@ export type ClaudeCodeOptions = {
 export function claudeCode(options: ClaudeCodeOptions = {}): Harness {
   const command = options.command ?? ['claude'];
   return {
-    // The effort is recorded with the model, as OpenCode has it in the name of the model, so two reviews can be told apart.
-    identity: { name: options.name ?? 'claude-code', harness: 'claude-code', model: options.effort === undefined ? (options.model ?? null) : `${options.model ?? ''}#${options.effort}` },
+    // The effort is recorded with the model, as OpenCode has it in the name of the model, so two reviews can be told
+    // apart. Without a model Claude Code chooses, and the log says that no model is known.
+    identity: { name: options.name ?? 'claude-code', harness: 'claude-code', model: options.model === undefined ? null : options.effort === undefined ? options.model : `${options.model}#${options.effort}` },
     async run({ prompt, form, directory, write, signal, report }) {
       const args = [
         '--print',
@@ -45,7 +46,8 @@ export function claudeCode(options: ClaudeCodeOptions = {}): Harness {
       } catch {
         throw new Error(`Claude Code gave no result (exit code ${code}). ${tail(stderr || stdout)}`);
       }
-      report?.(usageOf(output));
+      const usage = usageOf(output);
+      if (Object.values(usage).some((value) => value !== null)) report?.(usage);
       if (code !== 0 || output.is_error === true || output.subtype !== 'success') {
         throw new Error(`Claude Code did not finish the task (${String(output.subtype ?? `exit code ${code}`)}). ${tail(String(output.result ?? stderr))}`);
       }

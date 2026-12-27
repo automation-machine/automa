@@ -16,6 +16,7 @@ if (process.env.FAKE_HARNESS_RECORD) {
     files: readdirSync('.').sort(),
     value: existsSync('value.txt') ? readFileSync('value.txt', 'utf8') : null,
     configuration: existsSync('../opencode.json') ? JSON.parse(readFileSync('../opencode.json', 'utf8')) : null,
+    environment: { disable: process.env.OPENCODE_DISABLE_PROJECT_CONFIG ?? null, config: process.env.OPENCODE_CONFIG ?? null },
   };
   writeFileSync(process.env.FAKE_HARNESS_RECORD, JSON.stringify(record));
 }

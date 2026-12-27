@@ -111,8 +111,10 @@ export function changeScene(options: { policy?: Record<string, unknown>; bare?: 
 
   // As when the file of the workers names the same agent for both roles.
   if (options.oneWorker === true) {
-    const identity = { name: 'the-only-agent', harness: 'simulated', model: 'one-model' };
-    for (const role of ['implementer', 'reviewer']) workers[role] = Object.assign(workers[role] as Worker, { identity });
+    // The two roles reason with another effort each, which makes them no other worker.
+    for (const [role, effort] of [['implementer', 'high'], ['reviewer', 'medium']] as const) {
+      workers[role] = Object.assign(workers[role] as Worker, { identity: { name: 'the-only-agent', harness: 'simulated', model: `one-model#${effort}` } });
+    }
   }
 
   const { id, file } = newRunLog(repository.directory);

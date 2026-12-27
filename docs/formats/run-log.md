@@ -56,7 +56,7 @@ The result of a task, and a failed task, carry `worker`: who performed it. The r
 
 ## What a task used
 
-The result of a task, and a failed task, can carry `usage`: what the harness of the worker reported that the task used. The runtime sets the field when the harness reports anything; a flow cannot define it. It is there so that a project can see what its runs cost and compare workers ([the goal of measuring a setup](../goals/a-project-can-measure-and-improve-its-setup.md)).
+The result of a task, and a failed task, can carry `usage`: what the harness of the worker reported that the task used. The runtime sets the field when the harness reports anything; a flow cannot define it. A task that was stopped or ran out of time has none. It is there so that a project can see what its runs cost and compare workers ([the goal of measuring a setup](../goals/a-project-can-measure-and-improve-its-setup.md)).
 
 | Field of `usage` | Meaning |
 |---|---|

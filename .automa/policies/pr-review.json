@@ -6,7 +6,7 @@
     { "name": "install", "run": "npm ci", "timeoutMs": 300000 },
     { "name": "check", "run": "npm run check", "timeoutMs": 900000 }
   ],
-  "testBasis": ["package.json", "package-lock.json", "tsconfig.json", ".github/workflows/**"],
+  "testBasis": ["package.json", "package-lock.json", "tsconfig.json", "scripts/test.ts", ".github/workflows/**"],
   "host": "local",
   "approval": { "mode": "auto", "judges": ["person"] }
 }

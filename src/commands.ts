@@ -265,7 +265,12 @@ function costOf(repository: string, name: string): string {
     const cost = (entry.event.usage as { cost?: unknown } | undefined)?.cost;
     return typeof cost === 'number' ? [cost] : [];
   });
-  return costs.length === 0 ? '' : `  reported cost $${costs.reduce((sum, cost) => sum + cost, 0).toFixed(2)}`;
+  return costs.length === 0 ? '' : `  reported cost $${shown(costs.reduce((sum, cost) => sum + cost, 0))}`;
+}
+
+/** An amount of dollars with two decimals, or with more when it is less than a cent. */
+function shown(amount: number): string {
+  return amount > 0 && amount < 0.01 ? amount.toFixed(4) : amount.toFixed(2);
 }
 
 /** When the last event of a run was recorded, in the time of this computer. */
