@@ -18,6 +18,7 @@ import { oneLine, quoted, render } from './render.ts';
 import { performers } from './runtime/performers.ts';
 import { diffCommand, diffOf, newRunLog, RUNS_DIRECTORY } from './runtime/runs.ts';
 import { suggestionsIn } from './runtime/suggestions.ts';
+import { supersededRuns } from './runtime/superseded.ts';
 import { loadWorkers, WORKERS_PATH } from './runtime/workers.ts';
 
 /** The identifier Git gives a commit. */
@@ -83,13 +84,16 @@ export function show(context: Context, name: string | undefined): number {
 export function runs(context: Context): number {
   const names = logNames(context.repository);
   if (names.length === 0) context.print(`There are no runs in ${RUNS_DIRECTORY}/.`);
+  const superseded = supersededRuns(context.repository);
   for (const name of names) {
     try {
       const run = openRun(context.repository, name);
       const request = pendingDecision(run);
+      const by = superseded.get(name);
       // The log does not tell whether a process works on the run now, so the command does not claim it.
       const standing =
-        request !== null ? `waits for a decision: ${request.title}`
+        by !== undefined ? `superseded by the run ${by}`
+        : request !== null ? `waits for a decision: ${request.title}`
         : run.snapshot().status === 'done' ? 'ended'
         : `has not ended, last event recorded ${lastEventAt(context.repository, name)}`;
       context.print(`${run.id}  ${run.flow.machine.id}  ${JSON.stringify(run.snapshot().value)}  ${standing}${costOf(context.repository, name)}`);
@@ -231,7 +235,10 @@ function changesIn(repository: string, { evidence }: DecisionRequest): string[] 
   return ['', 'Changes:', ...shown, ...(left > 0 ? [`  [${left} more lines. Read them all with: ${command}]`] : [])];
 }
 
-/** Opens the run a name stands for: an identifier, the start of one, or nothing when there is one run that has not ended. */
+/**
+ * Opens the run a name stands for: an identifier, the start of one, or nothing
+ * when there is one run that has not ended and is not superseded.
+ */
 function open(context: Context, name: string | undefined): Run {
   const names = logNames(context.repository);
   if (name !== undefined) {
@@ -239,7 +246,9 @@ function open(context: Context, name: string | undefined): Run {
     if (matching.length === 1) return openRun(context.repository, matching[0] ?? '');
     throw new UsageError(matching.length === 0 ? `No run starts with "${name}".` : `More than one run starts with "${name}".`);
   }
+  const superseded = supersededRuns(context.repository);
   const active = names.flatMap((each) => {
+    if (superseded.has(each)) return [];
     try {
       const run = openRun(context.repository, each);
       return run.snapshot().status === 'done' ? [] : [run];

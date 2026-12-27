@@ -20,8 +20,9 @@ const usage = `Usage: automa <command> [--repository <directory>]
                                        Check that a candidate may be integrated into the base.
 
 A run is named by its identifier or the start of it. The name may be left out
-when one run has not ended. The repository is the current directory unless
---repository names another.`;
+when one run has not ended, not counting a review that a later run has
+decided. The repository is the current directory unless --repository names
+another.`;
 
 async function main(args: string[]): Promise<number> {
   // Every option is `--name value` or `--name=value`. What a flow takes as input is not known here.

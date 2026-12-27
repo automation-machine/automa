@@ -214,6 +214,7 @@ A simulated worker returns what a script says, turn by turn. The tests use it to
 | `src/runtime/writing.ts` | A worker that writes through an agent harness, and the commit the runtime makes of its changes |
 | `src/adapters/` | The adapters for Claude Code, OpenCode and GitHub |
 | `src/runtime/runs.ts` | Where the logs are kept, and the content of a candidate |
+| `src/runtime/superseded.ts` | Which waiting reviews a later run has decided |
 | `src/runtime/integration.ts` | The integration check in a repository |
 | `src/runtime/specs.ts` | Reading specs, comparing them and linking them to tests |
 | `src/flows/index.ts` | The flows Automa ships |

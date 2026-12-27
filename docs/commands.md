@@ -12,7 +12,7 @@ automa suggestions
 automa check --base <name> [--candidate <name>]
 ```
 
-Every command works in the current directory unless `--repository <directory>` names another. A run is named by its identifier or the start of it, and the name may be left out when one run has not ended.
+Every command works in the current directory unless `--repository <directory>` names another. A run is named by its identifier or the start of it, and the name may be left out when one run has not ended. [A superseded review](#superseded-reviews) is not counted.
 
 | Exit code | Meaning |
 |---|---|
@@ -119,7 +119,7 @@ node src/cli.ts start change --request "<what is wanted>" --base main
 | Command | What happens |
 |---|---|
 | `start` | Starts a run of a flow and takes steps until the run ends or waits. The options are what the run is about; the flow defines them. For `pr-review`: `--candidate` and `--base`. For `suggestion`: `--suggestion`. For `change`: `--request`, the change that is wanted in your own words, and `--base`, the branch it is integrated into. |
-| `runs` | Lists the runs in `.automa/runs/` of the working tree: the identifier, the flow, the state, what a waiting run waits for, and what the harnesses reported that its tasks cost, when any did. When some of the tasks reported no cost, the line says how many the sum covers. For a run that has not ended and waits for no decision, it shows when the last event was recorded. The log does not tell whether a process is working on that run or was interrupted |
+| `runs` | Lists the runs in `.automa/runs/` of the working tree: the identifier, the flow, the state, what a waiting run waits for or [which run superseded it](#superseded-reviews), and what the harnesses reported that its tasks cost, when any did. When some of the tasks reported no cost, the line says how many the sum covers. For a run that has not ended and waits for no decision, it shows when the last event was recorded. The log does not tell whether a process is working on that run or was interrupted |
 | `show` | Prints the decision request a run waits on: the question, the evidence, the changes, the risks, the recommendation, and the options with what speaks for (`+`) and against (`-`) each. Of the changes it prints the first 200 lines and the command that shows them all. Characters that could hide or reorder text in a terminal are printed as codes, such as `<U+001B>`. The evidence is written as indented lines, one field on each, whatever the flow put there. Text of more than twelve lines, such as the output of a check, is shortened in the middle; the log has all that was recorded |
 | `answer` | Records a person's answer and goes on. The name is `--by`, or the `user.name` of Git. The runtime refuses an option the request does not have, and an answer from a person where the policy names none |
 | `resume` | Takes up a run that was interrupted or stopped with a fault |
@@ -127,6 +127,26 @@ node src/cli.ts start change --request "<what is wanted>" --base main
 | `check` | Runs [the integration check](integration-check.md) |
 
 A fault, such as a role without a worker or a harness that is not installed, stops the command and leaves the run in its state. Nothing is recorded, and `resume` takes the run up when the fault is gone.
+
+## Superseded reviews
+
+When a review reports faults and a corrected candidate is reviewed in a new run, the old run would wait forever. Once the new run is decided, `automa runs` shows the old one as superseded and names the run that decided it:
+
+```text
+f6542f5c-79ed-4cfc-9740-d1d7179c61a0  pr-review  "deciding"  superseded by the run 9b0c2a47-5d1e-4f0a-8c3b-2e6a71d4f913
+```
+
+`show`, `answer` and `resume` leave a superseded run out when no run is named. It can still be named, shown and answered. [The list of runs](specs/runs.md) states the behavior.
+
+A PR review that waits for a decision is superseded when another PR review meets all of this:
+
+- It was started after the waiting one.
+- It ended as approved or rejected through a recorded answer, from a person, an agent or the policy. A rejection counts as a decision too. A run that stopped, that failed a check before anyone decided or that is still open decides nothing.
+- It covered the old candidate: the old candidate commit, and every commit the old run was asked about, are its candidate or among the commits it recorded.
+
+When several runs qualify, the one that was decided first is named. The names given as candidate are not compared, because a name such as `HEAD` stands for different work each time. So a correction made by amending or rebasing gives new commits, and the old run stays waiting. Runs of the change flow and the suggestion flow are never shown as superseded.
+
+This is computed from the logs in the working tree each time. Nothing is recorded, and no answer is made up for the old run. A log that cannot be read, such as one of an earlier version of the flow, supersedes nothing.
 
 ## What is not there yet
 
