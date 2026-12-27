@@ -26,6 +26,16 @@ The candidate may be integrated.
 
 Automa is not published yet. In a clone of Automa, the command is `node src/cli.ts check`.
 
+### Checking a change the change flow integrated
+
+The change flow integrates as its last step, so the base branch already holds the change when the check runs. Name what the change was integrated into, which is the base as it was before, and commit the log of the run on the base branch first:
+
+```sh
+automa check --base origin/main --candidate main
+```
+
+Before a push, `origin/main` is that earlier base. In a job that runs on a push, it is the commit the push started from. Naming the branch itself, as in `--base main`, compares the change with itself: the check then reads the policy from the result, and a change that altered the policy is refused although a person accepted it.
+
 ## What the check needs
 
 - **Git and the history.** The check reads the base and the commits a run recorded. A shallow clone that lacks them fails the check.

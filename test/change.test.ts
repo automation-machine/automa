@@ -8,7 +8,13 @@ import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import { answerDecision, EventRefused, pendingDecision } from '../src/kernel/run.ts';
 import { start } from '../src/commands.ts';
+import { change } from '../src/flows/change.ts';
 import { flows } from '../src/flows/index.ts';
+import { openLog } from '../src/kernel/log.ts';
+import { startRun } from '../src/kernel/run.ts';
+import { runSteps } from '../src/kernel/runner.ts';
+import { performers } from '../src/runtime/performers.ts';
+import { newRunLog } from '../src/runtime/runs.ts';
 import { checkIntegration } from '../src/runtime/integration.ts';
 import { ada, changePolicy, changeScene, faulty, fine, goodWork, plan } from './helpers/change-scene.ts';
 import type { Edit } from './helpers/change-scene.ts';
@@ -740,4 +746,34 @@ test('CHANGE-022: when one worker implements and reviews, the request says so an
   // The judge is not told who the worker is.
   assert.equal(JSON.stringify(request).includes('the-only-agent'), false);
   assert.equal(scene.repository.git('rev-parse', 'main'), scene.base);
+});
+
+test('CHANGE-019: a change that altered the policy, accepted by a person, passes the check against the base it was integrated into', async () => {
+  const scene = changeScene();
+  await scene.steps({ planner: [plan({ setup: true })] });
+  answerDecision(scene.run, ada('approve'));
+  const stricter: Edit = (put, directory) => {
+    goodWork(put, directory, scene.tasks[0]!);
+    put('.automa/policies/change.json', JSON.stringify({ ...changePolicy, attempts: 5 }));
+  };
+  await scene.steps({ implementer: [stricter], reviewer: [fine] });
+  answerDecision(scene.run, ada('accept'));
+  await scene.steps();
+  assert.equal(scene.run.snapshot().value, 'integrated');
+  const { repository } = scene;
+  repository.git('add', '--force', '.automa/runs');
+  repository.commit('Keep the log');
+
+  // Against the base as it was before the change.
+  assert.deepEqual(checkIntegration({ repository: repository.directory, flows, candidate: 'main', base: scene.base }).problems, []);
+  // Against itself, the policy is read from the result, and the check refuses.
+  assert.match(checkIntegration({ repository: repository.directory, flows, candidate: 'main', base: 'main' }).logs[0]?.problems.join('\n') ?? '', /policyVersion: the run was accepted for/);
+});
+
+test('CHANGE-001: a change is not integrated into a branch the runtime made for another change', async () => {
+  const scene = changeScene();
+  scene.repository.git('branch', 'automa/another');
+  const other = startRun(change, openLog(newRunLog(scene.repository.directory).file), { request: 'Anything.', base: 'automa/another' });
+
+  await assert.rejects(runSteps(other, { workers: {}, performers: performers(scene.repository.directory, {}) }), /is a branch the runtime makes for a change/);
 });

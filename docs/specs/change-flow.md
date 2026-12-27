@@ -78,7 +78,7 @@ Given an accepted result and a base on which the policy of the flow changed mean
 
 ### CHANGE-019: The integration check verifies the log of a change
 
-Given the log of a change in the candidate, when the integration check runs, then what the log says about the policy, the commits, the files, the content, and the tests, the test basis, the setup and the framing documents that the candidate changes is compared with the repository, and a log that says otherwise does not let the candidate be integrated.
+Given the log of a change in the candidate, when the integration check runs, then what the log says about the policy, the commits, the files, the content, and the tests, the test basis, the setup and the framing documents that the candidate changes is compared with the repository, and a log that says otherwise does not let the candidate be integrated. The check names the base as it was before the change, and a change that altered the policy and was accepted by a person passes it.
 
 ### CHANGE-020: A change that can weaken the checks asks a person
 

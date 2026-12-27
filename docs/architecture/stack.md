@@ -50,7 +50,7 @@ A tool is a program that must be installed where Automa runs.
 
 | Tool | Used for | Used by |
 |---|---|---|
-| `git` 2.41 or newer | Resolving names to commits, comparing a candidate with its base, and exporting the files of a commit | Runtime |
+| `git` 2.41 or newer | Resolving names to commits, comparing a candidate with its base, and exporting the files of a commit. In the change flow also writing: the commits of the approved criteria and of a worker's changes, the branch of a change under `automa/`, bringing a change up to date with its base, and moving the base branch to an accepted change in the working tree that has it checked out | Runtime |
 | `claude` | Claude Code, as an agent in a worker role. Needed only when a role is given to it | The Claude Code adapter |
 | `opencode` | OpenCode, as an agent in a worker role. Needed only when a role is given to it | The OpenCode adapter |
 | `gh` | The GitHub command line, for publishing an approval as a comment on a pull request. Needed only when a policy publishes to GitHub | The GitHub adapter |

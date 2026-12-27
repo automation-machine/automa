@@ -85,6 +85,8 @@ export const baseEffect = { base: (_: unknown, _params: z.infer<typeof BaseParam
 export function recordBase(repository: string): Performer {
   return (params, { key }) => {
     const names = BaseParams.parse(params);
+    // The branches under automa/ are the runtime's own, and a change is not integrated into the branch of another.
+    if (names.base.startsWith(WORK_BRANCHES)) throw new Error(`"${names.base}" is a branch the runtime makes for a change. Name the branch the change is integrated into`);
     // The accepted change moves this branch, so it has to be one of the repository's own.
     try {
       git(repository, ['show-ref', '--verify', '--quiet', `refs/heads/${names.base}`]);

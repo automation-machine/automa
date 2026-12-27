@@ -172,6 +172,7 @@ async function advance(context: Context, run: Run): Promise<number> {
   if (state === run.flow.accepted.state && accepts) {
     // The check reads the logs of the commit that is integrated, so the log belongs on that branch.
     context.print(`Commit ${RUNS_DIRECTORY}/${run.id}.jsonl on the branch the work is integrated into, so the integration check can read it.`);
+    if (run.flow.machine.id === 'change') context.print('The check of an integrated change names the base as it was before, such as: automa check --base origin/main --candidate main');
   } else if (!accepts && last?.type === 'decision.answered') {
     context.print(`Commit ${RUNS_DIRECTORY}/${run.id}.jsonl so the decision is kept with the repository.`);
   }
