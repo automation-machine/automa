@@ -134,7 +134,7 @@ test('the candidate is exported with the bytes of its commit, whatever line endi
 });
 
 test('Claude Code is started with only the tools that read, and with nothing of the user\'s own configuration', async () => {
-  const { record } = await review(claude({ model: 'claude-sonnet-5-6' }));
+  const { record } = await review(claude({ model: 'claude-sonnet-5-6', effort: 'medium' }));
 
   const { args } = record();
   const after = (flag: string) => args[args.indexOf(flag) + 1];
@@ -142,6 +142,7 @@ test('Claude Code is started with only the tools that read, and with nothing of 
   assert.equal(after('--permission-mode'), 'dontAsk');
   assert.equal(after('--setting-sources'), '');
   assert.equal(after('--model'), 'claude-sonnet-5-6');
+  assert.equal(after('--effort'), 'medium');
   assert.equal(after('--output-format'), 'json');
   assert.equal(args.includes('--strict-mcp-config') && args.includes('--no-session-persistence') && args.includes('--print'), true);
   const form = JSON.parse(after('--json-schema') ?? '{}');

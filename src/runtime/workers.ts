@@ -33,6 +33,7 @@ export const workers = z.strictObject({
         z.strictObject({
           harness: z.literal('claude-code'),
           model: z.string().min(1).optional().describe('The model, as Claude Code names it. Without one, Claude Code chooses.'),
+          effort: z.string().min(1).optional().describe('How much the model reasons, as Claude Code names the levels, such as medium. Without one, Claude Code chooses.'),
           ...common,
         }),
         z.strictObject({
@@ -75,7 +76,7 @@ function workerOf(repository: string, harness: Harness): Worker {
 
 function harnessOf(
   harness: 'claude-code' | 'opencode',
-  options: { name?: string | undefined; model?: string | undefined; command?: string[] | undefined },
+  options: { name?: string | undefined; model?: string | undefined; effort?: string | undefined; command?: string[] | undefined },
 ): Harness {
   // An option that is not set is left out, so the adapter's default applies.
   const set = Object.fromEntries(Object.entries(options).filter(([, value]) => value !== undefined));

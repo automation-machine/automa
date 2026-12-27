@@ -8,6 +8,8 @@ export type ClaudeCodeOptions = {
   name?: string;
   /** The model, as Claude Code names it. Without one, Claude Code chooses. */
   model?: string;
+  /** How much the model reasons, as Claude Code names the levels, such as `medium`. Without one, Claude Code chooses. */
+  effort?: string;
   /** The program and its first arguments. Default: `claude`. */
   command?: string[];
 };
@@ -29,6 +31,7 @@ export function claudeCode(options: ClaudeCodeOptions = {}): Harness {
         '--strict-mcp-config',
         '--no-session-persistence',
         ...(options.model === undefined ? [] : ['--model', options.model]),
+        ...(options.effort === undefined ? [] : ['--effort', options.effort]),
         ...(form === null ? [] : ['--json-schema', JSON.stringify(withoutDialect(form))]),
       ];
       const { code, stdout, stderr } = await runProgram([...command, ...args], { cwd: directory, input: prompt, signal });

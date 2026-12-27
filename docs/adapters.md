@@ -43,6 +43,7 @@ The steps around the harness are the same for every adapter and live in `src/run
 | `--no-session-persistence` | The session is not kept |
 | `--json-schema` | The answer comes back as data in the form the task asks for |
 | `--model`, when one is configured | Otherwise Claude Code chooses, and the log records no model |
+| `--effort`, when one is configured | How much the model reasons, such as `medium`. Otherwise Claude Code chooses |
 
 ## OpenCode
 
