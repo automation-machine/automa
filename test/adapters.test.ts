@@ -59,8 +59,9 @@ for (const [name, harness, identity] of [
     assert.deepEqual(returned, { type: 'review.returned', worker: identity, candidate, summary: 'Reviewed by the fake harness.', findings: [], suggestions: [] });
     // What the harness says the task used is recorded with the result.
     assert.deepEqual(usage, name === 'Claude Code' ? { cost: 0.25, input: 1500, output: 300, cached: 20000 } : { cost: 0.003, input: 1000, output: 300, cached: 8000 });
-    // Who did the work is in the log and not in what the judge is given.
+    // Who did the work, and what it used, is in the log and not in what the judge is given.
     assert.equal(JSON.stringify(pendingDecision(run)).includes(identity.harness), false);
+    assert.equal(JSON.stringify(pendingDecision(run)).includes('"usage"') || JSON.stringify(pendingDecision(run)).includes('"cached"'), false);
   });
 
   test(`${name} is given the task, the changes and the form of the answer`, async () => {

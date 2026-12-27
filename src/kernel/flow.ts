@@ -101,6 +101,16 @@ export type EventOf<Events extends Record<string, Schema>> =
 /** The type a definition validates to. */
 export type Output<Definition extends Schema> = NonNullable<Definition['~standard']['types']>['output'];
 
+/**
+ * The fields of an event that its flow defined: the event without its type and without what the runtime records
+ * beside it, who performed the task and what the task used. A flow keeps a result with this, so nothing of the
+ * runtime's own reaches a worker or a judge by way of the flow.
+ */
+export function ownFields<Event extends { type: string; worker?: WorkerIdentity; usage?: Usage }>(event: Event): Omit<Event, 'type' | 'worker' | 'usage'> {
+  const { type: _, worker: __, usage: ___, ...fields } = event;
+  return fields;
+}
+
 /** The effects a flow can ask for. Spread into the actions of the statechart; the runtime performs them. */
 export const effects = {
   [TASK]: (_: unknown, _task: Task): void => {},

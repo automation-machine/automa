@@ -966,3 +966,18 @@ test('CHANGE-019: a log whose base moved onto the earlier candidate is refused',
 
   assert.equal(problems.some((each) => each.endsWith('the candidate that was brought up to date is not a commit on the base it names')), true, problems.join('; '));
 });
+
+test('CHANGE-003: what a worker used is recorded in the log and reaches no judge and no other worker', async () => {
+  const scene = changeScene({ policy: { acceptance: { mode: 'ask', judges: ['person'] } } });
+  await scene.steps({ planner: [plan()] });
+  const planRequest = JSON.stringify(pendingDecision(scene.run));
+  answerDecision(scene.run, ada('approve'));
+  await scene.steps({ implementer: [goodWork], reviewer: [fine] });
+
+  // The log has it, on the result of each task.
+  assert.deepEqual(eventsIn(scene.file)[2]?.usage, { cost: 0.5, input: 1000, output: 200, cached: null });
+  assert.deepEqual(eventsIn(scene.file).find((event) => event.type === 'review.returned')?.usage, { cost: 0.25, input: 900, output: 100, cached: 5000 });
+  for (const text of [planRequest, JSON.stringify(pendingDecision(scene.run)), JSON.stringify(scene.tasks.map((task) => task.inputs))]) {
+    assert.equal(text.includes('"usage"') || text.includes('"cached"'), false);
+  }
+});

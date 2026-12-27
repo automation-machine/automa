@@ -101,12 +101,19 @@ export function changeScene(options: { policy?: Record<string, unknown>; bare?: 
   let current: WorkerTask;
   const writes = writesChange(repository.directory, harness);
   const workers: Record<string, Worker> = {
-    planner: (task) => next<unknown>('planner', task),
+    // Each worker says what its task used, as a harness does. None of it may reach a judge or another worker.
+    planner: (task, context) => {
+      context.report?.({ cost: 0.5, input: 1000, output: 200, cached: null });
+      return next<unknown>('planner', task);
+    },
     implementer: (task, context) => {
       current = task;
       return writes(task, context);
     },
-    reviewer: (task) => next<(task: WorkerTask) => unknown>('reviewer', task)(task),
+    reviewer: (task, context) => {
+      context.report?.({ cost: 0.25, input: 900, output: 100, cached: 5000 });
+      return next<(task: WorkerTask) => unknown>('reviewer', task)(task);
+    },
   };
 
   // As when the file of the workers names the same agent for both roles.

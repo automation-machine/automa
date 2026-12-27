@@ -8,7 +8,7 @@ import { createHash } from 'node:crypto';
 import { assign, setup } from 'xstate';
 import { z } from 'zod';
 import type { DecisionRequest } from '../kernel/decision.ts';
-import { defineFlow, effects } from '../kernel/flow.ts';
+import { defineFlow, effects, ownFields } from '../kernel/flow.ts';
 import type { EventOf, Task, WorkerIdentity } from '../kernel/flow.ts';
 import {
   baseEffect, baseMoved, baseRecorded, changeIntegrated, discardEffect, integrateEffect, planChecked, planEffect,
@@ -302,7 +302,7 @@ const machine = setup({
   },
 }).createMachine({
   id: 'change',
-  version: '1',
+  version: '2',
   description: 'Takes a change from a request to an integrated result.',
   context: ({ input }) => ({
     input, base: '', branch: '', policy: unread, policyVersion: '', goals: [], vision: null, strategy: null, plan: null, checked: null,
@@ -355,7 +355,7 @@ const machine = setup({
           description: 'a plan in the form that was asked for',
           actions: assign(({ event }) => {
             if (event.type !== 'plan.proposed') return {};
-            const { type: _, worker: __, suggestions: ___, ...proposed } = event;
+            const { suggestions: _, ...proposed } = ownFields(event);
             return { plan: proposed, checked: null };
           }),
         },
@@ -480,8 +480,7 @@ const machine = setup({
             description: 'in order',
             actions: assign(({ event }) => {
               if (event.type !== 'work.verified') return {};
-              const { type: _, ...verified } = event;
-              return { verified, checks: null, review: null };
+              return { verified: ownFields(event), checks: null, review: null };
             }),
           },
           { guard: 'specsBroken', ...stop('The specs of the candidate do not hold, and a worker may not change a spec.'), description: 'the specs do not hold' },
@@ -501,8 +500,7 @@ const machine = setup({
             description: 'every check passed',
             actions: assign(({ event }) => {
               if (event.type !== 'checks.finished') return {};
-              const { type: _, ...finished } = event;
-              return { checks: finished };
+              return { checks: ownFields(event) };
             }),
           },
           { ...again, description: 'a check failed, rounds left' },
@@ -608,8 +606,7 @@ const machine = setup({
 
 function reviewOf(event: Event): z.infer<typeof review> | null {
   if (event.type !== 'review.returned') return null;
-  const { type: _, worker: __, ...returned } = event;
-  return returned;
+  return ownFields(event);
 }
 
 export const change = defineFlow({

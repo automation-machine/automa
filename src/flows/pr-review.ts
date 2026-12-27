@@ -5,7 +5,7 @@
 import { assign, setup } from 'xstate';
 import { z } from 'zod';
 import type { DecisionRequest } from '../kernel/decision.ts';
-import { defineFlow, effects } from '../kernel/flow.ts';
+import { defineFlow, effects, ownFields } from '../kernel/flow.ts';
 import type { EventOf, Task } from '../kernel/flow.ts';
 import { candidateEffect, candidateRecorded } from '../runtime/candidate.ts';
 import { check, checksEffect, checksFinished } from '../runtime/checks.ts';
@@ -188,7 +188,7 @@ const machine = setup({
   },
 }).createMachine({
   id: 'pr-review',
-  version: '9',
+  version: '10',
   description: 'Reviews a candidate against its base without changing it.',
   context: ({ input }) => ({
     input,
@@ -226,8 +226,7 @@ const machine = setup({
             target: 'reviewing',
             description: 'every check passed',
             actions: assign(({ event }) => {
-              const { type: _, ...finished } = event;
-              return { checks: finished };
+              return { checks: ownFields(event) };
             }),
           },
           { target: 'rejected', description: 'a required check failed' },
@@ -254,8 +253,7 @@ const machine = setup({
           target: 'deciding',
           description: 'a valid review of the candidate',
           actions: assign(({ event }) => {
-            const { type: _, worker: __, ...returned } = event;
-            return { review: returned };
+            return { review: ownFields(event) };
           }),
         },
         'task.failed': [

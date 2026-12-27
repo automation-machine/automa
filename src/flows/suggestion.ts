@@ -6,7 +6,7 @@
 import { assign, setup } from 'xstate';
 import { z } from 'zod';
 import type { DecisionRequest } from '../kernel/decision.ts';
-import { defineFlow, effects } from '../kernel/flow.ts';
+import { defineFlow, effects, ownFields } from '../kernel/flow.ts';
 import type { EventOf } from '../kernel/flow.ts';
 import { quoted } from '../render.ts';
 import { suggestionEffect, suggestionRead, suggestionUnavailable } from '../runtime/suggestions.ts';
@@ -101,8 +101,7 @@ const machine = setup({
           description: 'found, and not decided before',
           actions: assign(({ event }) => {
             if (event.type !== 'suggestion.read') return {};
-            const { type: _, ...read } = event;
-            return { suggestion: read };
+            return { suggestion: ownFields(event) };
           }),
         },
         'suggestion.unavailable': { target: 'stopped', description: 'not found, or decided before' },

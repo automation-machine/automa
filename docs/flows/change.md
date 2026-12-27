@@ -1,7 +1,7 @@
 <!-- Generated from src/flows/change.ts by `npm run docs`. Do not edit. -->
 # The change flow
 
-Takes a change from a request to an integrated result. Flow `change`, version 1.
+Takes a change from a request to an integrated result. Flow `change`, version 2.
 
 ```mermaid
 flowchart TB
