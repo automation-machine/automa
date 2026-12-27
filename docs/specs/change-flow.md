@@ -18,7 +18,7 @@ Given a plan that holds, when a judge is asked to approve it, then the request h
 
 ### CHANGE-004: A plan that names what the project does not have goes back
 
-Given a plan that names a goal, an acceptance criterion or a decision record the project does not have, when it is checked, then the planner is given what is wrong and no judge is asked. A plan that still does not hold when the attempts of the policy are used ends the run as stopped.
+Given a plan that names a goal, an acceptance criterion or a decision record the project does not have, when it is checked, then the planner is given what is wrong and no judge is asked. A plan that still does not hold when the attempts of the policy are used ends the run as stopped. A goal is named by its file among the goals, as the planner was given it, whatever letters the name has and whether or not it lies in a directory of its own.
 
 ### CHANGE-005: A plan that breaks the rules for acceptance IDs goes back
 
@@ -58,7 +58,7 @@ Given work that changes the vision, a goal, the strategy or a decision record, w
 
 ### CHANGE-014: A base that moved voids the acceptance
 
-Given an accepted result whose base branch has new commits, when the runtime integrates, then it brings the change up to date, the verification, the checks and the review run again on the new candidate, and a judge accepts that candidate before it is integrated.
+Given an accepted result whose base branch has new commits, when the runtime integrates, then it brings the change up to date, the verification, the checks and the review run again on the new candidate, and a judge accepts that candidate before it is integrated. The workers have their rounds again for it.
 
 ### CHANGE-015: A change that cannot be brought up to date is refused
 

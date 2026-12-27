@@ -843,3 +843,64 @@ test('CHANGE-009: a protected file in other capitals and small letters is protec
   // A file system that does not tell the letters apart writes over the protected file itself, under its own name.
   assert.match(String((eventsIn(scene.file)[6]?.issues as string[])[0]), /^The worker changed files it may not change: \.automa\/Workers\.json, docs\/specs\/export\.md$/i);
 });
+
+test('CHANGE-004: a goal is named as the project keeps it, with capitals or in a directory of its own', async () => {
+  const scene = changeScene();
+  scene.repository.write('docs/goals/GOAL_1.md', '# The first goal\n');
+  scene.repository.write('docs/goals/finance/close.md', '# Close the books\n');
+  scene.repository.commit('More goals');
+
+  await scene.steps({ planner: [plan({ goal: 'GOAL_1' })] });
+  assert.equal(evidenceOf(pendingDecision(scene.run)).goal.title, 'The first goal');
+  answerDecision(scene.run, ada('revise', 'The other goal.'));
+  await scene.steps({ planner: [plan({ goal: 'finance/close' })] });
+  assert.equal(evidenceOf(pendingDecision(scene.run)).goal.title, 'Close the books');
+
+  const out = changeScene({ policy: { attempts: 1 } });
+  await out.steps({ planner: [plan({ goal: '../vision' })] });
+  assert.equal(out.run.snapshot().value, 'stopped');
+});
+
+test('CHANGE-014: after the base moved, the workers have their rounds again', async () => {
+  const scene = changeScene({ policy: { attempts: 2, acceptance: { mode: 'ask', judges: ['person'] } } });
+  await approved(scene);
+  const better: Edit = (put) => put('export.mjs', 'export const lines = []; // no header\n');
+  // The one round the policy allows is used before the result is accepted.
+  await scene.steps({ implementer: [goodWork, better], reviewer: [faulty, fine] });
+  scene.repository.write('other.txt', 'someone else\n');
+  scene.repository.commit('Another change');
+  answerDecision(scene.run, ada('accept'));
+
+  // The review of the updated candidate reports a fault, and there is a round to correct it in.
+  await scene.steps({ reviewer: [faulty, fine], implementer: [(put) => put('export.mjs', 'export const lines = []; // none\n')] });
+
+  assert.equal(scene.run.snapshot().value, 'accepting');
+  assert.deepEqual(pendingDecision(scene.run)?.risks, []);
+});
+
+test('CHANGE-019: a log whose base moved onto the candidate itself is refused', async () => {
+  const scene = changeScene({ policy: { acceptance: { mode: 'ask', judges: ['person'] } } });
+  await approved(scene);
+  await scene.steps({ implementer: [goodWork], reviewer: [fine] });
+  scene.repository.write('other.txt', 'someone else\n');
+  const moved = scene.repository.commit('Another change');
+  answerDecision(scene.run, ada('accept'));
+  await scene.steps({ reviewer: [fine] });
+  answerDecision(scene.run, ada('accept'));
+  await scene.steps();
+  const { repository } = scene;
+  const log = readFileSync(scene.file, 'utf8');
+  const merged = eventsIn(scene.file).find((event) => event.type === 'base.moved')?.candidate as string;
+  const keep = (text: string) => {
+    writeFileSync(scene.file, text);
+    repository.git('add', '--force', '.automa/runs');
+    repository.commit('Keep the log');
+  };
+
+  keep(log);
+  assert.deepEqual(checkIntegration({ repository: repository.directory, flows, candidate: 'main', base: scene.base }).logs[0]?.problems.filter((each) => /Entry/.test(each)), []);
+
+  keep(log.split('\n').map((line) => (line.includes('"type":"base.moved"') ? line.replace(`"base":"${moved}"`, `"base":"${merged}"`) : line)).join('\n'));
+  const problems = checkIntegration({ repository: repository.directory, flows, candidate: 'main', base: scene.base }).logs[0]?.problems ?? [];
+  assert.equal(problems.some((each) => each.endsWith('the candidate that was brought up to date is not a commit on the base it names')), true, problems.join('; '));
+});

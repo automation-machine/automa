@@ -137,7 +137,8 @@ export function checkPlan(repository: string): Performer {
     let named: z.infer<typeof written> | null = null;
     if (goal !== null) {
       const path = `${GOALS_DIRECTORY}/${goal}.md`;
-      if (/^[a-z0-9-]+$/.test(goal) && has(repository, base, path)) {
+      // The name is that of a file among the goals, as the planner was given it. It cannot lead out of them.
+      if (/^[A-Za-z0-9_.-]+(\/[A-Za-z0-9_.-]+)*$/.test(goal) && !goal.split('/').includes('..') && goal !== 'README' && has(repository, base, path)) {
         const text = git(repository, ['cat-file', 'blob', `${base}:${path}`]);
         named = { id: goal, title: titleOf(text), text };
       } else {
@@ -423,6 +424,9 @@ function broughtUpToDate(repository: string, current: string, candidate: string,
     return { type: 'base.moved', base: current, candidate: null, reason: 'The base has changed the same lines as the change, and Git cannot bring the two together.' };
   }
   const merged = git(repository, ['commit-tree', tree, '-p', current, '-p', candidate, '-m', 'Bring the change up to date with its base']).trim();
+  // Someone who has the branch checked out to look at the work keeps the files they see, without the branch.
+  const where = worktreeOf(repository, `refs/heads/${branch}`);
+  if (where !== null) git(where, ['checkout', '--quiet', '--detach']);
   git(repository, ['update-ref', `refs/heads/${branch}`, merged]);
   return { type: 'base.moved', base: current, candidate: merged, reason: 'The base moved while the change was under way.' };
 }

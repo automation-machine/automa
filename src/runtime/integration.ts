@@ -100,7 +100,11 @@ function checkLog(
         base = event.base;
         return verifyBase(repository, policyPath, event);
       }
-      if (event.type === 'base.moved') base = event.base;
+      if (event.type === 'base.moved') {
+        const problems = verifyMoved(repository, event);
+        base = event.base;
+        if (problems.length > 0) return problems;
+      }
       if (event.type !== 'work.verified') return [];
       // A log that names another base than its run recorded could make every comparison below come out empty.
       return event.base === base ? verifyWork(repository, event, policy) : ['the base is not the one the run recorded'];
@@ -163,6 +167,18 @@ function verifyWork(repository: string, event: FlowEvent, policy: unknown): stri
     return problems;
   } catch {
     return ['the recorded commits cannot be read from the repository'];
+  }
+}
+
+/** A change that was brought up to date is a commit on top of the new base, and not the new base itself. */
+function verifyMoved(repository: string, event: FlowEvent): string[] {
+  const { base, candidate } = event;
+  if (candidate === null) return [];
+  try {
+    const [, ...parents] = git(repository, ['rev-list', '--parents', '-n', '1', String(candidate)]).trim().split(' ');
+    return candidate !== base && parents.includes(String(base)) ? [] : ['the candidate that was brought up to date is not a commit on the base it names'];
+  } catch {
+    return ['the commits of the base that moved cannot be read from the repository'];
   }
 }
 

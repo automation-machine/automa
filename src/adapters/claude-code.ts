@@ -17,7 +17,8 @@ export type ClaudeCodeOptions = {
 export function claudeCode(options: ClaudeCodeOptions = {}): Harness {
   const command = options.command ?? ['claude'];
   return {
-    identity: { name: options.name ?? 'claude-code', harness: 'claude-code', model: options.model ?? null },
+    // The effort is recorded with the model, as OpenCode has it in the name of the model, so two reviews can be told apart.
+    identity: { name: options.name ?? 'claude-code', harness: 'claude-code', model: options.effort === undefined ? (options.model ?? null) : `${options.model ?? ''}#${options.effort}` },
     async run({ prompt, form, directory, write, signal }) {
       if (write) throw new Error('The adapter for Claude Code cannot let an agent write yet');
       const args = [

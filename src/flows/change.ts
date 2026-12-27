@@ -579,8 +579,9 @@ const machine = setup({
           {
             guard: 'upToDate',
             target: 'verifying',
+            // The work was accepted, so the workers have their rounds again for what the new base brings.
             description: 'the base moved: the acceptance does not apply, and the checks and the review run again',
-            actions: assign(({ event }) => (event.type === 'base.moved' && event.candidate !== null ? { base: event.base, from: event.candidate, verified: null, checks: null, review: null } : {})),
+            actions: assign(({ event }) => (event.type === 'base.moved' && event.candidate !== null ? { base: event.base, from: event.candidate, verified: null, checks: null, review: null, rounds: 0 } : {})),
           },
           { ...stop('The base moved, and the change could not be brought up to date with it.'), description: 'the base moved, and the two cannot be brought together' },
         ],

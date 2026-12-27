@@ -45,7 +45,7 @@ async function review(harness: Harness, behavior = 'ok', change = feature, polic
 }
 
 for (const [name, harness, identity] of [
-  ['Claude Code', claude({ model: 'claude-sonnet-5-6' }), { name: 'claude-code', harness: 'claude-code', model: 'claude-sonnet-5-6' }],
+  ['Claude Code', claude({ model: 'claude-sonnet-5-6', effort: 'medium' }), { name: 'claude-code', harness: 'claude-code', model: 'claude-sonnet-5-6#medium' }],
   ['OpenCode', opencode(), { name: 'opencode', harness: 'opencode', model: 'openrouter/z-ai/glm-5.3' }],
 ] as const) {
   test(`${name} reviews a candidate, and the log names it as the worker`, async () => {
