@@ -92,7 +92,7 @@ export function runs(context: Context): number {
         request !== null ? `waits for a decision: ${request.title}`
         : run.snapshot().status === 'done' ? 'ended'
         : `has not ended, last event recorded ${lastEventAt(context.repository, name)}`;
-      context.print(`${run.id}  ${run.flow.machine.id}  ${JSON.stringify(run.snapshot().value)}  ${standing}`);
+      context.print(`${run.id}  ${run.flow.machine.id}  ${JSON.stringify(run.snapshot().value)}  ${standing}${costOf(context.repository, name)}`);
     } catch (error) {
       context.print(`${name}  cannot be read: ${messageOf(error)}`);
     }
@@ -257,6 +257,15 @@ function openRun(repository: string, name: string): Run {
   const known = Object.hasOwn(flows, flowId) ? flows[flowId] : undefined;
   if (known === undefined) throw new Error(`the run follows the flow "${flowId}", which Automa does not have`);
   return resumeRun(known.flow, openLog(file));
+}
+
+/** What the harnesses reported that the tasks of a run cost, when any reported it. */
+function costOf(repository: string, name: string): string {
+  const costs = readLog(join(repository, RUNS_DIRECTORY, `${name}.jsonl`)).entries.flatMap((entry) => {
+    const cost = (entry.event.usage as { cost?: unknown } | undefined)?.cost;
+    return typeof cost === 'number' ? [cost] : [];
+  });
+  return costs.length === 0 ? '' : `  reported cost $${costs.reduce((sum, cost) => sum + cost, 0).toFixed(2)}`;
 }
 
 /** When the last event of a run was recorded, in the time of this computer. */

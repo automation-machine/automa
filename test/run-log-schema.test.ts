@@ -107,6 +107,18 @@ test('an answer to a request without a recommendation is valid by the schema and
   assert.deepEqual(checkEvent(flow, unadvised.event), { ok: true, event: unadvised.event });
 });
 
+test('what a task used is valid by the schema and by the code, and only on the result of a task', () => {
+  const usage = { cost: 0.05, input: 1200, output: 300, cached: null };
+  const worker = { name: 'reviewer-1', harness: 'opencode', model: 'some/model' };
+  const failed = { seq: 1, at: answered.at, event: { type: 'task.failed', worker, usage, role: 'reviewer', reason: 'worker-failed', issues: ['It stopped.'] } };
+
+  assert.equal(valid(failed), true, JSON.stringify(valid.errors));
+  assert.deepEqual(checkEvent(flow, failed.event), { ok: true, event: { type: 'task.failed', role: 'reviewer', reason: 'worker-failed', issues: ['It stopped.'], worker, usage } });
+  assert.equal(checkEvent(flow, { ...failed.event, usage: { cost: -1, input: 0, output: 0, cached: 0 } }).ok, false);
+  assert.equal(valid({ ...failed, event: { ...failed.event, usage: { cost: -1, input: 0, output: 0, cached: 0 } } }), false);
+  assert.deepEqual(checkEvent(flow, { type: 'task.failed', usage, role: 'reviewer', reason: 'worker-failed', issues: [] }), { ok: false, issues: ['usage: only the result of a task has this field'] });
+});
+
 test('the example in the format document is a valid log', () => {
   const text = readFileSync(new URL('../docs/formats/run-log.md', import.meta.url), 'utf8');
   const example = /```json\n([\s\S]*?)```/.exec(text)?.[1] ?? '';

@@ -23,6 +23,10 @@ flowchart TB
 
 The steps around the harness are the same for every adapter and live in `src/runtime/workspace.ts`. An adapter only starts its harness and reads its answer.
 
+## A task that lets a worker write
+
+The same two adapters take a task with the permissions `read` and `write`. The steps around the harness are then those of [a worker that writes](change-flow.md#how-a-worker-writes): the runtime gives the agent a directory of its own, reads what it changed, and makes the commit. An adapter only gives its harness the tools that change files. Neither gives it a tool that runs a command, so the agent cannot run the tests; the runtime does.
+
 ## What is the same for every harness
 
 - **The prompt.** The objective of the task, its inputs, the changes of the candidate against its base, and the JSON Schema of the answer. The runtime writes the commit on the result, so the agent does not copy it ([DR-0008: Evidence is bound to what it was produced from](decisions/DR-0008-evidence-is-bound-to-what-it-was-produced-from.md)).
@@ -37,8 +41,8 @@ The steps around the harness are the same for every adapter and live in `src/run
 
 | Setting | Why |
 |---|---|
-| `--tools Read,Grep,Glob` | Only the tools that read exist for the session |
-| `--permission-mode dontAsk` | Nothing else is asked for or allowed |
+| `--tools Read,Grep,Glob` | Only the tools that read exist for the session. A task that lets a worker write also has `Edit` and `Write`, and still no tool that runs a command or reaches the network |
+| `--permission-mode dontAsk` | Nothing else is asked for or allowed. For a task that lets a worker write it is `acceptEdits`: a change to a file in the agent's directory is accepted, and one outside it would ask, which nobody answers |
 | `--setting-sources ""` and `--strict-mcp-config` | Neither the user's nor the candidate's own configuration is loaded |
 | `--no-session-persistence` | The session is not kept |
 | `--json-schema` | The answer comes back as data in the form the task asks for |
@@ -52,6 +56,7 @@ The steps around the harness are the same for every adapter and live in `src/run
 | Setting | Why |
 |---|---|
 | An agent `automa-read`, defined in an `opencode.json` beside the candidate's directory | The agent is denied everything and then allowed to read, glob and grep. The file is not in the candidate, so the comparison is not disturbed |
+| An agent `automa-write` in the same file, for a task that lets a worker write | It is also allowed `edit`, which covers writing and patching a file. A command, the network and a file outside the directory stay denied |
 | `--standalone` and `--archived` | The run uses a server of its own and stays out of the user's session list |
 | `--format json` | The answer is read from the events OpenCode writes |
 | `--model provider/model` | The model is always named; `#variant` selects a reasoning effort |
@@ -74,7 +79,6 @@ A policy chooses the host with `host`: `github`, or `local` for a file on the co
 
 ## What is not there yet
 
-- **A limit on cost.** Nothing limits what a review costs, and the cost a harness reports is not recorded.
+- **A limit on cost.** Nothing limits what a task costs. What a harness reports that a task used is recorded with its result ([the format of the log](formats/run-log.md#what-a-task-used)), and `automa runs` shows the sum for a run.
 - **Isolation.** The comparison shows that the directory is unchanged. It does not show what the agent did elsewhere on the machine.
-- **A worker that writes.** The runtime can give an agent a directory to change and commit the result itself ([the change flow](change-flow.md#how-a-worker-writes)). Both adapters still refuse such a task, because neither has been set up and tried with tools that write.
 - **A person in a worker role.**

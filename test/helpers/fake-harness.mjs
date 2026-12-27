@@ -23,6 +23,7 @@ if (process.env.FAKE_HARNESS_RECORD) {
 if (behavior === 'slow') await new Promise((resolve) => setTimeout(resolve, 60_000));
 if (behavior === 'writes') writeFileSync('value.txt', 'ok\n');
 if (behavior === 'adds') writeFileSync('.hidden-note', 'left behind\n');
+if (behavior === 'edits') writeFileSync('value.txt', 'fixed\n');
 if (behavior === 'crashes') {
   console.error('The harness could not reach its model');
   process.exit(3);
@@ -39,7 +40,7 @@ if (kind === 'claude') {
   } else if (behavior === 'text') {
     console.log(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: `Here it is:\n${JSON.stringify(review)}` }));
   } else {
-    console.log(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: '', structured_output: review }));
+    console.log(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: '', structured_output: review, total_cost_usd: 0.25, usage: { input_tokens: 1000, cache_creation_input_tokens: 500, cache_read_input_tokens: 20000, output_tokens: 300 } }));
   }
 } else {
   const text = (value) => console.log(JSON.stringify({ type: 'text', part: { type: 'text', text: value } }));
@@ -52,5 +53,6 @@ if (kind === 'claude') {
     text('Let me read the files first.');
     text('```json\n' + JSON.stringify(review, null, 2) + '\n```');
   }
-  console.log(JSON.stringify({ type: 'step_finish', part: { type: 'step-finish', reason: 'stop', cost: 0.001 } }));
+  console.log(JSON.stringify({ type: 'step_finish', part: { type: 'step-finish', reason: 'tool-calls', cost: 0.002, tokens: { input: 900, output: 40, reasoning: 60, cache: { read: 0, write: 0 } } } }));
+  console.log(JSON.stringify({ type: 'step_finish', part: { type: 'step-finish', reason: 'stop', cost: 0.001, tokens: { input: 100, output: 150, reasoning: 50, cache: { read: 8000, write: 0 } } } }));
 }

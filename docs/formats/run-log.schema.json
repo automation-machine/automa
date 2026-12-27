@@ -33,6 +33,9 @@
         },
         "worker": {
           "$ref": "#/$defs/worker"
+        },
+        "usage": {
+          "$ref": "#/$defs/usage"
         }
       }
     }
@@ -196,6 +199,9 @@
         },
         "worker": {
           "$ref": "#/$defs/worker"
+        },
+        "usage": {
+          "$ref": "#/$defs/usage"
         },
         "role": {
           "description": "The role the task was for.",
@@ -408,6 +414,39 @@
               "agent"
             ]
           }
+        }
+      }
+    },
+    "usage": {
+      "description": "What a task used, as the harness of the worker reported it. A value that was not reported is null. The runtime records it; it is not verified, and under a subscription the cost is not what was paid.",
+      "type": "object",
+      "required": [
+        "cost",
+        "input",
+        "output",
+        "cached"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "cost": {
+          "description": "The cost in US dollars.",
+          "type": ["number", "null"],
+          "minimum": 0
+        },
+        "input": {
+          "description": "The tokens that were read and not taken from a cache.",
+          "type": ["number", "null"],
+          "minimum": 0
+        },
+        "output": {
+          "description": "The tokens that were written, with those of the reasoning.",
+          "type": ["number", "null"],
+          "minimum": 0
+        },
+        "cached": {
+          "description": "The tokens that were read from a cache.",
+          "type": ["number", "null"],
+          "minimum": 0
         }
       }
     },

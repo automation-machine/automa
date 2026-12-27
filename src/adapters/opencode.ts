@@ -1,11 +1,21 @@
 // The adapter for OpenCode. It runs `opencode run` with an agent that may only
-// read, and takes the JSON object in the last text of the answer.
+// read, or one that may also change files when the task lets a worker write,
+// and takes the JSON object in the last text of the answer.
 import { existsSync, writeFileSync } from 'node:fs';
 import { delimiter, dirname, join } from 'node:path';
+import type { Usage } from '../kernel/flow.ts';
 import type { Harness } from '../runtime/workspace.ts';
 import { jsonIn, runProgram, tail } from './process.ts';
 
 const AGENT = 'automa-read';
+const WRITING_AGENT = 'automa-write';
+
+const reads = [
+  { action: '*', resource: '*', effect: 'deny' },
+  { action: 'read', resource: '*', effect: 'allow' },
+  { action: 'glob', resource: '*', effect: 'allow' },
+  { action: 'grep', resource: '*', effect: 'allow' },
+];
 
 /** The configuration that defines the agent. It lies beside the candidate, not in it. */
 const configuration = {
@@ -14,12 +24,13 @@ const configuration = {
     [AGENT]: {
       description: 'Reads files and answers. Changes nothing.',
       mode: 'primary',
-      permissions: [
-        { action: '*', resource: '*', effect: 'deny' },
-        { action: 'read', resource: '*', effect: 'allow' },
-        { action: 'glob', resource: '*', effect: 'allow' },
-        { action: 'grep', resource: '*', effect: 'allow' },
-      ],
+      permissions: reads,
+    },
+    [WRITING_AGENT]: {
+      description: 'Reads and changes files. Runs no command.',
+      mode: 'primary',
+      // `edit` covers writing and patching a file. A file outside the directory, a command and the network stay denied.
+      permissions: [...reads, { action: 'edit', resource: '*', effect: 'allow' }],
     },
   },
 };
@@ -36,25 +47,39 @@ export type OpenCodeOptions = {
 export function openCode(options: OpenCodeOptions): Harness {
   return {
     identity: { name: options.name ?? 'opencode', harness: 'opencode', model: options.model },
-    async run({ prompt, directory, root, write, signal }) {
-      if (write) throw new Error('The adapter for OpenCode cannot let an agent write yet');
+    async run({ prompt, directory, root, write, signal, report }) {
       writeFileSync(join(root, 'opencode.json'), JSON.stringify(configuration, null, 2));
-      const args = ['run', '--standalone', '--archived', '--format', 'json', '--agent', AGENT, '--model', options.model];
+      const args = ['run', '--standalone', '--archived', '--format', 'json', '--agent', write ? WRITING_AGENT : AGENT, '--model', options.model];
       const command = options.command ?? [program()];
       const { code, stdout, stderr } = await runProgram([...command, ...args], { cwd: directory, input: prompt, signal });
 
       // The output is one JSON object on each line. The answer is the last text.
       let answer: string | null = null;
+      // Each step of the session reports what it used, and the task used the sum.
+      const usage: Usage = { cost: null, input: null, output: null, cached: null };
+      const add = (name: keyof Usage, value: unknown) => {
+        if (typeof value === 'number' && Number.isFinite(value) && value >= 0) usage[name] = (usage[name] ?? 0) + value;
+      };
+      let failure: string | null = null;
       for (const line of stdout.split('\n')) {
-        let event: { type?: unknown; part?: { text?: unknown }; error?: unknown };
+        let event: { type?: unknown; part?: { text?: unknown; cost?: unknown; tokens?: { input?: unknown; output?: unknown; reasoning?: unknown; cache?: { read?: unknown } } }; error?: unknown };
         try {
           event = JSON.parse(line);
         } catch {
           continue;
         }
-        if (event.type === 'error') throw new Error(`OpenCode reported an error. ${tail(JSON.stringify(event.error ?? event))}`);
+        if (event.type === 'error') failure ??= `OpenCode reported an error. ${tail(JSON.stringify(event.error ?? event))}`;
+        if (event.type === 'step_finish') {
+          add('cost', event.part?.cost);
+          add('input', event.part?.tokens?.input);
+          add('output', event.part?.tokens?.output);
+          add('output', event.part?.tokens?.reasoning);
+          add('cached', event.part?.tokens?.cache?.read);
+        }
         if (event.type === 'text' && typeof event.part?.text === 'string') answer = event.part.text;
       }
+      report?.(usage);
+      if (failure !== null) throw new Error(failure);
       if (code !== 0 || answer === null) throw new Error(`OpenCode gave no answer (exit code ${code}). ${tail(stderr || stdout)}`);
       return jsonIn(answer);
     },

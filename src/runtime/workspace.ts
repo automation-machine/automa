@@ -7,7 +7,7 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { WorkerIdentity } from '../kernel/flow.ts';
+import type { Usage, WorkerIdentity } from '../kernel/flow.ts';
 import type { Worker, WorkerTask } from '../kernel/runner.ts';
 import { exportCommit, holdsCommit } from './git.ts';
 import { diffOf } from './runs.ts';
@@ -27,6 +27,8 @@ export type HarnessRequest = {
   /** Whether the agent may change the files of the directory. It may always read them, and never do more. */
   write: boolean;
   signal: AbortSignal;
+  /** Says what the harness reported that the task used. */
+  report?: ((usage: Usage) => void) | undefined;
 };
 
 /** An agent harness as the runtime uses it. An adapter makes one. */
@@ -38,7 +40,7 @@ export type Harness = {
 
 /** Makes a worker that performs a read-only task on the candidate the task names in its inputs. */
 export function readsCandidate(repository: string, harness: Harness): Worker {
-  const worker = async (task: WorkerTask, { signal }: { signal: AbortSignal }): Promise<unknown> => {
+  const worker = async (task: WorkerTask, { signal, report }: { signal: AbortSignal; report?: (usage: Usage) => void }): Promise<unknown> => {
     const { candidate, base } = task.inputs;
     if (typeof candidate !== 'string' || typeof base !== 'string') throw new Error('The task names no candidate and base to read');
     if (task.permissions.length !== 1 || task.permissions[0] !== 'read') {
@@ -55,7 +57,7 @@ export function readsCandidate(repository: string, harness: Harness): Worker {
         ...(candidate === base ? [] : ['', 'The changes of the candidate against its base:', '```diff', changes(repository, base, candidate).trimEnd(), '```']),
         ...earlier.lines,
       ]);
-      const result = await harness.run({ prompt, form: task.form, directory, root, write: false, signal });
+      const result = await harness.run({ prompt, form: task.form, directory, root, write: false, signal, report });
       if (!holdsCommit(repository, candidate, root, directory)) {
         throw new Error('The worker changed files in a task that only let it read');
       }

@@ -54,6 +54,19 @@ The result of a task, and a failed task, carry `worker`: who performed it. The r
 | `harness` | What runs it, such as `claude-code`, `opencode` or `simulated` |
 | `model` | The model it uses, or `null` when it has none or the harness chooses |
 
+## What a task used
+
+The result of a task, and a failed task, can carry `usage`: what the harness of the worker reported that the task used. The runtime sets the field when the harness reports anything; a flow cannot define it. It is there so that a project can see what its runs cost and compare workers ([the goal of measuring a setup](../goals/a-project-can-measure-and-improve-its-setup.md)).
+
+| Field of `usage` | Meaning |
+|---|---|
+| `cost` | The cost in US dollars, or `null` when the harness reported none |
+| `input` | The tokens that were read and not taken from a cache, or `null` |
+| `output` | The tokens that were written, with those of the reasoning, or `null` |
+| `cached` | The tokens that were read from a cache, or `null` |
+
+The numbers are what the harness says and are not verified. Under a subscription the cost is what the same use would cost by the token, not what was paid. Added on December 27, 2026 within format 2: an earlier runtime refuses an event with the field, so no reader misreads it.
+
 ## A judge's answer
 
 The runtime records `decision.answered` when a judge, or the policy, answers a decision request.

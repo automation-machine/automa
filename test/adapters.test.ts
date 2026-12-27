@@ -13,6 +13,8 @@ import { jsonIn } from '../src/adapters/process.ts';
 import { pendingDecision } from '../src/kernel/run.ts';
 import type { Harness } from '../src/runtime/workspace.ts';
 import { readsCandidate } from '../src/runtime/workspace.ts';
+import { writesChange } from '../src/runtime/writing.ts';
+import { newRepository } from './helpers/repository.ts';
 import { broken, eventsIn, feature, scene, typesIn } from './helpers/scene.ts';
 
 const fake = [process.execPath, fileURLToPath(new URL('./helpers/fake-harness.mjs', import.meta.url))];
@@ -53,7 +55,10 @@ for (const [name, harness, identity] of [
 
     assert.equal(status, 'waiting');
     assert.equal(run.snapshot().value, 'deciding');
-    assert.deepEqual(eventsIn(file)[3], { type: 'review.returned', worker: identity, candidate, summary: 'Reviewed by the fake harness.', findings: [], suggestions: [] });
+    const { usage, ...returned } = (eventsIn(file)[3] ?? {}) as Record<string, unknown>;
+    assert.deepEqual(returned, { type: 'review.returned', worker: identity, candidate, summary: 'Reviewed by the fake harness.', findings: [], suggestions: [] });
+    // What the harness says the task used is recorded with the result.
+    assert.deepEqual(usage, name === 'Claude Code' ? { cost: 0.25, input: 1500, output: 300, cached: 20000 } : { cost: 0.003, input: 1000, output: 300, cached: 8000 });
     // Who did the work is in the log and not in what the judge is given.
     assert.equal(JSON.stringify(pendingDecision(run)).includes(identity.harness), false);
   });
@@ -86,7 +91,8 @@ for (const [name, harness, identity] of [
       const { file, run } = await review(harness, behavior, broken, { attempts: 1, checks: [] });
 
       assert.equal(run.snapshot().value, 'stopped');
-      assert.deepEqual(eventsIn(file)[3], {
+      const { usage: _, ...failed } = (eventsIn(file)[3] ?? {}) as Record<string, unknown>;
+      assert.deepEqual(failed, {
         type: 'task.failed',
         worker: identity,
         role: 'reviewer',
@@ -222,3 +228,41 @@ test('SUGGEST-012: a reviewer is given the suggestions made before, and an answe
   const failed = eventsIn(`${made.repository.directory}/.automa/runs/${other.run.id}.jsonl`)[3];
   assert.deepEqual(failed?.issues, ['The answer says that a suggestion repeats "abcdef12:3.1", which no earlier suggestion is named']);
 });
+
+// A task that lets a worker write, through each adapter.
+for (const [name, harness] of [['Claude Code', claude()], ['OpenCode', opencode()]] as const) {
+  test(`${name} is given tools that change files and none that runs a command, and the runtime commits what it changed`, async () => {
+    const repository = newRepository(null);
+    const from = repository.git('rev-parse', 'HEAD');
+    const record = behave('edits');
+    const task = {
+      role: 'implementer', objective: 'Make value.txt say fixed.', inputs: { from, branch: 'automa/trial', title: 'Fix the value', protected: [] },
+      permissions: ['read', 'write'], binding: {}, timeoutMs: 30_000, result: 'work.returned', form: { type: 'object', properties: { summary: {} } },
+    };
+    let used: unknown = null;
+
+    const result = (await writesChange(repository.directory, harness)(task, { signal: new AbortController().signal, report: (usage) => (used = usage) })) as { commit: string; files: string[] };
+
+    assert.deepEqual(result.files, ['value.txt']);
+    assert.equal(repository.git('show', `${result.commit}:value.txt`), 'fixed');
+    assert.equal(repository.git('rev-parse', 'automa/trial'), result.commit);
+    assert.notEqual(used, null);
+    const { args, configuration, prompt } = record();
+    assert.match(prompt, /You may read and change them, and add and remove files\. You may not run commands or use the network\./);
+    if (name === 'Claude Code') {
+      const after = (flag: string) => args[args.indexOf(flag) + 1];
+      assert.equal(after('--tools'), 'Read,Grep,Glob,Edit,Write');
+      assert.equal(after('--permission-mode'), 'acceptEdits');
+      assert.equal(args.includes('--dangerously-skip-permissions') || args.join(' ').includes('Bash'), false);
+    } else {
+      assert.equal(args[args.indexOf('--agent') + 1], 'automa-write');
+      assert.deepEqual(configuration?.agents['automa-write']?.permissions, [
+        { action: '*', resource: '*', effect: 'deny' },
+        { action: 'read', resource: '*', effect: 'allow' },
+        { action: 'glob', resource: '*', effect: 'allow' },
+        { action: 'grep', resource: '*', effect: 'allow' },
+        { action: 'edit', resource: '*', effect: 'allow' },
+      ]);
+    }
+  });
+}

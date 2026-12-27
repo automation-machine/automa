@@ -64,7 +64,7 @@ test('the runs are listed with where each stands, and the request can be shown a
   lines.length = 0;
 
   assert.equal(runs(context), 0);
-  assert.match(text(), /^[0-9a-f-]{36}  pr-review  "deciding"  waits for a decision: Approve the review of change$/);
+  assert.match(text(), /^[0-9a-f-]{36}  pr-review  "deciding"  waits for a decision: Approve the review of change  reported cost \$0\.25$/);
 
   lines.length = 0;
   assert.equal(show(context, undefined), 0);

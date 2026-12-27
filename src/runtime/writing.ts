@@ -7,6 +7,7 @@
 import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { Usage } from '../kernel/flow.ts';
 import type { Worker, WorkerTask } from '../kernel/runner.ts';
 import { execFileSync } from 'node:child_process';
 import { exportCommit, git, resolveCommit } from './git.ts';
@@ -26,7 +27,7 @@ export const WORK_BRANCHES = 'automa/';
  * is the worker's answer with `commit` and `files` written by the runtime.
  */
 export function writesChange(repository: string, harness: Harness): Worker {
-  const worker = async (task: WorkerTask, { signal }: { signal: AbortSignal }): Promise<unknown> => {
+  const worker = async (task: WorkerTask, { signal, report }: { signal: AbortSignal; report?: (usage: Usage) => void }): Promise<unknown> => {
     const { from, branch, title } = task.inputs;
     const kept = task.inputs.protected ?? [];
     if (typeof from !== 'string' || typeof branch !== 'string' || typeof title !== 'string' || title.trim() === '') {
@@ -54,7 +55,7 @@ export function writesChange(repository: string, harness: Harness): Worker {
       rules.push(...earlier.lines);
       // The runtime states the commit and the files itself, so the worker is not asked for them.
       const asked = { ...task, form: withoutFields(task.form, ['commit', 'files']) };
-      const answer = await harness.run({ prompt: promptFor(asked, rules), form: asked.form, directory, root, write: true, signal });
+      const answer = await harness.run({ prompt: promptFor(asked, rules), form: asked.form, directory, root, write: true, signal, report });
       if (signal.aborted) throw new Error('The worker was stopped before it was done');
       if (typeof answer !== 'object' || answer === null || Array.isArray(answer)) throw new Error('The answer is not an object');
       earlier.check(answer);

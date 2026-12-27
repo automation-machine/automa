@@ -67,6 +67,8 @@ A state that asks for nothing waits for an event from outside.
 | `timeoutMs` | How long the worker may take, counted while the computer is awake. When the time is up, the runtime tells the worker to stop and records a failed task |
 | `result` | The event that a valid result becomes |
 
+With the result, the runtime records who performed the task and, when the worker's harness reported it, what the task used: the cost and the tokens.
+
 The worker also receives `form`: the JSON Schema its result must have. It is the definition of that event without the fields of `binding`, which the runtime fills in. A worker gets a copy of the task, so it cannot change what the runtime holds.
 
 ## A result

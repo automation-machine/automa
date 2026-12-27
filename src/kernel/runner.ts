@@ -3,7 +3,7 @@
 // the event the task named only when it is valid by that event's definition.
 import { DECISION } from './decision.ts';
 import { checkEvent, eventSchemas, readTask, TASK, TASK_FAILED } from './flow.ts';
-import type { Task, TaskFailed, WorkerIdentity } from './flow.ts';
+import type { Task, TaskFailed, Usage, WorkerIdentity } from './flow.ts';
 import { limitAwake } from './limit.ts';
 import type { FlowEvent } from './log.ts';
 import { answerDecision, EventRefused, pendingDecision } from './run.ts';
@@ -15,9 +15,10 @@ export type WorkerTask = Task & { form: Record<string, unknown> | null };
 /**
  * Whoever performs a task: a person, an agent in any harness, or a program.
  * `signal` is aborted when the task has run out of time. `identity` says who
- * the worker is, for the record.
+ * the worker is, for the record. With `report` a worker says what the task
+ * used, and the runtime records it with the result, also when the task failed.
  */
-export type Worker = ((task: WorkerTask, context: { signal: AbortSignal }) => unknown) & { identity?: WorkerIdentity };
+export type Worker = ((task: WorkerTask, context: { signal: AbortSignal; report?: (usage: Usage) => void }) => unknown) & { identity?: WorkerIdentity };
 
 /**
  * Trusted code of the runtime that performs one effect, such as running the
@@ -91,8 +92,10 @@ export async function runSteps(run: Run, options: RunnerOptions): Promise<'done'
 
 async function performTask(run: Run, task: Task, worker: Worker): Promise<void> {
   const identity: WorkerIdentity = worker.identity ?? { name: task.role, harness: 'function', model: null };
+  let usage: Usage | undefined;
+  const used = () => (usage === undefined ? {} : { usage });
   const failed = (reason: TaskFailed['reason'], issues: string[]) =>
-    run.record({ type: TASK_FAILED, worker: identity, role: task.role, reason, issues });
+    run.record({ type: TASK_FAILED, worker: identity, ...used(), role: task.role, reason, issues });
 
   let result: unknown;
   const limit = new AbortController();
@@ -105,7 +108,7 @@ async function performTask(run: Run, task: Task, worker: Worker): Promise<void> 
       });
     });
     const given = { ...structuredClone(task), form: formOf(eventSchemas(run.flow)[task.result] ?? null, Object.keys(task.binding)) };
-    result = await Promise.race([Promise.resolve().then(() => worker(given, { signal: limit.signal })), outOfTime]);
+    result = await Promise.race([Promise.resolve().then(() => worker(given, { signal: limit.signal, report: (reported) => (usage = reported) })), outOfTime]);
   } catch (error) {
     failed('worker-failed', [error instanceof Error ? error.message : String(error)]);
     return;
@@ -128,7 +131,7 @@ async function performTask(run: Run, task: Task, worker: Worker): Promise<void> 
     return;
   }
   // The task names the event, and the runtime names the worker. A worker cannot choose either.
-  const checked = checkEvent(run.flow, { ...stated, ...task.binding, type: task.result, worker: identity });
+  const checked = checkEvent(run.flow, { ...stated, ...task.binding, type: task.result, worker: identity, ...used() });
   if (!checked.ok) {
     failed('invalid-result', checked.issues);
     return;
