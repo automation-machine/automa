@@ -2,7 +2,6 @@
 // changed. The runtime records the candidate and the policy of the base and
 // runs the required checks, a reviewer reviews with their results at hand, and
 // a judge decides.
-import { matchesGlob } from 'node:path/posix';
 import { assign, setup } from 'xstate';
 import { z } from 'zod';
 import type { DecisionRequest } from '../kernel/decision.ts';
@@ -11,6 +10,7 @@ import type { EventOf, Task } from '../kernel/flow.ts';
 import { candidateEffect, candidateRecorded } from '../runtime/candidate.ts';
 import { check, checksEffect, checksFinished } from '../runtime/checks.ts';
 import { decisionPublished, publishEffect } from '../runtime/host.ts';
+import { matchesPath } from '../runtime/runs.ts';
 import { suggestions } from '../runtime/suggestions.ts';
 
 /** Where a project keeps the policy of this flow. */
@@ -106,7 +106,7 @@ function risks(context: Context): string[] {
   const found: string[] = [];
   const faults = faultsIn(context);
   if (faults > 0) found.push(`The review reports ${faults} ${faults === 1 ? 'fault' : 'faults'}.`);
-  const basis = context.files.filter((file) => context.policy.testBasis.some((pattern) => matchesGlob(file, pattern)));
+  const basis = context.files.filter((file) => context.policy.testBasis.some((pattern) => matchesPath(file, pattern)));
   if (basis.length > 0) found.push(`The candidate changes the test basis, so the checks may prove less than before: ${basis.join(', ')}.`);
   if (context.files.includes(POLICY_PATH)) {
     found.push('The candidate changes the policy of this flow. This run follows the policy of the base.');

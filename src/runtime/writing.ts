@@ -7,12 +7,10 @@
 import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-// The paths of Git have forward slashes on every machine.
-import { matchesGlob } from 'node:path/posix';
 import type { Worker, WorkerTask } from '../kernel/runner.ts';
 import { execFileSync } from 'node:child_process';
 import { exportCommit, git, resolveCommit } from './git.ts';
-import { RUNS_DIRECTORY } from './runs.ts';
+import { matchesPath, RUNS_DIRECTORY } from './runs.ts';
 import { earlierSuggestions, promptFor } from './workspace.ts';
 import type { Harness } from './workspace.ts';
 
@@ -76,7 +74,8 @@ export function writesChange(repository: string, harness: Harness): Worker {
       const files = changed.map(({ path }) => path);
       // A file where the directory of the logs belongs would keep every later run from being recorded.
       const always = [`${RUNS_DIRECTORY}/**`, RUNS_DIRECTORY, RUNS_DIRECTORY.slice(0, RUNS_DIRECTORY.indexOf('/'))];
-      const refused = files.filter((file) => [...always, ...kept].some((pattern) => matchesGlob(file, pattern)));
+      // On a file system that does not tell capitals from small letters, `.automa/Runs` is the directory of the logs.
+      const refused = files.filter((file) => always.some((pattern) => matchesPath(file.toLowerCase(), pattern)) || kept.some((pattern) => matchesPath(file, pattern)));
       if (refused.length > 0) throw new Error(`The worker changed files it may not change: ${refused.join(', ')}`);
 
       const commit = git(repository, ['commit-tree', tree, '-p', start, '-m', title.trim()]).trim();

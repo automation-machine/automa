@@ -92,13 +92,18 @@ function checkLog(
     // What a log says about the repository is compared with the repository, whichever flow recorded it and
     // whether or not the log replays. The policy a change was verified under is the one its run recorded last.
     let policy: unknown = null;
+    let base: unknown = null;
     const verify = (event: FlowEvent): string[] => {
       if (event.type === 'candidate.recorded') return verifyCandidate(repository, policyPath, event);
       if (event.type === 'base.recorded') {
         policy = event.policy;
+        base = event.base;
         return verifyBase(repository, policyPath, event);
       }
-      return event.type === 'work.verified' ? verifyWork(repository, event, policy) : [];
+      if (event.type === 'base.moved') base = event.base;
+      if (event.type !== 'work.verified') return [];
+      // A log that names another base than its run recorded could make every comparison below come out empty.
+      return event.base === base ? verifyWork(repository, event, policy) : ['the base is not the one the run recorded'];
     };
     const recorded = entries.flatMap((entry) => verify(entry.event).map((problem) => `Entry ${entry.seq}: ${problem}`));
     return { problems: [...check.problems, ...recorded], binding: check.binding };

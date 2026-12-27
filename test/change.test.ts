@@ -460,6 +460,9 @@ test('CHANGE-019: the integration check compares what the log of a change says a
     assert.equal(tampered.accepted, null);
     assert.equal((tampered.logs[0]?.problems ?? []).some((each) => each.endsWith(problem)), true, `${problem}: ${tampered.logs[0]?.problems.join('; ')}`);
   }
+  // A log whose verified work names another base than the run recorded, so that every list would compare as empty.
+  commitLog(log.split('\n').map((line) => (line.includes('"type":"work.verified"') ? line.replace(`"base":"${scene.base}"`, `"base":"${repository.git('rev-parse', 'main')}"`) : line)).join('\n'));
+  assert.equal(check().logs[0]?.problems.some((each) => each.endsWith('the base is not the one the run recorded')), true);
 });
 
 test('CHANGE-020: a change that alters or removes a test the base had, or the test basis, is accepted by a person; a test it adds is not a risk', async () => {
@@ -776,4 +779,16 @@ test('CHANGE-001: a change is not integrated into a branch the runtime made for 
   const other = startRun(change, openLog(newRunLog(scene.repository.directory).file), { request: 'Anything.', base: 'automa/another' });
 
   await assert.rejects(runSteps(other, { workers: {}, performers: performers(scene.repository.directory, {}) }), /is a branch the runtime makes for a change/);
+});
+
+test('CHANGE-005: the rules for acceptance IDs are checked also when a spec of the base cannot be read', async () => {
+  const scene = changeScene({ policy: { attempts: 1 } });
+  scene.repository.write('docs/specs/broken.md', '# Broken\n\nNo criteria here.\n');
+  scene.repository.commit('A spec that breaks the format');
+  const [criterion] = plan().criteria;
+
+  await scene.steps({ planner: [plan({ criteria: [{ ...criterion, id: 'EXPORT-001' }] })] });
+
+  assert.equal(scene.run.snapshot().value, 'stopped');
+  assert.match((eventsIn(scene.file)[3]?.problems as string[]).join('\n'), /EXPORT-001/);
 });

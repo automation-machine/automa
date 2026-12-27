@@ -22,7 +22,7 @@ Given a plan that names a goal, an acceptance criterion or a decision record the
 
 ### CHANGE-005: A plan that breaks the rules for acceptance IDs goes back
 
-Given a plan whose acceptance ID is taken, is not above the earlier numbers, or has a prefix that does not belong to its spec, when it is checked, then it goes back like any plan that does not hold. So does a plan whose criterion would not be read from the spec as the plan states it, or whose text would add a criterion or a section the plan does not list.
+Given a plan whose acceptance ID is taken, is not above the earlier numbers, or has a prefix that does not belong to its spec, when it is checked, then it goes back like any plan that does not hold. The rules are checked also when a spec the base already had cannot be read. So does a plan whose criterion would not be read from the spec as the plan states it, or whose text would add a criterion or a section the plan does not list.
 
 ### CHANGE-006: A project without a vision and goals can use the flow
 
@@ -78,7 +78,7 @@ Given an accepted result and a base on which the policy of the flow changed mean
 
 ### CHANGE-019: The integration check verifies the log of a change
 
-Given the log of a change in the candidate, when the integration check runs, then what the log says about the policy, the commits, the files, the content, and the tests, the test basis, the setup and the framing documents that the candidate changes is compared with the repository, and a log that says otherwise does not let the candidate be integrated. The check names the base as it was before the change, and a change that altered the policy and was accepted by a person passes it.
+Given the log of a change in the candidate, when the integration check runs, then what the log says about the policy, the commits, the files, the content, and the tests, the test basis, the setup and the framing documents that the candidate changes is compared with the repository, and a log that says otherwise, or that names another base than its run recorded, does not let the candidate be integrated. The check names the base as it was before the change, and a change that altered the policy and was accepted by a person passes it.
 
 ### CHANGE-020: A change that can weaken the checks asks a person
 

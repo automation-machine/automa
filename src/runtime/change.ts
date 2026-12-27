@@ -6,13 +6,12 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { matchesGlob } from 'node:path/posix';
 import { execFileSync } from 'node:child_process';
 import { z } from 'zod';
 import type { Performer } from '../kernel/runner.ts';
 import { readPolicy } from './candidate.ts';
 import { git, resolveCommit } from './git.ts';
-import { changedFiles, commitsOf, contentOf } from './runs.ts';
+import { changedFiles, commitsOf, contentOf, matchesPath } from './runs.ts';
 import { checkSpecChange, checkSpecs, linkTests, parseSpec, SPECS_DIRECTORY } from './specs.ts';
 import type { Spec } from './specs.ts';
 import { removeWork, WORK_BRANCHES, worktreeOf } from './writing.ts';
@@ -157,7 +156,10 @@ export function checkPlan(repository: string): Performer {
     const after = specsWith(repository, base, criteria);
     // What is wrong with the specs of the base already is not this plan's to answer for.
     const old = new Set([...before.problems, ...checkSpecs(before.specs)]);
-    const found = [...after.problems, ...(after.problems.length > 0 ? [] : [...checkSpecs(after.specs), ...checkSpecChange(before.specs, after.specs)])];
+    // A spec that could not be read is reported alone. One the base already had so does not stop the rules for
+    // acceptance IDs from being checked.
+    const unread = after.problems.filter((problem) => !old.has(problem));
+    const found = unread.length > 0 ? unread : [...checkSpecs(after.specs), ...checkSpecChange(before.specs, after.specs)];
     problems.push(...found.filter((problem) => !old.has(problem)));
     // The specs must gain exactly what the plan lists, read back as it was written. A text with a heading of
     // its own could otherwise add a criterion or a section that no judge was shown.
@@ -300,7 +302,8 @@ export function verifyWork(repository: string): Performer {
     const after = specsAt(repository, candidate);
     // What is wrong with the base already is not this change's to settle: a worker often cannot correct it.
     const old = new Set([...before.problems, ...checkSpecs(before.specs), ...linkOf(repository, base, before.specs, tests).problems]);
-    const specProblems = [...after.problems, ...(after.problems.length > 0 ? [] : [...checkSpecs(after.specs), ...checkSpecChange(before.specs, after.specs)])].filter((problem) => !old.has(problem));
+    const unread = after.problems.filter((problem) => !old.has(problem));
+    const specProblems = (unread.length > 0 ? unread : [...checkSpecs(after.specs), ...checkSpecChange(before.specs, after.specs)]).filter((problem) => !old.has(problem));
     const link = linkOf(repository, candidate, after.specs, tests);
     const linkProblems = [
       ...added.filter((id) => (link.tested.get(id) ?? []).length === 0).map((id) => `${id}: no test names this criterion`),
@@ -324,7 +327,7 @@ export function verifyWork(repository: string): Performer {
 
 function linkOf(repository: string, commit: string, specs: Spec[], tests: string[]) {
   const all = git(repository, ['ls-tree', '-r', '-z', '--name-only', commit]).split('\0').filter(Boolean);
-  const testFiles = all.filter((path) => tests.some((pattern) => matchesGlob(path, pattern))).map((path) => ({ path, text: git(repository, ['cat-file', 'blob', `${commit}:${path}`]) }));
+  const testFiles = all.filter((path) => tests.some((pattern) => matchesPath(path, pattern))).map((path) => ({ path, text: git(repository, ['cat-file', 'blob', `${commit}:${path}`]) }));
   return linkTests(specs, testFiles);
 }
 
@@ -332,7 +335,7 @@ function linkOf(repository: string, commit: string, specs: Spec[], tests: string
 export function classify(repository: string, base: string, changed: string[], patterns: { tests: string[]; testBasis: string[]; setup: string[] }) {
   // A test that was there before can be made to prove less. A new one cannot take anything away.
   const existed = new Set(git(repository, ['ls-tree', '-r', '-z', '--name-only', base]).split('\0').filter(Boolean));
-  const among = (globs: string[]) => changed.filter((path) => globs.some((pattern) => matchesGlob(path, pattern)));
+  const among = (globs: string[]) => changed.filter((path) => globs.some((pattern) => matchesPath(path, pattern)));
   return {
     weakened: among(patterns.tests).filter((path) => existed.has(path)),
     testBasis: among(patterns.testBasis),

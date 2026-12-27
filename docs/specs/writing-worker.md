@@ -14,11 +14,11 @@ Given a worker that changed, added and removed files, when it is done, then the 
 
 ### WRITE-003: A change to a protected file is refused
 
-Given a task that names files the worker may not change, when the worker changes, adds or removes one of them, then the task fails with the files named and nothing is committed.
+Given a task that names files the worker may not change, when the worker changes, adds or removes one of them, then the task fails with the files named and nothing is committed. A file whose name starts with a dot is protected like any other.
 
 ### WRITE-004: The logs of runs are always protected
 
-Given any task that lets a worker write, when the worker changes a file under `.automa/runs/`, or puts a file where that directory or `.automa` belongs, then the task fails and nothing is committed.
+Given any task that lets a worker write, when the worker changes a file under `.automa/runs/`, or puts a file where that directory or `.automa` belongs, then the task fails and nothing is committed. The same holds for those names in other capitals and small letters, which some file systems read as the same.
 
 ### WRITE-005: A worker that changes nothing has failed
 

@@ -6,10 +6,21 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { matchesGlob } from 'node:path/posix';
 import { git } from './git.ts';
 
 /** The directory of the logs, from the root of the repository. */
 export const RUNS_DIRECTORY = '.automa/runs';
+
+/**
+ * Says whether a path of the repository is covered by a glob pattern of a policy or a task. A name that starts
+ * with a dot is a name like any other here: the matcher of Node leaves such a name out of `*` and `**`, and a
+ * protected directory would then not protect a hidden file in it.
+ */
+export function matchesPath(path: string, pattern: string): boolean {
+  const plain = (text: string) => text.split('/').map((part) => (part.startsWith('.') ? `\u0001${part.slice(1)}` : part)).join('/');
+  return matchesGlob(plain(path), plain(pattern));
+}
 
 /** The identifier and the log file of a new run in a repository. */
 export function newRunLog(repository: string): { id: string; file: string } {

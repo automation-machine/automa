@@ -260,7 +260,8 @@ test('WRITE-008: a symbolic link is refused, so nothing outside the directory is
 test('WRITE-008: a link and a repository inside the repository that the commit already holds are left as they are', async () => {
   const { repository, perform } = setting();
   const inner = '1234567890123456789012345678901234567890';
-  const target = repository.git('hash-object', '-w', '--stdin');
+  // The link points at a file of the commit. A link without a target cannot be written out on every system.
+  const target = execFileSync('git', ['hash-object', '-w', '--stdin'], { cwd: repository.directory, input: 'value.txt', encoding: 'utf8' }).trim();
   repository.git('update-index', '--add', '--cacheinfo', `160000,${inner},vendor/lib`);
   repository.git('update-index', '--add', '--cacheinfo', `120000,${target},link.txt`);
   repository.git('commit', '--quiet', '--message', 'Add a submodule and a link');
@@ -338,4 +339,29 @@ test('SUGGEST-012: a worker that writes is given the suggestions made before, an
 
   await assert.rejects(perform(harness, asked), /says that a suggestion repeats "abcdef12:3\.1", which no earlier suggestion is named/);
   assert.match(harness.requests[0]?.prompt ?? '', /The suggestions made before, with how often each was made and what was decided\./);
+});
+
+test('WRITE-003: a protected directory protects a hidden file in it too', async () => {
+  const { perform, branch } = setting();
+  const harness = agent(({ directory }) => {
+    put(directory, 'value.txt', 'fixed\n');
+    put(directory, 'docs/specs/.hidden.md', '# Hidden\n');
+  });
+
+  await assert.rejects(perform(harness), /changed files it may not change: docs\/specs\/\.hidden\.md$/);
+  assert.equal(branch(), null);
+});
+
+test('WRITE-004: a hidden file among the logs, and the directory of the logs in other letters, are protected as well', async () => {
+  for (const path of ['.automa/runs/.hidden.jsonl', '.automa/Runs/made-up.jsonl', '.AUTOMA']) {
+    const repository = newRepository(null);
+    const from = repository.git('rev-parse', 'HEAD');
+    const harness = agent(({ directory }) => put(directory, path, '{}\n'));
+
+    await assert.rejects(
+      Promise.resolve(writesChange(repository.directory, harness)(taskFor(from, { protected: [] }), { signal: new AbortController().signal })),
+      /changed files it may not change: /,
+      path,
+    );
+  }
 });
