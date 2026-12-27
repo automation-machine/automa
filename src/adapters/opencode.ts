@@ -52,9 +52,9 @@ export function openCode(options: OpenCodeOptions): Harness {
       writeFileSync(file, JSON.stringify(configuration, null, 2));
       const args = ['run', '--standalone', '--archived', '--format', 'json', '--agent', write ? WRITING_AGENT : AGENT, '--model', options.model];
       const command = options.command ?? [program()];
-      // OpenCode reads configuration from the directory it runs in and lets it add to an agent's permissions, last
-      // rule first. A candidate or a worker could so give the agent a tool that runs commands. The configuration
-      // of the project is therefore not read at all, and the agents come from the file the runtime wrote.
+      // OpenCode reads configuration from the directory it runs in and lets it add to an agent's permissions, and
+      // the last rule decides. A candidate or a worker could so give the agent a tool that runs commands. The
+      // configuration of the project is therefore not read at all, and the agents come from the file the runtime wrote.
       const env = { OPENCODE_DISABLE_PROJECT_CONFIG: '1', OPENCODE_CONFIG: file };
       const { code, stdout, stderr } = await runProgram([...command, ...args], { cwd: directory, input: prompt, signal, env });
 

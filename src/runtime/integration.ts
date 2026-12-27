@@ -93,6 +93,7 @@ function checkLog(
     // whether or not the log replays. The policy a change was verified under is the one its run recorded last.
     let policy: unknown = null;
     let base: unknown = null;
+    let verified: unknown = null;
     const verify = (event: FlowEvent): string[] => {
       if (event.type === 'candidate.recorded') return verifyCandidate(repository, policyPath, event);
       if (event.type === 'base.recorded') {
@@ -101,11 +102,12 @@ function checkLog(
         return verifyBase(repository, policyPath, event);
       }
       if (event.type === 'base.moved') {
-        const problems = verifyMoved(repository, event);
+        const problems = verifyMoved(repository, event, verified);
         base = event.base;
         if (problems.length > 0) return problems;
       }
       if (event.type !== 'work.verified') return [];
+      verified = event.candidate;
       // A log that names another base than its run recorded could make every comparison below come out empty.
       return event.base === base ? verifyWork(repository, event, policy) : ['the base is not the one the run recorded'];
     };
@@ -171,14 +173,16 @@ function verifyWork(repository: string, event: FlowEvent, policy: unknown): stri
 }
 
 /** A change that was brought up to date is a commit on top of the new base, and not the new base itself. */
-function verifyMoved(repository: string, event: FlowEvent): string[] {
+function verifyMoved(repository: string, event: FlowEvent, verified: unknown): string[] {
   const { base, candidate } = event;
   if (candidate === null) return [];
   try {
-    // The runtime makes that commit with the new base as its first parent. The earlier candidate is the second,
-    // and a log that named it as the base would leave the change's own files out of every comparison.
-    const [, first] = git(repository, ['rev-list', '--parents', '-n', '1', String(candidate)]).trim().split(' ');
-    return candidate !== base && first === String(base) ? [] : ['the candidate that was brought up to date is not a commit on the base it names'];
+    // The runtime makes that commit with the new base as its first parent and the candidate it had verified as
+    // the second. A log that named the earlier candidate as the base would leave the change's own files out of
+    // every comparison, and one that named another second parent would bring in work nobody verified.
+    const [, first, second] = git(repository, ['rev-list', '--parents', '-n', '1', String(candidate)]).trim().split(' ');
+    if (candidate === base || first !== String(base)) return ['the candidate that was brought up to date is not a commit on the base it names'];
+    return second === verified ? [] : ['the candidate that was brought up to date does not come from the candidate that was verified before'];
   } catch {
     return ['the commits of the base that moved cannot be read from the repository'];
   }
