@@ -159,14 +159,15 @@ Each is a test with simulated workers, in `test/change.test.ts` and `test/writin
 | A task names `main` as the branch to commit to | The task is refused before the worker runs |
 | A change is rejected or stopped | Its branch is removed |
 | A new criterion has no test that names it | The result goes back to the implementer |
-| The implementer and the reviewer never agree | The flow stops trying at the limit and asks a person |
+| The implementer and the reviewer never agree | The flow stops trying at the limit and asks a judge; the policy does not accept on its own |
 | The plan is revised after an approval | The earlier approval does not apply |
 | Two changes use the same acceptance ID | The second is refused before it is integrated: the run stops, and its branch is removed |
 | The base moves while the change is under way | The checks and the review run again on the updated candidate |
 | The base moves, and its policy of the flow changed | The run stops: it does not go on under a policy the base no longer has |
 | The process stops while an agent writes | Nothing reaches the repository. The aim is that the agent goes on from the work it had done; today the task is given again from the start |
 | A change edits the vision, a goal, the strategy or a decision record under an `auto` policy | A person is asked |
-| The policy lets an agent judge, and the request lists a risk | Only a person may answer |
+| The policy lets an agent judge, and the request lists a change to the setup, the checks or the documents that frame the work | Only a person may answer |
+| The policy lets an agent judge, and the request lists another risk, such as a fault that was not corrected | The agent may answer |
 | A change alters or removes a test the base had, or the configuration of the checks, under an `auto` policy | A person is asked. A test the change adds is not a risk |
 | A plan names a goal that does not exist | The plan is refused before a judge is asked |
 | A plan refers to a criterion or a decision that does not exist | The plan is refused before a judge is asked |

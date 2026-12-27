@@ -494,28 +494,44 @@ test('CHANGE-013: a change to the strategy or to a decision record asks a person
   assert.match(pendingDecision(scene.run)?.risks[0] ?? '', /which a person approves: docs\/decisions\/DR-0001-files-are-text\.md, docs\/strategy\.md, docs\/vision\.md\.$/);
 });
 
-test('CHANGE-021: when a request lists a risk, only a person may answer, also where the policy lets an agent judge', async () => {
+test('CHANGE-021: a change to the setup, the checks or the framing documents is for a person, and any other risk is for the judges of the policy', async () => {
   const agents = { mode: 'ask', judges: ['agent'] };
-  const agent = { option: 'accept', by: { kind: 'agent' as const, name: 'judge-agent' }, through: 'test', reason: 'Looks fine.' };
-  const scene = changeScene({ policy: { planApproval: agents, acceptance: agents } });
-  // A plan without a risk is the agent's to approve.
+  const agent = (option: string) => ({ option, by: { kind: 'agent' as const, name: 'judge-agent' }, through: 'test', reason: 'Looks fine.' });
+  const policy = { attempts: 1, planApproval: agents, acceptance: agents };
+
+  // A plan that names no goal, and faults the workers did not correct, are risks an agent may settle.
+  const faults = changeScene({ policy });
+  await faults.steps({ planner: [plan({ goal: null })] });
+  assert.deepEqual(pendingDecision(faults.run)?.risks, ['The plan names no goal that the change serves.']);
+  assert.deepEqual(pendingDecision(faults.run)?.judges, ['agent']);
+  answerDecision(faults.run, agent('approve'));
+  await faults.steps({ implementer: [goodWork], reviewer: [faulty] });
+  assert.equal(pendingDecision(faults.run)?.risks.length, 1);
+  assert.deepEqual(pendingDecision(faults.run)?.judges, ['agent']);
+  answerDecision(faults.run, agent('reject'));
+
+  // A change to a goal is not.
+  const scene = changeScene({ policy });
   await scene.steps({ planner: [plan()] });
-  assert.deepEqual(pendingDecision(scene.run)?.judges, ['agent']);
-  answerDecision(scene.run, { ...agent, option: 'approve' });
+  answerDecision(scene.run, agent('approve'));
   const editsGoal: Edit = (put, directory) => {
     goodWork(put, directory, scene.tasks[0]!);
     put('docs/goals/fast-month-end.md', '# The month end takes a week\n');
   };
-
   await scene.steps({ implementer: [editsGoal], reviewer: [fine] });
-
   assert.deepEqual(pendingDecision(scene.run)?.judges, ['person']);
-  assert.throws(() => answerDecision(scene.run, agent), /does not let an agent answer/);
+  assert.throws(() => answerDecision(scene.run, agent('accept')), /does not let an agent answer/);
   assert.equal(scene.run.snapshot().value, 'accepting');
 
-  const setup = changeScene({ policy: { planApproval: agents } });
+  // Nor is a plan that alters the setup, or a change that weakens a test.
+  const setup = changeScene({ policy });
   await setup.steps({ planner: [plan({ setup: true })] });
   assert.deepEqual(pendingDecision(setup.run)?.judges, ['person']);
+  const weakens = changeScene({ policy });
+  await weakens.steps({ planner: [plan()] });
+  answerDecision(weakens.run, agent('approve'));
+  await weakens.steps({ implementer: [(put, directory) => { goodWork(put, directory, weakens.tasks[0]!); put('test/export.test.mjs', '// nothing\n'); }], reviewer: [fine] });
+  assert.deepEqual(pendingDecision(weakens.run)?.judges, ['person']);
 });
 
 test('CHANGE-003: the planner is given the texts a plan is held against, and the judge who accepts is given what the plan names', async () => {

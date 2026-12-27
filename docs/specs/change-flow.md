@@ -38,7 +38,7 @@ Given an approved plan, when the work starts, then the runtime has written the n
 
 ### CHANGE-009: The setup changes only when the plan says so, and a person then accepts
 
-Given a plan that does not say that it alters the setup, when a worker changes a policy, the file of the workers or a file the policy names as setup, then the task has failed. Given a plan that says so, when the result is to be accepted, then a person is asked, whatever the mode of the policy is.
+Given a plan that does not say that it alters the setup, when a worker changes a policy, the file of the workers or a file the policy names as setup, then the task has failed. Given a plan that says so, when the result is to be accepted, then a person is asked, whatever the mode and the judges of the policy are.
 
 ### CHANGE-010: Every new criterion has a test that names it
 
@@ -50,7 +50,7 @@ Given work on which a required check fails, when rounds are left, then the imple
 
 ### CHANGE-012: The workers correct faults between themselves, up to the limit
 
-Given a review that reports faults, when rounds are left, then the implementer gets the faults and the judge is not asked. When the rounds are used and faults remain, a person is asked, with the faults as a risk. A worker that fails its task is told again what it was asked to correct, with why the attempt failed.
+Given a review that reports faults, when rounds are left, then the implementer gets the faults and the judge is not asked. When the rounds are used and faults remain, a judge is asked, with the faults as a risk, and the policy does not accept on its own. A worker that fails its task is told again what it was asked to correct, with why the attempt failed.
 
 ### CHANGE-013: A change to the documents that frame the work asks a person
 
@@ -84,7 +84,7 @@ Given the log of a change in the candidate, when the integration check runs, the
 
 Given work that alters or removes a test the base already had, or a file the policy names as test basis, when the result is to be accepted, then it is listed as a risk and a person is asked, whatever the mode of the policy is. A test that the work adds is not a risk.
 
-### CHANGE-021: A listed risk leaves only a person to answer
+### CHANGE-021: What the work is measured by stays with a person
 
-Given a policy that lets an agent judge, when a request to approve a plan or to accept a result lists a risk, then only a person may answer it, and an answer from an agent is refused.
+Given a policy that lets an agent judge, when a request lists a change to the setup, to the tests the base had or the test basis, or to the vision, a goal, the strategy or a decision record, then only a person may answer it, and an answer from an agent is refused. Any other risk, such as a plan that names no goal or a fault the workers did not correct, is answered by the judges the policy names.
 

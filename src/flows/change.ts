@@ -134,10 +134,8 @@ const failedChecks = (event: Event) => (event.type === 'checks.finished' ? event
 function planRequest(context: Context): DecisionRequest {
   const { plan, checked } = context;
   const hasGoals = context.goals.length > 0;
-  const risks = [
-    ...(hasGoals && plan?.goal === null ? ['The plan names no goal that the change serves.'] : []),
-    ...(plan?.setup === true ? ['The plan alters the setup, which is what later changes are judged by.'] : []),
-  ];
+  const reserved = plan?.setup === true ? ['The plan alters the setup, which is what later changes are judged by.'] : [];
+  const risks = [...(hasGoals && plan?.goal === null ? ['The plan names no goal that the change serves.'] : []), ...reserved];
   return {
     point: 'plan',
     title: `Approve the plan: ${plan?.title ?? ''}`,
@@ -174,19 +172,23 @@ function planRequest(context: Context): DecisionRequest {
     recommendation: { option: 'approve', reason: 'The plan is complete: its goal, its criteria and what it refers to were checked against the project.' },
     binding: { plan: hashOf(plan), base: context.base },
     mode: context.policy.planApproval.mode,
-    judges: judgesOf(context.policy.planApproval.judges, risks),
+    judges: judgesOf(context.policy.planApproval.judges, reserved),
   };
 }
 
 function acceptanceRequest(context: Context): DecisionRequest {
   const faults = faultsIn(context);
   const verified = context.verified;
-  const risks = [
-    ...(faults.length > 0 ? [`The review reports ${faults.length} ${faults.length === 1 ? 'fault' : 'faults'} that the rounds of work did not correct.`] : []),
+  // What the work is measured by stays with a person: the setup, the checks, and the documents that frame the work.
+  const reserved = [
     ...(context.plan?.setup === true || (verified?.setup.length ?? 0) > 0 ? [`The change alters the setup, so a person accepts it: ${verified?.setup.join(', ') || 'the plan says so'}.`] : []),
     ...((verified?.weakened.length ?? 0) > 0 ? [`The change alters or removes tests the base already had, so the checks may prove less than before: ${verified?.weakened.join(', ')}.`] : []),
     ...((verified?.testBasis.length ?? 0) > 0 ? [`The change alters the test basis, so the checks may prove less than before: ${verified?.testBasis.join(', ')}.`] : []),
     ...((verified?.frame.length ?? 0) > 0 ? [`The change edits the vision, a goal, the strategy or a decision record, which a person approves: ${verified?.frame.join(', ')}.`] : []),
+  ];
+  const risks = [
+    ...(faults.length > 0 ? [`The review reports ${faults.length} ${faults.length === 1 ? 'fault' : 'faults'} that the rounds of work did not correct.`] : []),
+    ...reserved,
   ];
   const checks = context.checks?.results.map((result) => result.name) ?? [];
   return {
@@ -236,13 +238,17 @@ function acceptanceRequest(context: Context): DecisionRequest {
         : { option: 'accept', reason: 'Every check passed, every new criterion has a test, and the review reports no fault.' },
     binding: { content: verified?.content ?? '', policyVersion: context.policyVersion, plan: hashOf(context.plan) },
     mode: context.policy.acceptance.mode,
-    judges: judgesOf(context.policy.acceptance.judges, risks),
+    judges: judgesOf(context.policy.acceptance.judges, reserved),
   };
 }
 
-/** Who may answer. Every risk these requests list is one that a person settles, so a listed risk leaves only a person. */
-function judgesOf(judges: ('person' | 'agent')[], risks: string[]): ('person' | 'agent')[] {
-  return risks.length > 0 ? ['person'] : judges;
+/**
+ * Who may answer. The project chooses its judges, with one limit: a change to the setup, to the checks or to the
+ * documents that frame the work is for a person. Any other risk, such as a fault the workers did not correct,
+ * is for the judges the policy names.
+ */
+function judgesOf(judges: ('person' | 'agent')[], reserved: string[]): ('person' | 'agent')[] {
+  return reserved.length > 0 ? ['person'] : judges;
 }
 
 /** What the next round of work has to correct, from the event that sent the work back. */
