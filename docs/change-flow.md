@@ -1,6 +1,6 @@
 # The change flow
 
-**Status: built and tried with simulated workers.** No real agent has written through it yet. An Automa maintainer agreed to the design on December 25, 2026 ([DR-0022: The change flow asks a person for the plan](decisions/DR-0022-the-change-flow-asks-a-person-for-the-plan.md)). [Order of the work](#order-of-the-work) says how far it is.
+**Status: built and tried with simulated workers.** A real agent has written through each adapter, and no real agent has run the whole flow yet. An Automa maintainer agreed to the design on December 25, 2026 ([DR-0022: The change flow asks a person for the plan](decisions/DR-0022-the-change-flow-asks-a-person-for-the-plan.md)). [Order of the work](#order-of-the-work) says how far it is.
 
 The change flow takes a change from a request to an integrated result. The PR review flow judges work that already exists. This flow also plans the work and has an agent do it. It is step 3 of [the strategy](strategy.md).
 
@@ -192,7 +192,7 @@ Each is a test with simulated workers, in `test/change.test.ts` and `test/writin
 - Evidence for each criterion from a test report. The first version knows that a test names the criterion and that all the checks passed.
 - Help to write a first vision and first goals. An agent can ask and suggest, and only the owner can state them.
 - A container for the worker and the checks, and with it an agent that runs commands. [What this does not cover](#what-this-does-not-cover) says what is open until then.
-- What a run costs. The goal of measuring a setup needs it in the log. It is recorded from what a harness reports when the adapters learn to write, in step 5.
+- A limit on what a run may cost, and numbers across runs. What each task used is in the log, and `automa runs` shows the sum for a run.
 
 ## Order of the work
 
@@ -200,5 +200,5 @@ Each is a test with simulated workers, in `test/change.test.ts` and `test/writin
 2. The whole basis in a decision request. Done on December 25, 2026 for the PR review flow: arguments for and against each option, the titles of the commits, the policy and the changes. The reviewer now gets the results of the checks. The runtime writes out what a plan refers to when there is a plan, in step 4.
 3. A worker that writes: a directory of its own, what it may change, and the commit by the runtime. Done on December 26, 2026 with a simulated agent: [how a worker writes](#how-a-worker-writes). The adapters refuse such a task until step 5.
 4. The flow with simulated workers and the hard cases. Done on December 26, 2026: `src/flows/change.ts`, with [the spec](specs/change-flow.md).
-5. Writing with the adapters for OpenCode and Claude Code, and the cost of a task in the log.
+5. Writing with the adapters for OpenCode and Claude Code, and the cost of a task in the log. Done on December 27, 2026: [a task that lets a worker write](adapters.md#a-task-that-lets-a-worker-write). In a trial that day, an agent in each harness changed a file and added a test in a small repository, and the runtime committed both; Claude Code with Sonnet 5.6 reported $0.047 for it and OpenCode with DeepSeek 4.1 Flash $0.001. The trial did not have an agent try to run a command or to write outside its directory, so that the tools are withheld is shown by what each adapter passes to its harness, which the tests check.
 6. A small real change to Automa, made through the flow. From then on, a change to Automa's accepted behavior takes the flow, and what is awkward in use is corrected before more is built.

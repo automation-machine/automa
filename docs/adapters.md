@@ -25,7 +25,7 @@ The steps around the harness are the same for every adapter and live in `src/run
 
 ## A task that lets a worker write
 
-The same two adapters take a task with the permissions `read` and `write`. The steps around the harness are then those of [a worker that writes](change-flow.md#how-a-worker-writes): the runtime gives the agent a directory of its own, reads what it changed, and makes the commit. An adapter only gives its harness the tools that change files. Neither gives it a tool that runs a command, so the agent cannot run the tests; the runtime does.
+The same two adapters take a task with the permissions `read` and `write`. The steps around the harness are then those of [a worker that writes](change-flow.md#how-a-worker-writes): the runtime gives the agent a directory of its own, reads what it changed, and makes the commit. An adapter only gives its harness the tools that change files. Neither gives it a tool that runs a command, so the agent cannot run the tests; the runtime does. Both were tried with a real agent on December 27, 2026, on a small change in a repository made for the trial.
 
 ## What is the same for every harness
 
