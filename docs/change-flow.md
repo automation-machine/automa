@@ -1,6 +1,6 @@
 # The change flow
 
-**Status: built and tried with simulated workers.** A real agent has written through each adapter, and no real agent has run the whole flow yet. An Automa maintainer agreed to the design on December 25, 2026 ([DR-0022: The change flow asks a person for the plan](decisions/DR-0022-the-change-flow-asks-a-person-for-the-plan.md)). [Order of the work](#order-of-the-work) says how far it is.
+**Status: built, and used on one real change to Automa.** The hard cases are tested with simulated workers. On December 28, 2026 real agents took a change from a request to an integrated result ([order of the work](#order-of-the-work), step 6). An Automa maintainer agreed to the design on December 25, 2026 ([DR-0022: The change flow asks a person for the plan](decisions/DR-0022-the-change-flow-asks-a-person-for-the-plan.md)). [Order of the work](#order-of-the-work) says how far it is.
 
 The change flow takes a change from a request to an integrated result. The PR review flow judges work that already exists. This flow also plans the work and has an agent do it. It is step 3 of [the strategy](strategy.md).
 
@@ -201,4 +201,26 @@ Each is a test with simulated workers, in `test/change.test.ts` and `test/writin
 3. A worker that writes: a directory of its own, what it may change, and the commit by the runtime. Done on December 26, 2026 with a simulated agent: [how a worker writes](#how-a-worker-writes). The adapters refuse such a task until step 5.
 4. The flow with simulated workers and the hard cases. Done on December 26, 2026: `src/flows/change.ts`, with [the spec](specs/change-flow.md).
 5. Writing with the adapters for OpenCode and Claude Code, and the cost of a task in the log. Done on December 27, 2026: [a task that lets a worker write](adapters.md#a-task-that-lets-a-worker-write). In a trial that day, an agent in each harness changed a file and added a test in a small repository, and the runtime committed both; Claude Code with Sonnet 5.6 reported $0.047 for it and OpenCode with DeepSeek 4.1 Flash $0.001. The trial did not have an agent try to run a command or to write outside its directory, so that the tools are withheld is shown by what each adapter passes to its harness, which the tests check.
-6. A small real change to Automa, made through the flow. From then on, a change to Automa's accepted behavior takes the flow, and what is awkward in use is corrected before more is built.
+6. A small real change to Automa, made through the flow. Done on December 28, 2026, in the run `cdeda6a7`: a review that a later run has decided is now listed as superseded ([the list of runs](specs/runs.md)). From now on, a change to Automa's accepted behavior takes the flow, and what is awkward in use is corrected before more is built.
+
+### The first real change
+
+| Step | Who | Time | Result |
+|---|---|---|---|
+| The plan | Claude Code with Opus 5.6 | 78 seconds | Seven acceptance criteria and four alternatives that were not chosen |
+| The approval of the plan | A person | | Approved |
+| The criteria written into a new spec | The runtime | 1 second | `docs/specs/runs.md` |
+| The work | Claude Code with Sonnet 5.6 | 110 seconds | Six files, with a new module and a new file of tests |
+| The verification | The runtime | 4 seconds | Every criterion has a test, and no test the base had, test basis, setup or framing document was changed |
+| The checks | The runtime | 4 minutes | Both passed, in the first round |
+| The review | Claude Code with Opus 5.6 | 32 seconds | No fault, two remarks |
+| The acceptance | The policy | | No risk was listed |
+| The integration | The runtime | 1 second | The base branch moved, and the branch of the change was removed |
+
+From the approval of the plan to the integration it took six and a half minutes, and the harness reported $2.33 for the three tasks. The implementer said in its answer that it had not been able to run the tests or the type check. One run is one run: it shows that the flow holds together with real agents on a small change, and nothing about how often a first round passes.
+
+What the run showed that is not solved:
+
+- The run of an integrated change is recorded in a log that the flow does not commit. A person committed it afterwards.
+- The two remarks of the reviewer were not acted on by anyone, because the flow sends only faults back to the implementer.
+- The planner had to search for the specs and their acceptance IDs, and for example runs, and said so in two suggestions.
