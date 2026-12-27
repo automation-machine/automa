@@ -130,6 +130,11 @@ async function performTask(run: Run, task: Task, worker: Worker): Promise<void> 
     failed('other-input', other);
     return;
   }
+  // What a task used is what the harness reported to the runtime. A worker cannot state it in its answer.
+  if (Object.hasOwn(stated, 'usage')) {
+    failed('invalid-result', ['usage: a worker cannot state this field']);
+    return;
+  }
   // The task names the event, and the runtime names the worker. A worker cannot choose either.
   const checked = checkEvent(run.flow, { ...stated, ...task.binding, type: task.result, worker: identity, ...used() });
   if (!checked.ok) {

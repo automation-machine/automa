@@ -370,3 +370,14 @@ test('a log that already holds a run cannot start another', () => {
 
   assert.throws(() => startRun(flow, log, input), /already holds a run/);
 });
+
+test('a worker cannot state what its task used: only what the harness reported to the runtime is recorded', async () => {
+  const { file, log } = newLog();
+  const stating = scripted({ ...review, usage: { cost: 0, input: 0, output: 0, cached: 0 } });
+
+  await runSteps(startRun(flow, log, { ...input, attempts: 1 }), { workers: { reviewer: stating } });
+
+  const failed = readLog(file).entries.at(-1)?.event;
+  assert.equal(failed?.type, 'task.failed');
+  assert.deepEqual(failed?.issues, ['usage: a worker cannot state this field']);
+});

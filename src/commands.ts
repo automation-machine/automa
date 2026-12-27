@@ -261,11 +261,16 @@ function openRun(repository: string, name: string): Run {
 
 /** What the harnesses reported that the tasks of a run cost, when any reported it. */
 function costOf(repository: string, name: string): string {
-  const costs = readLog(join(repository, RUNS_DIRECTORY, `${name}.jsonl`)).entries.flatMap((entry) => {
+  // Every result of a task names its worker. Not every one has a cost: a harness may report none, and a task
+  // that ran out of time records nothing.
+  const tasks = readLog(join(repository, RUNS_DIRECTORY, `${name}.jsonl`)).entries.filter((entry) => entry.event.worker !== undefined);
+  const costs = tasks.flatMap((entry) => {
     const cost = (entry.event.usage as { cost?: unknown } | undefined)?.cost;
     return typeof cost === 'number' ? [cost] : [];
   });
-  return costs.length === 0 ? '' : `  reported cost $${shown(costs.reduce((sum, cost) => sum + cost, 0))}`;
+  if (costs.length === 0) return '';
+  const partial = costs.length < tasks.length ? ` for ${costs.length} of ${tasks.length} tasks` : '';
+  return `  reported cost $${shown(costs.reduce((sum, cost) => sum + cost, 0))}${partial}`;
 }
 
 /** An amount of dollars with two decimals, or with more when it is less than a cent. */
