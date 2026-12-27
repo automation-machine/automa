@@ -50,7 +50,7 @@ Given work on which a required check fails, when rounds are left, then the imple
 
 ### CHANGE-012: The workers correct faults between themselves, up to the limit
 
-Given a review that reports faults, when rounds are left, then the implementer gets the faults and the judge is not asked. When the rounds are used and faults remain, a judge is asked, with the faults as a risk, and the policy does not accept on its own. A worker that fails its task is told again what it was asked to correct, with why the attempt failed.
+Given a review that reports faults, when rounds are left, then the implementer gets the faults and the judge is not asked. When the rounds are used and faults remain, a judge is asked, with the faults as a risk, and the policy does not accept on its own. A planner or an implementer that fails its task is told again what it was asked to correct, with why the attempt failed. A reviewer is asked again as before, because a review has nothing to correct.
 
 ### CHANGE-013: A change to the documents that frame the work asks a person
 
@@ -87,4 +87,8 @@ Given work that alters or removes a test the base already had, or a file the pol
 ### CHANGE-021: What the work is measured by stays with a person
 
 Given a policy that lets an agent judge, when a request lists a change to the setup, to the tests the base had or the test basis, or to the vision, a goal, the strategy or a decision record, then only a person may answer it, and an answer from an agent is refused. Any other risk, such as a plan that names no goal or a fault the workers did not correct, is answered by the judges the policy names.
+
+### CHANGE-022: A worker that reviews its own work is a risk
+
+Given a project whose implementer and reviewer are the same worker, by name, harness and model, when the result is to be accepted, then the request lists it as a risk without naming the worker, and the policy does not accept on its own.
 

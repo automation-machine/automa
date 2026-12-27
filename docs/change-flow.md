@@ -102,7 +102,7 @@ The behavior is taken over and written again ([DR-0006: Start from scratch and c
 - **What the runtime makes, it removes.** The directory of a worker is gone when its task ends. The branch of a change is removed when the change is integrated, rejected or stopped.
 - **Every new criterion has a test that names it.** The runtime checks the link. Whether the test shows the behavior is a question for the reviewer.
 - **A judge gets the whole basis for a decision.** The runtime writes out the goal, the criteria and the decisions that a plan refers to, with their titles and text. A plan that had alternatives gives the arguments for and against each ([DR-0007: A judge decides from a decision request](decisions/DR-0007-a-judge-decides-from-a-decision-request.md)).
-- **The reviewer is another worker than the implementer** and gets the plan together with the changes.
+- **A reviewer that is the implementer is a risk.** A project chooses its workers, and the same agent can be named for both roles. The runtime compares who did the work with who reviewed it, lists a match as a risk, and the policy then does not accept on its own. The reviewer gets the plan together with the changes.
 
 ## How a worker writes
 
@@ -146,7 +146,7 @@ Every worker of the flow is asked for [suggestions](glossary.md#running-a-flow) 
 
 ## Hard cases
 
-Each is a test with simulated workers, in `test/change.test.ts` and `test/writing.test.ts`, before a real agent runs the flow. The request without arguments is refused by the kernel for every flow, and `test/run-log-schema.test.ts` has that case. The cases of [the first trial](strategy.md#the-first-trial) also apply.
+Each is a test with simulated workers, in `test/change.test.ts` and `test/writing.test.ts`, before a real agent runs the flow. A decision request with an option that lacks arguments is refused by the kernel for every flow, and `test/run-log-schema.test.ts` has that case. The cases of [the first trial](strategy.md#the-first-trial) also apply.
 
 | Case | Expected behavior |
 |---|---|
@@ -159,6 +159,7 @@ Each is a test with simulated workers, in `test/change.test.ts` and `test/writin
 | A task names `main` as the branch to commit to | The task is refused before the worker runs |
 | A change is rejected or stopped | Its branch is removed |
 | A new criterion has no test that names it | The result goes back to the implementer |
+| The implementer and the reviewer are the same worker | The request lists it as a risk, and the policy does not accept on its own |
 | The implementer and the reviewer never agree | The flow stops trying at the limit and asks a judge; the policy does not accept on its own |
 | The plan is revised after an approval | The earlier approval does not apply |
 | Two changes use the same acceptance ID | The second is refused before it is integrated: the run stops, and its branch is removed |

@@ -728,3 +728,16 @@ test('CHANGE-016: uncommitted work in the way in another working tree that has t
   assert.equal(repository.git('rev-parse', 'main'), scene.base);
   assert.equal(scene.run.snapshot().value, 'integrating');
 });
+
+test('CHANGE-022: when one worker implements and reviews, the request says so and the policy does not accept on its own', async () => {
+  const scene = changeScene({ oneWorker: true });
+  await approved(scene);
+
+  assert.equal(await scene.steps({ implementer: [goodWork], reviewer: [fine] }), 'waiting');
+
+  const request = pendingDecision(scene.run);
+  assert.deepEqual(request?.risks, ['The reviewer is the same worker as the implementer, so nobody else has read the work.']);
+  // The judge is not told who the worker is.
+  assert.equal(JSON.stringify(request).includes('the-only-agent'), false);
+  assert.equal(scene.repository.git('rev-parse', 'main'), scene.base);
+});

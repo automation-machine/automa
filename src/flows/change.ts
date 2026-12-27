@@ -9,7 +9,7 @@ import { assign, setup } from 'xstate';
 import { z } from 'zod';
 import type { DecisionRequest } from '../kernel/decision.ts';
 import { defineFlow, effects } from '../kernel/flow.ts';
-import type { EventOf, Task } from '../kernel/flow.ts';
+import type { EventOf, Task, WorkerIdentity } from '../kernel/flow.ts';
 import {
   baseEffect, baseMoved, baseRecorded, changeIntegrated, discardEffect, integrateEffect, planChecked, planEffect,
   plannedCriterion, SETUP, specEffect, specWritten, verifyEffect, workDiscarded, workVerified,
@@ -112,6 +112,9 @@ type Context = {
   verified: z.infer<typeof workVerified> | null;
   checks: z.infer<typeof checksFinished> | null;
   review: z.infer<typeof review> | null;
+  /** Who did the last round of work and who reviewed it, as the runtime recorded them. */
+  implementedBy: WorkerIdentity | null;
+  reviewedBy: WorkerIdentity | null;
   /** How many attempts at a plan, and how many rounds of work, did not hold. */
   plans: number;
   rounds: number;
@@ -186,7 +189,10 @@ function acceptanceRequest(context: Context): DecisionRequest {
     ...((verified?.testBasis.length ?? 0) > 0 ? [`The change alters the test basis, so the checks may prove less than before: ${verified?.testBasis.join(', ')}.`] : []),
     ...((verified?.frame.length ?? 0) > 0 ? [`The change edits the vision, a goal, the strategy or a decision record, which a person approves: ${verified?.frame.join(', ')}.`] : []),
   ];
+  // A worker that reviews its own work is no second pair of eyes. The request says so without naming the worker.
+  const own = context.implementedBy !== null && context.reviewedBy !== null && sameWorker(context.implementedBy, context.reviewedBy);
   const risks = [
+    ...(own ? ['The reviewer is the same worker as the implementer, so nobody else has read the work.'] : []),
     ...(faults.length > 0 ? [`The review reports ${faults.length} ${faults.length === 1 ? 'fault' : 'faults'} that the rounds of work did not correct.`] : []),
     ...reserved,
   ];
@@ -242,6 +248,10 @@ function acceptanceRequest(context: Context): DecisionRequest {
   };
 }
 
+function sameWorker(one: WorkerIdentity, other: WorkerIdentity): boolean {
+  return one.name === other.name && one.harness === other.harness && one.model === other.model;
+}
+
 /**
  * Who may answer. The project chooses its judges, with one limit: a change to the setup, to the checks or to the
  * documents that frame the work is for a person. Any other risk, such as a fault the workers did not correct,
@@ -293,7 +303,7 @@ const machine = setup({
   description: 'Takes a change from a request to an integrated result.',
   context: ({ input }) => ({
     input, base: '', branch: '', policy: unread, policyVersion: '', goals: [], vision: null, strategy: null, plan: null, checked: null,
-    feedback: [], from: '', verified: null, checks: null, review: null, plans: 0, rounds: 0, outcome: 'stopped', reason: '',
+    feedback: [], from: '', verified: null, checks: null, review: null, implementedBy: null, reviewedBy: null, plans: 0, rounds: 0, outcome: 'stopped', reason: '',
   }),
   initial: 'recording',
   states: {
@@ -438,7 +448,7 @@ const machine = setup({
         'work.returned': {
           target: 'verifying',
           description: 'the runtime committed the changes',
-          actions: assign(({ event }) => (event.type === 'work.returned' ? { from: event.commit } : {})),
+          actions: assign(({ event }) => (event.type === 'work.returned' ? { from: event.commit, implementedBy: event.worker ?? null } : {})),
         },
         'task.failed': [
           { ...again, description: 'no valid result, rounds left' },
@@ -523,10 +533,10 @@ const machine = setup({
       },
       on: {
         'review.returned': [
-          { guard: 'noFaults', target: 'accepting', description: 'no faults', actions: assign(({ event }) => ({ review: reviewOf(event) })) },
+          { guard: 'noFaults', target: 'accepting', description: 'no faults', actions: assign(({ event }) => ({ review: reviewOf(event), reviewedBy: event.type === 'review.returned' ? (event.worker ?? null) : null })) },
           { ...again, description: 'faults, rounds left' },
           // The workers did not agree within the limit, so a judge sees the result with its faults.
-          { target: 'accepting', description: 'faults, round limit reached', actions: assign(({ event }) => ({ review: reviewOf(event) })) },
+          { target: 'accepting', description: 'faults, round limit reached', actions: assign(({ event }) => ({ review: reviewOf(event), reviewedBy: event.type === 'review.returned' ? (event.worker ?? null) : null })) },
         ],
         'task.failed': [
           { guard: 'roundsLeft', target: 'reviewing', reenter: true, description: 'no valid review, rounds left', actions: assign({ rounds: ({ context }) => context.rounds + 1 }) },

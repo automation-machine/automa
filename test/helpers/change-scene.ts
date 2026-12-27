@@ -66,7 +66,7 @@ export const faulty = (task: WorkerTask) => ({
 
 export type Workers = { planner?: unknown[]; implementer?: Edit[]; reviewer?: ((task: WorkerTask) => unknown)[] };
 
-export function changeScene(options: { policy?: Record<string, unknown>; bare?: boolean; request?: string } = {}) {
+export function changeScene(options: { policy?: Record<string, unknown>; bare?: boolean; request?: string; oneWorker?: boolean } = {}) {
   const repository: Repository = newRepository(null);
   repository.write('.automa/policies/change.json', JSON.stringify({ ...changePolicy, ...options.policy }, null, 2));
   repository.write('.gitignore', '.automa/runs/\n');
@@ -108,6 +108,12 @@ export function changeScene(options: { policy?: Record<string, unknown>; bare?: 
     },
     reviewer: (task) => next<(task: WorkerTask) => unknown>('reviewer', task)(task),
   };
+
+  // As when the file of the workers names the same agent for both roles.
+  if (options.oneWorker === true) {
+    const identity = { name: 'the-only-agent', harness: 'simulated', model: 'one-model' };
+    for (const role of ['implementer', 'reviewer']) workers[role] = Object.assign(workers[role] as Worker, { identity });
+  }
 
   const { id, file } = newRunLog(repository.directory);
   const input = { request: options.request ?? 'An empty month should export as an empty file.', base: 'main' };
