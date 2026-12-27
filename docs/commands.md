@@ -127,7 +127,7 @@ A fault, such as a role without a worker or a harness that is not installed, sto
 
 ## Suggestions
 
-A reviewer answers one more question with every review: what would have made the review go better? The answer is about the process, such as an input the reviewer missed or work that was wasted, and it does not count against the candidate. A policy approves as before, and a judge who is asked sees the suggestions with the review. [Suggestions](specs/suggestions.md) states the behavior.
+A reviewer answers one more question with every review: what would have made the review go better? The planner and the implementer of the change flow are asked the same about their work. The answer is about the process, such as an input the reviewer missed or work that was wasted, and it does not count against the candidate. A policy approves as before, and a judge who is asked sees the suggestions with the review. [Suggestions](specs/suggestions.md) states the behavior.
 
 The reviewer is given the suggestions made before and says which of them a new one repeats. Suggestions that say the same are then one group: it is listed once with how often it was made, and it is decided once. The list a reviewer is given holds every group, decided ones too, and grows with the runs; nothing shortens it yet. Nothing waits for a number of suggestions. A judge can decide after the first, and how often a suggestion came is an argument the judge is given.
 

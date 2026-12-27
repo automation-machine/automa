@@ -347,7 +347,14 @@ const machine = setup({
           }),
         },
         'task.failed': [
-          { guard: 'plansLeft', target: 'planning', reenter: true, description: 'no valid plan, attempts left', actions: assign({ plans: ({ context }) => context.plans + 1 }) },
+          {
+            guard: 'plansLeft',
+            target: 'planning',
+            reenter: true,
+            description: 'no valid plan, attempts left',
+            // The planner is told why the attempt failed, with what it was already asked to correct.
+            actions: assign(({ context, event }) => ({ plans: context.plans + 1, feedback: [...context.feedback, ...(event.type === 'task.failed' ? event.issues : [])] })),
+          },
           { ...stop('The planner gave no valid plan within the attempts the policy allows.'), description: 'no valid plan, attempt limit reached' },
         ],
       },

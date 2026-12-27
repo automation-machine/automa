@@ -688,3 +688,43 @@ test('CHANGE-011: the command prints why a run of the change flow stopped', asyn
   assert.equal(code, 1);
   assert.match(lines.join('\n'), /The run ended as stopped\.\nThe planner gave no valid plan within the attempts the policy allows\./);
 });
+
+test('CHANGE-004: a planner whose attempt fails is told why, with what it was already asked to correct', async () => {
+  const scene = changeScene();
+
+  await scene.steps({ planner: [plan({ goal: 'world-peace' }), { title: 'Not a plan' }, plan()] });
+
+  assert.equal(scene.run.snapshot().value, 'approving');
+  const told = scene.tasks[2]?.inputs.correct as string[];
+  assert.equal(told[0], 'The plan names the goal "world-peace", and the project has no such goal');
+  assert.match(told.slice(1).join('\n'), /summary/);
+  // A task about the base itself shows no changes.
+  assert.equal(scene.tasks[0]?.inputs.candidate, scene.tasks[0]?.inputs.base);
+});
+
+test('CHANGE-010: a spec of the base that does not hold already is not held against the plan or the change', async () => {
+  const scene = changeScene();
+  scene.repository.write('docs/specs/broken.md', '# Broken\n\nNo criteria here.\n');
+  scene.repository.commit('A spec that breaks the format');
+  await approved(scene);
+
+  await scene.steps({ implementer: [goodWork], reviewer: [fine] });
+
+  assert.equal(scene.run.snapshot().value, 'integrated');
+});
+
+test('CHANGE-016: uncommitted work in the way in another working tree that has the base checked out makes the integration wait as well', async () => {
+  const scene = changeScene();
+  await approved(scene);
+  const { repository } = scene;
+  repository.git('switch', '--quiet', '--create', 'other');
+  const elsewhere = join(mkdtempSync(join(tmpdir(), 'automa-worktree-')), 'main');
+  repository.git('worktree', 'add', '--quiet', elsewhere, 'main');
+  writeFileSync(join(elsewhere, 'export.mjs'), 'unfinished work there\n');
+
+  await assert.rejects(scene.steps({ implementer: [goodWork], reviewer: [fine] }), /while uncommitted work is in the way in /);
+
+  assert.equal(readFileSync(join(elsewhere, 'export.mjs'), 'utf8'), 'unfinished work there\n');
+  assert.equal(repository.git('rev-parse', 'main'), scene.base);
+  assert.equal(scene.run.snapshot().value, 'integrating');
+});

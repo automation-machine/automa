@@ -51,11 +51,8 @@ export function readsCandidate(repository: string, harness: Harness): Worker {
       const earlier = earlierSuggestions(repository, task);
       const prompt = promptFor(task, [
         'The current directory holds the files of the candidate. You may read them. You may not change anything, run commands or use the network.',
-        '',
-        'The changes of the candidate against its base:',
-        '```diff',
-        changes(repository, base, candidate).trimEnd(),
-        '```',
+        // A task about the base itself, such as planning, has no changes to show.
+        ...(candidate === base ? [] : ['', 'The changes of the candidate against its base:', '```diff', changes(repository, base, candidate).trimEnd(), '```']),
         ...earlier.lines,
       ]);
       const result = await harness.run({ prompt, form: task.form, directory, root, write: false, signal });

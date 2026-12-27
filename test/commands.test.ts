@@ -206,3 +206,13 @@ test('text of a candidate or a log cannot control the terminal through any comma
   assert.match(stdout, /<U\+001B>\[2Khidden/);
   assert.equal(stdout.includes('\u001b'), false);
 });
+
+test('a run that stops on a failed task prints what went wrong, not the code of the reason', async () => {
+  const { context, text } = project();
+  process.env.FAKE_HARNESS = 'refuses';
+
+  assert.equal(await start(context, 'pr-review', names), 1);
+
+  assert.match(text(), /The run ended as stopped\.\nThe last task failed: Claude Code did not finish the task/);
+  assert.equal(/^(invalid-result|worker-failed|other-input)$/m.test(text()), false);
+});

@@ -6,7 +6,7 @@ A project improves its setup from what its runs teach, and a worker often sees w
 
 ### SUGGEST-001: Every review is asked for suggestions
 
-Given a review task, when a reviewer answers, then the answer has a list of suggestions, which may be empty, and an answer without the list is not a valid result. The title of a suggestion is one line.
+Given a review task, or a task of the planner or the implementer of the change flow, when the worker answers, then the answer has a list of suggestions, which may be empty, and an answer without the list is not a valid result. The title of a suggestion is one line.
 
 ### SUGGEST-002: A suggestion is kept in the log of its run
 
@@ -50,7 +50,7 @@ Given a suggestion or a reason whose text has lines that look like those the run
 
 ### SUGGEST-012: Suggestions that say the same are one group
 
-Given a reviewer that is given the suggestions made before, when it names one or more of them as what a new suggestion repeats, then the new one is listed with them as one group, under the name of the earliest, with how often it was made. A suggestion that repeats suggestions of two groups joins the two. An answer that names a suggestion nobody made is not a valid result, and such a name in an earlier log is passed over.
+Given a worker that is asked for suggestions and is given those made before, whether it reads or writes, when it names one or more of them as what a new suggestion repeats, then the new one is listed with them as one group, under the name of the earliest, with how often it was made. A suggestion that repeats suggestions of two groups joins the two. An answer that names a suggestion nobody made is not a valid result, and such a name in an earlier log is passed over.
 
 ### SUGGEST-013: A group is decided as one
 
