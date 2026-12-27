@@ -792,3 +792,54 @@ test('CHANGE-005: the rules for acceptance IDs are checked also when a spec of t
   assert.equal(scene.run.snapshot().value, 'stopped');
   assert.match((eventsIn(scene.file)[3]?.problems as string[]).join('\n'), /EXPORT-001/);
 });
+
+test('CHANGE-012: a judge who asks for a change after the workers did not agree sends the faults along', async () => {
+  const scene = changeScene({ policy: { attempts: 1, acceptance: { mode: 'ask', judges: ['person'] } } });
+  await approved(scene);
+  await scene.steps({ implementer: [goodWork], reviewer: [faulty] });
+  answerDecision(scene.run, ada('change', 'Correct the faults.'));
+
+  await scene.steps({ implementer: [(put) => put('export.mjs', 'export const lines = []; // no header\n')], reviewer: [fine] });
+
+  assert.deepEqual(scene.tasks.at(-2)?.inputs.correct, ['The judge asked for a change: Correct the faults.', 'export.mjs:1: The file has a header line.']);
+});
+
+test('CHANGE-001: the base is the branch of that name, also when a tag has the name too', async () => {
+  const scene = changeScene();
+  scene.repository.write('older.txt', 'older\n');
+  const tagged = scene.repository.commit('Something to tag');
+  scene.repository.git('tag', 'main', scene.base);
+  await approved(scene);
+
+  await scene.steps({ implementer: [goodWork], reviewer: [fine] });
+
+  assert.equal(scene.run.snapshot().value, 'integrated');
+  assert.equal(eventsIn(scene.file)[1]?.base, tagged);
+  assert.equal(scene.repository.git('show', 'refs/heads/main:export.mjs'), 'export const lines = [];');
+});
+
+test('CHANGE-016: a working tree whose directory is gone does not stand in the way', async () => {
+  const scene = changeScene();
+  await approved(scene);
+  const { repository } = scene;
+  repository.git('switch', '--quiet', '--create', 'other');
+  const elsewhere = join(mkdtempSync(join(tmpdir(), 'automa-worktree-')), 'main');
+  repository.git('worktree', 'add', '--quiet', elsewhere, 'main');
+  rmSync(elsewhere, { recursive: true, force: true });
+
+  await scene.steps({ implementer: [goodWork], reviewer: [fine] });
+
+  assert.equal(scene.run.snapshot().value, 'integrated');
+  assert.equal(repository.git('show', 'main:export.mjs'), 'export const lines = [];');
+});
+
+test('CHANGE-009: a protected file in other capitals and small letters is protected and listed all the same', async () => {
+  const scene = changeScene({ policy: { attempts: 1 } });
+  await approved(scene);
+
+  await scene.steps({ implementer: [(put, directory) => { goodWork(put, directory, scene.tasks[0]!); put('.automa/Workers.json', '{}'); put('docs/Specs/export.md', '# Other\n'); }] });
+
+  assert.equal(scene.run.snapshot().value, 'stopped');
+  // A file system that does not tell the letters apart writes over the protected file itself, under its own name.
+  assert.match(String((eventsIn(scene.file)[6]?.issues as string[])[0]), /^The worker changed files it may not change: \.automa\/Workers\.json, docs\/specs\/export\.md$/i);
+});

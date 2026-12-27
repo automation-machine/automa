@@ -555,7 +555,11 @@ const machine = setup({
             target: 'implementing',
             description: 'change',
             // A judge who asks for a change gives the workers their rounds again.
-            actions: assign(({ event }) => ({ rounds: 0, feedback: event.type === 'decision.answered' ? [`The judge asked for a change: ${event.reason}`] : [] })),
+            // The faults the reviewer still reported go along, so the implementer knows what the judge read.
+            actions: assign(({ context, event }) => ({
+              rounds: 0,
+              feedback: event.type === 'decision.answered' ? [`The judge asked for a change: ${event.reason}`, ...faultsIn(context).map((finding) => `${finding.file}${finding.line === undefined ? '' : `:${finding.line}`}: ${finding.text}`)] : [],
+            })),
           },
           { target: 'discarding', description: 'reject', actions: assign({ outcome: 'rejected' as const, reason: 'A judge rejected the result.' }) },
         ],

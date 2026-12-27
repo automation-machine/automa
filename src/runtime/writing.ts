@@ -4,7 +4,7 @@
 // reads what it changed, refuses a change to a file the task protects, and
 // makes the commit on the branch of the change itself. Nothing reaches the
 // repository when the task fails or is interrupted.
-import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Worker, WorkerTask } from '../kernel/runner.ts';
@@ -113,10 +113,11 @@ export function removeWork(repository: string, branch: string): void {
 
 /** The working tree that has a branch checked out, among all the working trees of the repository, or null. */
 export function worktreeOf(repository: string, ref: string): string | null {
-  let path: string | null = null;
-  for (const line of git(repository, ['worktree', 'list', '--porcelain']).split('\n')) {
-    if (line.startsWith('worktree ')) path = line.slice('worktree '.length).trim();
-    else if (line.trim() === `branch ${ref}`) return path;
+  // Each working tree is a block of lines. One whose directory is gone is listed as prunable, and is passed over.
+  for (const block of git(repository, ['worktree', 'list', '--porcelain']).split(/\r?\n\r?\n/)) {
+    const lines = block.split(/\r?\n/).map((line) => line.trim());
+    const path = lines.find((line) => line.startsWith('worktree '))?.slice('worktree '.length);
+    if (path !== undefined && lines.includes(`branch ${ref}`) && !lines.some((line) => line.startsWith('prunable')) && existsSync(path)) return path;
   }
   return null;
 }

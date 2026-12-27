@@ -15,10 +15,11 @@ export const RUNS_DIRECTORY = '.automa/runs';
 /**
  * Says whether a path of the repository is covered by a glob pattern of a policy or a task. A name that starts
  * with a dot is a name like any other here: the matcher of Node leaves such a name out of `*` and `**`, and a
- * protected directory would then not protect a hidden file in it.
+ * protected directory would then not protect a hidden file in it. A pattern is not meant to tell `Specs` from `specs`.
  */
 export function matchesPath(path: string, pattern: string): boolean {
-  const plain = (text: string) => text.split('/').map((part) => (part.startsWith('.') ? `\u0001${part.slice(1)}` : part)).join('/');
+  // Capitals and small letters are not told apart either: some file systems read `docs/Specs` as `docs/specs`.
+  const plain = (text: string) => text.toLowerCase().split('/').map((part) => (part.startsWith('.') ? `\u0001${part.slice(1)}` : part)).join('/');
   return matchesGlob(plain(path), plain(pattern));
 }
 

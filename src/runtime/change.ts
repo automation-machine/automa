@@ -92,7 +92,8 @@ export function recordBase(repository: string): Performer {
     } catch {
       throw new Error(`"${names.base}" is not a branch of ${repository}. A change is integrated into a local branch`);
     }
-    const base = resolveCommit(repository, names.base);
+    // The full name of the branch: a tag of the same name would otherwise be read before it.
+    const base = resolveCommit(repository, `refs/heads/${names.base}`);
     const goals = files(repository, base, GOALS_DIRECTORY)
       .filter(({ path }) => path.endsWith('.md') && !path.endsWith('/README.md'))
       .map(({ path, text }) => ({ id: path.slice(GOALS_DIRECTORY.length + 1, -'.md'.length), title: titleOf(text), text }));
@@ -364,7 +365,7 @@ export function integrateChange(repository: string): Performer {
   return (params) => {
     const { baseName, base, candidate, branch, policy } = IntegrateParams.parse(params);
     const ref = `refs/heads/${baseName}`;
-    const current = resolveCommit(repository, baseName);
+    const current = resolveCommit(repository, ref);
     // An attempt that was interrupted after it moved the branch has already integrated, also when the base has
     // gone on since.
     if (!holds(repository, current, candidate)) {
@@ -376,7 +377,13 @@ export function integrateChange(repository: string): Performer {
         try {
           git(where, ['merge', '--ff-only', '--quiet', candidate]);
         } catch (error) {
-          throw new Error(`The accepted change cannot be integrated into ${baseName} while uncommitted work is in the way in ${where}. ${stderrOf(error)}`);
+          const said = stderrOf(error);
+          // Git says what stands in the way. Without that, nothing is claimed about uncommitted work.
+          throw new Error(
+            said === ''
+              ? `The accepted change could not be integrated into ${baseName} in ${where}: ${error instanceof Error ? error.message.split('\n')[0] : String(error)}`
+              : `The accepted change cannot be integrated into ${baseName} while uncommitted work is in the way in ${where}. ${said}`,
+          );
         }
       } else {
         git(repository, ['update-ref', ref, candidate, base]);
