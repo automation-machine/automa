@@ -20,6 +20,9 @@ import { diffCommand, diffOf, newRunLog, RUNS_DIRECTORY } from './runtime/runs.t
 import { suggestionsIn } from './runtime/suggestions.ts';
 import { loadWorkers, WORKERS_PATH } from './runtime/workers.ts';
 
+/** The identifier Git gives a commit. */
+const COMMIT = /^[0-9a-f]{40}([0-9a-f]{24})?$/;
+
 /** A person is shown this many lines of the changes, and the command that shows them all. */
 const MOST_CHANGED_LINES = 200;
 
@@ -117,7 +120,7 @@ export function suggestions(context: Context): number {
     );
     context.print(
       decided === null ? `  Not decided. Ask a judge with: automa start suggestion --suggestion ${id}`
-      : 'waiting' in decided ? `  Waits for a judge. Answer with: automa answer ${decided.waiting.slice(0, 8)} --option <accept|reject> --reason "<why>"`
+      : 'waiting' in decided ? `  Waits for a judge. Answer with: automa answer ${/^[0-9A-Za-z-]+$/.test(decided.waiting) ? decided.waiting.slice(0, 8) : '<run>'} --option <accept|reject> --reason "<why>"`
       : `  ${decided.option === 'accept' ? 'Accepted' : 'Rejected'} by ${oneLine(decided.by)}, with the reason:`,
     );
     if (decided !== null && 'reason' in decided) for (const line of quoted(decided.reason, '  ')) context.print(line);
@@ -201,7 +204,8 @@ function printRequest(context: Context, run: Run, request: DecisionRequest): voi
     for (const reason of option.against) print(`    - ${reason}`);
   }
   print('');
-  print(`Answer with: automa answer ${run.id} --option <${request.options.map((option) => option.id).join('|')}> --reason "<why>"`);
+  // The identifier of a run comes from its log as well.
+  print(`Answer with: automa answer ${/^[0-9A-Za-z-]+$/.test(run.id) ? run.id : '<run>'} --option <${request.options.map((option) => option.id).join('|')}> --reason "<why>"`);
 }
 
 /**
@@ -212,6 +216,9 @@ function printRequest(context: Context, run: Run, request: DecisionRequest): voi
 function changesIn(repository: string, { evidence }: DecisionRequest): string[] {
   const { candidate, base } = evidence;
   if (typeof candidate !== 'string' || typeof base !== 'string') return [];
+  // A person copies the command that is printed. The names come from a log, so only the identifiers of commits
+  // go into it: anything else could be text that a shell reads as a command of its own.
+  if (!COMMIT.test(candidate) || !COMMIT.test(base)) return ['', 'Changes: the log names the candidate and the base by something else than commits, so no command is shown for them.'];
   const command = diffCommand(base, candidate);
   let lines: string[];
   try {

@@ -2,7 +2,7 @@
 // check a candidate. The reviewer is a stand-in for an agent harness.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, test } from 'node:test';
@@ -215,4 +215,18 @@ test('a run that stops on a failed task prints what went wrong, not the code of 
 
   assert.match(text(), /The run ended as stopped\.\nThe last task failed: Claude Code did not finish the task/);
   assert.equal(/^(invalid-result|worker-failed|other-input)$/m.test(text()), false);
+});
+
+test('a log that names something else than commits gets no command printed for a person to copy', async () => {
+  const { repository, context, lines, logs } = project();
+  await start(context, 'pr-review', names);
+  const file = join(repository.directory, '.automa/runs', logs()[0] ?? '');
+  const [, recorded] = readLog(file).entries;
+  // As a forged log would: a name a shell reads as a second command, everywhere the log holds the commit.
+  writeFileSync(file, readFileSync(file, 'utf8').replaceAll(String(recorded?.event.candidate), 'x; echo owned'));
+  lines.length = 0;
+
+  try { show(context, undefined); } catch { /* a log that no longer replays is refused, which is as good */ }
+
+  assert.equal(lines.join('\n').includes('diff --no-ext-diff'), false);
 });
