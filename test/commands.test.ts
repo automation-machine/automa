@@ -78,7 +78,7 @@ test('a person answers, the approval is published on this computer, and the cand
 
   assert.equal(await answer(context, undefined, { option: 'approve', reason: 'It does what it says.' }), 0);
 
-  assert.match(text(), /^Recorded the answer "approve" by Ada Lovelace\.\nThe run ended as approved\.\nCommit \.automa\/runs\/[0-9a-f-]{36}\.jsonl so the integration check can read it\.$/);
+  assert.match(text(), /^Recorded the answer "approve" by Ada Lovelace\.\nThe run ended as approved\.\nCommit \.automa\/runs\/[0-9a-f-]{36}\.jsonl on the branch the work is integrated into, so the integration check can read it\.$/);
   const answered = events().find((event) => event.type === 'decision.answered');
   assert.deepEqual(answered?.by, { kind: 'person', name: 'Ada Lovelace' });
   assert.equal(answered?.through, 'automa answer');

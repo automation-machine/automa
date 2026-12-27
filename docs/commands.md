@@ -88,7 +88,7 @@ Answer with: automa answer f6542f5c-79ed-4cfc-9740-d1d7179c61a0 --option <approv
 $ automa answer --option approve --reason "The change does what it says."
 Recorded the answer "approve" by Ada Lovelace.
 The run ended as approved.
-Commit .automa/runs/f6542f5c-79ed-4cfc-9740-d1d7179c61a0.jsonl so the integration check can read it.
+Commit .automa/runs/f6542f5c-79ed-4cfc-9740-d1d7179c61a0.jsonl on the branch the work is integrated into, so the integration check can read it.
 
 $ git add .automa/runs && git commit -m "Record the run"
 $ automa check --base main

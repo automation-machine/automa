@@ -170,7 +170,8 @@ async function advance(context: Context, run: Run): Promise<number> {
   }
   const accepts = flows[run.flow.machine.id]?.policy != null;
   if (state === run.flow.accepted.state && accepts) {
-    context.print(`Commit ${RUNS_DIRECTORY}/${run.id}.jsonl so the integration check can read it.`);
+    // The check reads the logs of the commit that is integrated, so the log belongs on that branch.
+    context.print(`Commit ${RUNS_DIRECTORY}/${run.id}.jsonl on the branch the work is integrated into, so the integration check can read it.`);
   } else if (!accepts && last?.type === 'decision.answered') {
     context.print(`Commit ${RUNS_DIRECTORY}/${run.id}.jsonl so the decision is kept with the repository.`);
   }

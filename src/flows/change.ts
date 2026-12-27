@@ -29,7 +29,7 @@ const controlPoint = z.strictObject({
 /** What a project chooses for this flow. */
 export const policy = z.strictObject({
   format: z.literal(1).describe('The version of this policy format.'),
-  attempts: z.int().min(1).describe('How many times a plan may be asked for, and how many rounds of work a change may take, before the run stops or asks a person.'),
+  attempts: z.int().min(1).describe('How many times a plan may be asked for, and how many rounds of work a change may take, before the run stops or asks a judge.'),
   planTimeoutMs: z.int().positive().describe('How long the planner may take, in milliseconds.'),
   workTimeoutMs: z.int().positive().describe('How long one round of work may take, in milliseconds.'),
   reviewTimeoutMs: z.int().positive().describe('How long one review may take, in milliseconds.'),

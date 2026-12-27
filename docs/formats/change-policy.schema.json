@@ -12,7 +12,7 @@
       "type": "integer",
       "minimum": 1,
       "maximum": 9007199254740991,
-      "description": "How many times a plan may be asked for, and how many rounds of work a change may take, before the run stops or asks a person."
+      "description": "How many times a plan may be asked for, and how many rounds of work a change may take, before the run stops or asks a judge."
     },
     "planTimeoutMs": {
       "type": "integer",
