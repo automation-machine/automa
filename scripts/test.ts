@@ -15,11 +15,6 @@ try {
     env: { ...process.env, TMPDIR: root, TEMP: root, TMP: root },
   }).status;
 } finally {
-  // A file that a process still holds must not turn tests that passed into a failed run.
-  try {
-    rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
-  } catch (error) {
-    console.error(`The directory of the tests could not be removed: ${root}. ${error instanceof Error ? error.message : String(error)}`);
-  }
+  rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 }
 process.exitCode = status ?? 1;

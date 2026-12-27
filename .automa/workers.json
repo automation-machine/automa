@@ -1,6 +1,8 @@
 {
   "format": 1,
   "roles": {
+    "planner": { "harness": "claude-code", "model": "claude-opus-5-6", "effort": "medium", "name": "opus-planner" },
+    "implementer": { "harness": "claude-code", "model": "claude-sonnet-5-6", "effort": "medium", "name": "sonnet-implementer" },
     "reviewer": { "harness": "claude-code", "model": "claude-opus-5-6", "effort": "medium", "name": "opus-reviewer" }
   }
 }

@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { POLICY_PATH as CHANGE_POLICY_PATH, policy as changePolicy } from '../src/flows/change.ts';
 import { POLICY_PATH, policy } from '../src/flows/pr-review.ts';
 import { workers, WORKERS_PATH } from '../src/runtime/workers.ts';
 
@@ -16,4 +17,20 @@ test("Automa's own policy of the PR review flow is valid", () => {
 
 test("Automa's own workers file is valid and names a reviewer", () => {
   assert.equal('reviewer' in workers.parse(read(WORKERS_PATH)).roles, true);
+});
+
+test("Automa's own policy of the change flow is valid, and a person approves the plan", () => {
+  const own = changePolicy.parse(read(CHANGE_POLICY_PATH));
+
+  assert.deepEqual(own.checks.map((check) => check.run), ['npm ci', 'npm run check']);
+  assert.equal(own.planApproval.mode, 'ask');
+  // The flows of Automa are its own setup: a change to one says so in its plan and is accepted by a person.
+  assert.deepEqual(own.setup, ['src/flows/**']);
+});
+
+test("Automa's own workers file names a planner, an implementer and a reviewer, and the last two are not the same worker", () => {
+  const { roles } = workers.parse(read(WORKERS_PATH));
+
+  assert.deepEqual(Object.keys(roles).sort(), ['implementer', 'planner', 'reviewer']);
+  assert.notEqual(roles.implementer?.model, roles.reviewer?.model);
 });

@@ -106,6 +106,14 @@ The Automa repository has its own policy and workers file. The policy requires `
 node src/cli.ts start pr-review --candidate main --base origin/main
 ```
 
+## Automa changes itself through the change flow
+
+The repository also has a policy for the change flow, `.automa/policies/change.json`, and names three workers in `.automa/workers.json`: a planner and a reviewer on one model and an implementer on another, so that the reviewer does not review its own work. A person approves each plan, and the policy accepts a result without a risk. The flows of Automa under `src/flows/` count as its setup, so a change to one has to say so in its plan and is accepted by a person.
+
+```sh
+node src/cli.ts start change --request "<what is wanted>" --base main
+```
+
 ## What each command does
 
 | Command | What happens |

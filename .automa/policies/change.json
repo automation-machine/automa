@@ -1,0 +1,16 @@
+{
+  "format": 1,
+  "attempts": 3,
+  "planTimeoutMs": 1200000,
+  "workTimeoutMs": 1800000,
+  "reviewTimeoutMs": 1200000,
+  "checks": [
+    { "name": "install", "run": "npm ci", "timeoutMs": 300000 },
+    { "name": "check", "run": "npm run check", "timeoutMs": 900000 }
+  ],
+  "tests": ["test/**"],
+  "testBasis": ["package.json", "package-lock.json", "tsconfig.json", "scripts/test.ts", ".github/workflows/**"],
+  "setup": ["src/flows/**"],
+  "planApproval": { "mode": "ask", "judges": ["person"] },
+  "acceptance": { "mode": "auto", "judges": ["person"] }
+}

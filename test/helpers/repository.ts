@@ -12,6 +12,10 @@ const identity = {
   GIT_COMMITTER_EMAIL: 'test@example.invalid',
 };
 
+// The runtime makes commits of its own in such a repository, as whoever Git is set up for. A machine that runs
+// the tests may be set up for nobody, so every test that makes a repository commits as the same test identity.
+Object.assign(process.env, identity);
+
 /** The check of the test repository: it passes when value.txt says "ok". */
 const checkScript = `import { readFileSync } from 'node:fs';
 const value = readFileSync('value.txt', 'utf8').trim();
