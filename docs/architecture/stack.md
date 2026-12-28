@@ -70,7 +70,7 @@ These are needed to work on Automa. A user of Automa does not need them.
 | Tool | Used for |
 |---|---|
 | npm | Installing dependencies and running `npm run check` |
-| GitHub Actions | Running the type check and the tests on Windows, macOS and Linux, on Node 24 and 26 |
+| GitHub Actions | Running the type check and the tests on Node 24 and 26: on Linux at every push and pull request, and on Windows and macOS once a day and on request |
 
 ## Adding or replacing something
 
