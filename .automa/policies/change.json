@@ -4,6 +4,10 @@
   "planTimeoutMs": 1200000,
   "workTimeoutMs": 1800000,
   "reviewTimeoutMs": 1200000,
+  "reviews": [
+    { "kind": "plan", "role": "reviewer" },
+    { "kind": "code", "role": "code-reviewer" }
+  ],
   "checks": [
     { "name": "install", "run": "npm ci", "timeoutMs": 300000 },
     { "name": "check", "run": "npm run check", "timeoutMs": 900000 }

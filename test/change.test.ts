@@ -38,7 +38,7 @@ test('CHANGE-001: a change goes from a request to an integrated result, and the 
   assert.equal(scene.run.snapshot().value, 'integrated');
   assert.deepEqual(typesIn(scene.file), [
     'run.started', 'base.recorded', 'plan.proposed', 'plan.checked', 'decision.answered', 'spec.written', 'work.returned',
-    'work.verified', 'checks.finished', 'review.returned', 'decision.answered', 'change.integrated',
+    'work.verified', 'checks.finished', 'plan-review.returned', 'decision.answered', 'change.integrated',
   ]);
   const { repository } = scene;
   assert.match(repository.git('show', 'main:docs/specs/export.md'), /### EXPORT-002: A month without invoices gives an empty file\n\nGiven a month without invoices/);
@@ -304,7 +304,7 @@ test('CHANGE-014: when the base moves, the change is brought up to date and the 
   assert.equal(scene.run.snapshot().value, 'accepting');
   assert.equal(evidenceOf(second).base, moved);
   assert.notEqual(second?.binding.content, first?.binding.content);
-  assert.deepEqual(typesIn(scene.file).slice(-5), ['decision.answered', 'base.moved', 'work.verified', 'checks.finished', 'review.returned']);
+  assert.deepEqual(typesIn(scene.file).slice(-5), ['decision.answered', 'base.moved', 'work.verified', 'checks.finished', 'plan-review.returned']);
   // The first acceptance cannot be given again for the new candidate.
   assert.throws(() => scene.run.record({ type: 'decision.answered', request: first, ...ada('accept') }), EventRefused);
 
@@ -745,7 +745,7 @@ test('CHANGE-022: when one worker implements and reviews, the request says so an
   assert.equal(await scene.steps({ implementer: [goodWork], reviewer: [fine] }), 'waiting');
 
   const request = pendingDecision(scene.run);
-  assert.deepEqual(request?.risks, ['The reviewer is the same worker as the implementer, so nobody else has read the work.']);
+  assert.deepEqual(request?.risks, ['The plan review was made by the same worker as the implementer, so it is no second pair of eyes.']);
   // The judge is not told who the worker is.
   assert.equal(JSON.stringify(request).includes('the-only-agent'), false);
   assert.equal(scene.repository.git('rev-parse', 'main'), scene.base);
@@ -976,7 +976,7 @@ test('CHANGE-003: what a worker used is recorded in the log and reaches no judge
 
   // The log has it, on the result of each task.
   assert.deepEqual(eventsIn(scene.file)[2]?.usage, { cost: 0.5, input: 1000, output: 200, cached: null });
-  assert.deepEqual(eventsIn(scene.file).find((event) => event.type === 'review.returned')?.usage, { cost: 0.25, input: 900, output: 100, cached: 5000 });
+  assert.deepEqual(eventsIn(scene.file).find((event) => event.type === 'plan-review.returned')?.usage, { cost: 0.25, input: 900, output: 100, cached: 5000 });
   for (const text of [planRequest, JSON.stringify(pendingDecision(scene.run)), JSON.stringify(scene.tasks.map((task) => task.inputs))]) {
     assert.equal(text.includes('"usage"') || text.includes('"cached"'), false);
   }

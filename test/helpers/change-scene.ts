@@ -25,6 +25,7 @@ export const changePolicy = {
   planTimeoutMs: 30_000,
   workTimeoutMs: 30_000,
   reviewTimeoutMs: 30_000,
+  reviews: [{ kind: 'plan', role: 'reviewer' }],
   checks: [{ name: 'value', run: 'node check.mjs', timeoutMs: 30_000 }],
   tests: ['test/**'],
   testBasis: ['check.mjs'],
@@ -56,17 +57,26 @@ export const goodWork: Edit = (put) => {
   put('test/empty-month.test.mjs', '// EXPORT-002\n');
 };
 
-export const fine = (task: WorkerTask) => ({ candidate: task.inputs.candidate, summary: 'It does what the plan says.', findings: [], suggestions: [] });
+/** A verdict for each criterion of the plan, when the task is a plan review. A code review has none. */
+export const verdicts = (task: WorkerTask, verdict = 'shown', reason = 'The test shows it.') =>
+  task.result === 'plan-review.returned' ? { verdicts: (task.inputs.plan as { criteria: { id: string }[] }).criteria.map(({ id }) => ({ id, verdict, reason })) } : {};
+
+export const fine = (task: WorkerTask) => ({ candidate: task.inputs.candidate, summary: 'It does what the plan says.', findings: [], ...verdicts(task), suggestions: [] });
 export const faulty = (task: WorkerTask) => ({
   candidate: task.inputs.candidate,
   summary: 'One fault.',
   findings: [{ severity: 'fault', file: 'export.mjs', line: 1, text: 'The file has a header line.' }],
+  ...verdicts(task),
   suggestions: [],
 });
 
-export type Workers = { planner?: unknown[]; implementer?: Edit[]; reviewer?: ((task: WorkerTask) => unknown)[] };
+type Review = (task: WorkerTask) => unknown;
 
-export function changeScene(options: { policy?: Record<string, unknown>; bare?: boolean; request?: string; oneWorker?: boolean } = {}) {
+/** The turns of each role. The role `code-reviewer` is the one a test names for a code review. */
+export type Workers = { planner?: unknown[]; implementer?: Edit[]; reviewer?: Review[]; 'code-reviewer'?: Review[] };
+
+/** `oneWorker` names the reviewing roles that the implementer's worker also takes; `true` is the role `reviewer`. */
+export function changeScene(options: { policy?: Record<string, unknown>; bare?: boolean; request?: string; oneWorker?: boolean | string[] } = {}) {
   const repository: Repository = newRepository(null);
   repository.write('.automa/policies/change.json', JSON.stringify({ ...changePolicy, ...options.policy }, null, 2));
   repository.write('.gitignore', '.automa/runs/\n');
@@ -80,7 +90,7 @@ export function changeScene(options: { policy?: Record<string, unknown>; bare?: 
   const base = repository.commit('A project');
 
   const tasks: WorkerTask[] = [];
-  const turns = { planner: [] as unknown[], implementer: [] as Edit[], reviewer: [] as ((task: WorkerTask) => unknown)[] };
+  const turns = { planner: [] as unknown[], implementer: [] as Edit[], reviewer: [] as Review[], 'code-reviewer': [] as Review[] };
   const next = <Turn>(role: keyof typeof turns, task: WorkerTask): Turn => {
     tasks.push(task);
     const turn = turns[role].shift();
@@ -112,14 +122,16 @@ export function changeScene(options: { policy?: Record<string, unknown>; bare?: 
     },
     reviewer: (task, context) => {
       context.report?.({ cost: 0.25, input: 900, output: 100, cached: 5000 });
-      return next<(task: WorkerTask) => unknown>('reviewer', task)(task);
+      return next<Review>('reviewer', task)(task);
     },
+    'code-reviewer': (task) => next<Review>('code-reviewer', task)(task),
   };
 
-  // As when the file of the workers names the same agent for both roles.
-  if (options.oneWorker === true) {
-    // The two roles reason with another effort each, which makes them no other worker.
-    for (const [role, effort] of [['implementer', 'high'], ['reviewer', 'medium']] as const) {
+  // As when the file of the workers names the same agent for several roles.
+  if (options.oneWorker !== undefined && options.oneWorker !== false) {
+    const reviewing = options.oneWorker === true ? ['reviewer'] : options.oneWorker;
+    // The roles reason with another effort each, which makes them no other worker.
+    for (const [role, effort] of [['implementer', 'high'], ...reviewing.map((role) => [role, 'medium'] as const)] as const) {
       workers[role] = Object.assign(workers[role] as Worker, { identity: { name: 'the-only-agent', harness: 'simulated', model: `one-model#${effort}` } });
     }
   }
@@ -141,6 +153,7 @@ export function changeScene(options: { policy?: Record<string, unknown>; bare?: 
       turns.planner.push(...(script.planner ?? []));
       turns.implementer.push(...(script.implementer ?? []));
       turns.reviewer.push(...(script.reviewer ?? []));
+      turns['code-reviewer'].push(...(script['code-reviewer'] ?? []));
       return runSteps(run, { workers, performers: performers(repository.directory, {}) });
     },
     /** Takes the run up from its log, as a new process would. */

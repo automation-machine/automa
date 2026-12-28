@@ -95,13 +95,14 @@ export function suggestionsIn(repository: string): { suggestions: Suggestion[]; 
       }
       continue;
     }
+    const reviewers = reviewRoles(entries);
     for (const entry of entries) {
       // Only the result of a task holds suggestions. A decision repeats them as evidence, and they are counted once.
       if (entry.event.worker === undefined) continue;
       const parsed = recorded.safeParse(entry.event.suggestions);
       if (!parsed.success) continue;
       parsed.data.forEach(({ title, text, repeats }, index) => {
-        found.push({ id: `${run.slice(0, 8)}:${entry.seq}.${index + 1}`, run, flow, at: entry.at, role: roleOf(entry.event.type), title, text, repeats: repeats ?? [] });
+        found.push({ id: `${run.slice(0, 8)}:${entry.seq}.${index + 1}`, run, flow, at: entry.at, role: roleOf(entry.event.type, reviewers), title, text, repeats: repeats ?? [] });
       });
     }
   }
@@ -161,7 +162,19 @@ function place({ id }: Suggestion): number {
 /** The role behind the result of a task, from the name of its event: `review.returned` comes from a reviewer. */
 const ROLES: Record<string, string> = { 'review.returned': 'reviewer', 'plan.proposed': 'planner', 'work.returned': 'implementer' };
 
-function roleOf(type: string): string | null {
+/** The kind of review behind the result of a review in the change flow. Its policy names the role of each kind. */
+const REVIEW_KINDS: Record<string, string> = { 'plan-review.returned': 'plan', 'code-review.returned': 'code' };
+
+const reviewing = z.object({ reviews: z.array(z.object({ kind: z.string(), role: z.string() })) });
+
+/** The role of each kind of review, from the policy a log recorded with its base. Empty for a flow that names none. */
+function reviewRoles(entries: ReturnType<typeof readLog>['entries']): Map<string, string> {
+  const parsed = reviewing.safeParse(entries.find((entry) => entry.event.type === 'base.recorded')?.event.policy);
+  return new Map(parsed.success ? parsed.data.reviews.map(({ kind, role }) => [kind, role]) : []);
+}
+
+function roleOf(type: string, reviewers: Map<string, string>): string | null {
+  if (Object.hasOwn(REVIEW_KINDS, type)) return reviewers.get(REVIEW_KINDS[type] ?? '') ?? null;
   return Object.hasOwn(ROLES, type) ? (ROLES[type] ?? null) : null;
 }
 

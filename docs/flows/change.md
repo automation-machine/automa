@@ -1,7 +1,7 @@
 <!-- Generated from src/flows/change.ts by `npm run docs`. Do not edit. -->
 # The change flow
 
-Takes a change from a request to an integrated result. Flow `change`, version 2.
+Takes a change from a request to an integrated result. Flow `change`, version 3.
 
 ```mermaid
 flowchart TB
@@ -13,7 +13,7 @@ flowchart TB
   implementing["Worker: implements the plan with its tests, in a directory of its own"]
   verifying["Runtime: verifies the specs of the candidate, and that every new criterion has a test that names it"]
   testing["Runtime: runs the required checks on the candidate and records the evidence"]
-  reviewing["Worker: reviews the result against the plan, read-only"]
+  reviewing["Worker: makes the reviews the policy names of the result, one after the other, read-only"]
   accepting{{"Judge: accepts the result, asks for a change, or rejects it"}}
   integrating["Runtime: integrates the candidate that was accepted into the base, and removes the branch of the change"]
   discarding["Runtime: removes the branch of the change"]
@@ -41,10 +41,15 @@ flowchart TB
   testing -- "every check passed" --> reviewing
   testing -- "a check failed, rounds left" --> implementing
   testing -- "a check failed, round limit reached" --> discarding
-  reviewing -- "no faults" --> accepting
-  reviewing -- "faults, rounds left" --> implementing
-  reviewing -- "faults, round limit reached" --> accepting
-  reviewing -- "no valid review, rounds left" --> reviewing
+  reviewing -- "the plan review: another review follows" --> reviewing
+  reviewing -- "the plan review, the last: no faults" --> accepting
+  reviewing -- "the plan review, the last: faults, rounds left" --> implementing
+  reviewing -- "the plan review, the last: faults, round limit reached" --> accepting
+  reviewing -- "the code review: another review follows" --> reviewing
+  reviewing -- "the code review, the last: no faults" --> accepting
+  reviewing -- "the code review, the last: faults, rounds left" --> implementing
+  reviewing -- "the code review, the last: faults, round limit reached" --> accepting
+  reviewing -- "no valid review, rounds left: it is asked for again" --> reviewing
   reviewing -- "no valid review, round limit reached" --> discarding
   accepting -- "accept" --> integrating
   accepting -- "change" --> implementing

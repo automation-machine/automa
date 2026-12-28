@@ -31,6 +31,15 @@ test("Automa's own policy of the change flow is valid, and a person approves the
 test("Automa's own workers file names a planner, an implementer and a reviewer, and the last two are not the same worker", () => {
   const { roles } = workers.parse(read(WORKERS_PATH));
 
-  assert.deepEqual(Object.keys(roles).sort(), ['implementer', 'planner', 'reviewer']);
+  assert.deepEqual(Object.keys(roles).sort(), ['code-reviewer', 'implementer', 'planner', 'reviewer']);
   assert.notEqual(roles.implementer?.model, roles.reviewer?.model);
+});
+
+test("Automa's own change flow makes a plan review and a code review, each by a worker that is not the implementer", () => {
+  const own = changePolicy.parse(read(CHANGE_POLICY_PATH));
+  const { roles } = workers.parse(read(WORKERS_PATH));
+
+  assert.deepEqual(own.reviews, [{ kind: 'plan', role: 'reviewer' }, { kind: 'code', role: 'code-reviewer' }]);
+  for (const { role } of own.reviews) assert.notEqual(roles[role]?.model, roles.implementer?.model);
+  assert.deepEqual(roles['code-reviewer'], { harness: 'opencode', model: 'openrouter/deepseek/deepseek-v4.1-flash-1214', name: 'deepseek-code-reviewer' });
 });

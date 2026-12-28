@@ -108,7 +108,7 @@ node src/cli.ts start pr-review --candidate main --base origin/main
 
 ## Automa changes itself through the change flow
 
-The repository also has a policy for the change flow, `.automa/policies/change.json`, and names three workers in `.automa/workers.json`: a planner and a reviewer on one model and an implementer on another, so that the reviewer does not review its own work. A person approves each plan, and the policy accepts a result without a risk. The flows of Automa under `src/flows/` count as its setup, so a change to one has to say so in its plan and is accepted by a person.
+The repository also has a policy for the change flow, `.automa/policies/change.json`, and names four workers in `.automa/workers.json`. The policy asks for two reviews: a plan review by the role `reviewer`, Claude Code with Opus 5.6, and a code review by the role `code-reviewer`, OpenCode with `openrouter/deepseek/deepseek-v4.1-flash-1214`. The planner is Claude Code with Opus 5.6 and the implementer Claude Code with Sonnet 5.6, so no review is made by the worker that did the work. Whoever starts the flow here needs both harnesses, and OpenCode with access to that model. A person approves each plan, and the policy accepts a result without a risk. The flows of Automa under `src/flows/` count as its setup, so a change to one has to say so in its plan and is accepted by a person.
 
 ```sh
 node src/cli.ts start change --request "<what is wanted>" --base main
@@ -154,6 +154,8 @@ This is computed from the logs in the working tree each time. Nothing is recorde
 - **A command that writes a first policy and workers file.**
 
 ## Suggestions
+
+In the change flow, the policy lists the reviews under `reviews`, each with its `kind`, `plan` or `code`, and the role that does it ([the change flow](change-flow.md#the-reviews)); a policy without the list is not valid, and `.automa/workers.json` has to name a worker for each of those roles. A run recorded under an earlier version of the flow cannot be taken up or replayed.
 
 A reviewer answers one more question with every review: what would have made the review go better? The planner and the implementer of the change flow are asked the same about their work. The answer is about the process, such as an input the reviewer missed or work that was wasted, and it does not count against the candidate. A policy approves as before, and a judge who is asked sees the suggestions with the review. [Suggestions](specs/suggestions.md) states the behavior.
 

@@ -15,7 +15,7 @@ flowchart TB
   S --> I["Worker: implements the plan with its tests"]
   I --> C["Runtime: verifies what the worker changed, commits it and runs the checks"]
   C -- "not in order, attempts left" --> I
-  C -- "in order" --> R["Worker: another agent reviews the result against the plan"]
+  C -- "in order" --> R["Workers: the reviews the policy names are made of the result, one after the other"]
   R -- "faults, attempts left" --> I
   R -- "no faults, or no attempts left" --> J{{"Judge: accepts the result"}}
   C -- "attempt limit reached" --> T(["stopped"])
@@ -31,7 +31,7 @@ flowchart TB
   class A,J judge
 ```
 
-The agents correct faults between themselves. A judge sees the result when the reviewer has no faults left to report, or when the attempts are used up.
+The agents correct faults between themselves. A judge sees the result when the reviews have no faults left to report, or when the attempts are used up.
 
 The diagram shows the design. [The generated page of the flow](flows/change.md) shows every step and transition as the code has them, and [the spec](specs/change-flow.md) states the behavior as acceptance criteria.
 
@@ -41,7 +41,7 @@ The diagram shows the design. [The generated page of the flow](flows/change.md) 
 
 The predecessor asked a person twice in every change: to approve the plan and to accept the result. In practice that makes a person the bottleneck.
 
-**Chosen:** a person approves the plan, and the policy accepts the result when the checks pass, the reviewer reports no fault and no risk is listed. The plan is short to read, and a wrong direction is cheapest to correct there. A project can set either point to `ask` or `auto`.
+**Chosen:** a person approves the plan, and the policy accepts the result when the checks pass, the reviews report no fault and no risk is listed. The plan is short to read, and a wrong direction is cheapest to correct there. A project can set either point to `ask` or `auto`.
 
 ### 2. What happens to small changes
 
@@ -64,13 +64,36 @@ An acceptance criterion has an ID, such as `EXPORT-003`, that is never reused. T
 
 **Chosen:** the runtime moves the local base branch to the accepted candidate and does not push. If the base has moved in the meantime, the candidate is brought up to date, and the checks and the review run again. Pushing stays with the person until the flow has been used on real changes. The alternative was to stop at an accepted branch that a person merges.
 
+## The reviews
+
+One reviewer can miss what another finds. The policy therefore lists the reviews of a result under `reviews`, each with a kind and the role that does it. There is at least one, and each kind occurs at most once.
+
+| Kind | What it asks | What it answers |
+|---|---|---|
+| `plan` | Does the result do what the approved plan says? | A summary, findings, and one verdict for each criterion the plan added: `shown`, `not shown` or `not verified`, with a reason |
+| `code` | What is wrong in the code itself: in correctness, in security, and in how the changes fit the code around them? | A summary and findings, without verdicts |
+
+A finding is a fault or a remark. A plan review that lacks a verdict, gives one twice or names a criterion the plan did not add is not a valid review, and the reviewer is asked again with what was wrong.
+
+**Chosen:**
+
+- **Every review is made before anything goes back.** They run one after another on the same candidate, and the implementer gets the faults of all of them in one round. A review is given nothing of what another one said. After a correction, or when the base moved, every review runs again.
+- **A criterion that is not shown is a fault. One that is not verified is a risk**, and is not sent back: the implementer may have nothing to correct. The policy then does not accept on its own, and a judge of the policy reads the verdict.
+- **A review that fails is asked for again alone**, which uses a round. The reviews that were returned are kept.
+
+Other choices were not taken. An optional list with today's single review as the default would not say in the policy what runs. Sending the work back at the first review with a fault would cost more rounds. Running the reviews at the same time needs a step with more than one effect, which the kernel does not have; it can be added later without changing what the reviews mean.
+
+The suggestions made before are given to every worker, and one of them can come from another review of the same run. A suggestion is about the process, and no findings are passed on that way.
+
+Automa's own policy asks for both kinds ([the commands](commands.md#automa-changes-itself-through-the-change-flow)). The role of the code review has a neutral name, because the judge sees the policy.
+
 ## The frame around a change
 
 A project's vision, goals and strategy set the frame for its changes, in Automa's own repository and in a project that uses Automa ([DR-0011: Durable documentation in known places](decisions/DR-0011-durable-documentation-in-known-places.md)). The flow uses them in three places:
 
 - **The planner** gets the texts of the vision, the goals and the strategy from the runtime. Its plan names the goal it serves, or says that it serves none.
 - **The judge** sees that goal in the decision request, with the text of the vision and of the strategy to hold the plan against. Nothing points out where a plan goes outside them; that is for the judge to see.
-- **The reviewer** gets the plan with its goal, so the result is held against the purpose as well as the criteria.
+- **Every review** gets the plan with its goal, and the plan review holds the result against the purpose as well as the criteria.
 
 An agent that finds one of these documents out of date proposes a new text. A change to the vision or the goals always asks the owner, also when the policy is `auto`, because an agent that could change a goal could make any change look right.
 
@@ -100,9 +123,9 @@ The behavior is taken over and written again ([DR-0006: Start from scratch and c
 - **The implementer cannot change what it is measured by.** The runtime writes the approved criteria itself. A result that edits a spec or a log is refused, and so is one that edits the setup when the plan did not say so.
 - **The implementer works in a directory of its own.** The runtime commits the result. The user's working tree is not touched until the accepted change is integrated.
 - **What the runtime makes, it removes.** The directory of a worker is gone when its task ends. The branch of a change is removed when the change is integrated, rejected or stopped.
-- **Every new criterion has a test that names it.** The runtime checks the link. Whether the test shows the behavior is a question for the reviewer.
+- **Every new criterion has a test that names it.** The runtime checks the link. Whether the test shows the behavior is a question for the plan review, which gives a verdict for each.
 - **A judge gets the whole basis for a decision.** The runtime writes out the goal, the criteria and the decisions that a plan refers to, with their titles and text. A plan that had alternatives gives the arguments for and against each ([DR-0007: A judge decides from a decision request](decisions/DR-0007-a-judge-decides-from-a-decision-request.md)).
-- **A reviewer that is the implementer is a risk.** A project chooses its workers, and the same agent can be named for both roles. The runtime compares who did the work with who reviewed it, lists a match as a risk, and the policy then does not accept on its own. The reviewer gets the plan together with the changes.
+- **A reviewer that is the implementer is a risk.** A project chooses its workers, and the same agent can be named for both roles. The runtime compares who did the work with who made each review, lists each match as a risk by the kind of the review, and the policy then does not accept on its own. A review gets the plan together with the changes.
 
 ## How a worker writes
 
@@ -142,11 +165,11 @@ A project improves its [setup](glossary.md#projects-and-documentation) through a
 
 ## What a run teaches
 
-Every worker of the flow is asked for [suggestions](glossary.md#running-a-flow) with its result, as the reviewer of the PR review flow is: what in the task, its inputs, the checks or the flow would make the work go better. The runtime keeps them in the log, and `automa suggestions` lists them across runs ([the commands](commands.md#suggestions)). A judge decides each in [the suggestion flow](flows/suggestion.md) ([DR-0025: A judge decides each suggestion in a flow](decisions/DR-0025-a-judge-decides-each-suggestion-in-a-flow.md)), and an accepted suggestion becomes a change to the setup. A project that uses Automa gets the same, because the suggestions are part of the flows it runs.
+Every worker of the flow, each review among them, is asked for [suggestions](glossary.md#running-a-flow) with its result, as the reviewer of the PR review flow is: what in the task, its inputs, the checks or the flow would make the work go better. The runtime keeps them in the log, and `automa suggestions` lists them across runs ([the commands](commands.md#suggestions)). A judge decides each in [the suggestion flow](flows/suggestion.md) ([DR-0025: A judge decides each suggestion in a flow](decisions/DR-0025-a-judge-decides-each-suggestion-in-a-flow.md)), and an accepted suggestion becomes a change to the setup. A project that uses Automa gets the same, because the suggestions are part of the flows it runs.
 
 ## Hard cases
 
-Each is a test with simulated workers, in `test/change.test.ts` and `test/writing.test.ts`, before a real agent runs the flow. A decision request with an option that lacks arguments is refused by the kernel for every flow, and `test/run-log-schema.test.ts` has that case. The cases of [the first trial](strategy.md#the-first-trial) also apply.
+Each is a test with simulated workers, in `test/change.test.ts`, `test/reviews.test.ts` and `test/writing.test.ts`, before a real agent runs the flow. A decision request with an option that lacks arguments is refused by the kernel for every flow, and `test/run-log-schema.test.ts` has that case. The cases of [the first trial](strategy.md#the-first-trial) also apply.
 
 | Case | Expected behavior |
 |---|---|
@@ -159,8 +182,12 @@ Each is a test with simulated workers, in `test/change.test.ts` and `test/writin
 | A task names `main` as the branch to commit to | The task is refused before the worker runs |
 | A change is rejected or stopped | Its branch is removed |
 | A new criterion has no test that names it | The result goes back to the implementer |
-| The implementer and the reviewer are the same worker | The request lists it as a risk, and the policy does not accept on its own |
-| The implementer and the reviewer never agree | The flow stops trying at the limit and asks a judge; the policy does not accept on its own |
+| A review is made by the implementer's worker | The request lists it as a risk, and the policy does not accept on its own |
+| One of several reviews reports a fault | The other reviews are made first, and the faults of all go back together |
+| A plan review leaves out a criterion, or names one the plan did not add | It is asked for again with what was wrong |
+| A criterion is not verified, and no review reports a fault | A judge is asked, with the criterion as a risk |
+| One of several reviews gives no valid result | Only that one is asked for again; at the limit the run stops and says which |
+| The implementer and the reviewers never agree | The flow stops trying at the limit and asks a judge; the policy does not accept on its own |
 | The plan is revised after an approval | The earlier approval does not apply |
 | Two changes use the same acceptance ID | The second is refused before it is integrated: the run stops, and its branch is removed |
 | The base moves while the change is under way | The checks and the review run again on the updated candidate |
@@ -188,7 +215,7 @@ Each is a test with simulated workers, in `test/change.test.ts` and `test/writin
 - Planning again when the base moved and the change cannot be brought up to date. The run stops, and the work that was done is given up with its branch.
 - A way to start a change from an accepted suggestion.
 - Investigations that end without a delivery.
-- A choice between several workers for the same role. `.automa/workers.json` names one worker for each role, so the planner, the implementer and the reviewer can already be different agents.
+- A choice between several workers for the same role. `.automa/workers.json` names one worker for each role, so the planner, the implementer and each review can already be different agents.
 - Evidence for each criterion from a test report. The first version knows that a test names the criterion and that all the checks passed.
 - Help to write a first vision and first goals. An agent can ask and suggest, and only the owner can state them.
 - A container for the worker and the checks, and with it an agent that runs commands. [What this does not cover](#what-this-does-not-cover) says what is open until then.

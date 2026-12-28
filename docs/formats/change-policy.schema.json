@@ -32,6 +32,34 @@
       "maximum": 9007199254740991,
       "description": "How long one review may take, in milliseconds."
     },
+    "reviews": {
+      "minItems": 1,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "plan",
+              "code"
+            ],
+            "description": "\"plan\" holds the result against the approved plan. \"code\" looks for what is wrong in the code itself."
+          },
+          "role": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The role that makes this review. The file of the workers says which worker takes it."
+          }
+        },
+        "required": [
+          "kind",
+          "role"
+        ],
+        "additionalProperties": false
+      },
+      "description": "The reviews of a result, in the order they are made. Each kind is named at most once."
+    },
     "checks": {
       "type": "array",
       "items": {
@@ -150,6 +178,7 @@
     "planTimeoutMs",
     "workTimeoutMs",
     "reviewTimeoutMs",
+    "reviews",
     "checks",
     "tests",
     "testBasis",
