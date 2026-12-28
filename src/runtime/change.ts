@@ -545,8 +545,8 @@ export function integrateChange(repository: string): Performer {
   };
 }
 
-/** What the reviews are made against, as a commit has it. What it no longer has is given as missing. */
-function textsAt(repository: string, commit: string, goal: string | null, refers: string[]) {
+/** What the reviews are made against, as a commit has it. What it no longer has is given as missing. The integration check computes the same. */
+export function textsAt(repository: string, commit: string, goal: string | null, refers: string[]) {
   return {
     goal: goal === null ? null : (goalAt(repository, commit, goal) ?? { id: goal, missing: true as const }),
     referred: referredAt(repository, commit, refers).map(({ id, found }) => found ?? { id, missing: true as const }),

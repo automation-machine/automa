@@ -266,6 +266,32 @@ test('CHANGE-053: the integration check passes a carry-over the repository suppo
   for (const [name, alter] of forged) assert.notDeepEqual(checked(scene, log, alter).problems, [], name);
 });
 
+test('CHANGE-053: a log whose updated candidate holds more than the base and the reviewed candidate is refused', async () => {
+  const scene = changeScene({ policy: asked });
+  await reviewed(scene);
+  const first = String(evidenceOf(scene).candidate);
+  const base = move(scene);
+  answerDecision(scene.run, ada('accept'));
+  await scene.steps();
+  const log = readFileSync(scene.file, 'utf8');
+  const merged = String(eventsOf(scene, 'base.moved')[0]?.candidate);
+  // A commit with the parents the runtime would give it, and a file no one reviewed.
+  const { repository } = scene;
+  repository.write('sneaked.txt', 'not reviewed\n');
+  repository.git('add', 'sneaked.txt');
+  const forged = repository.git('commit-tree', repository.git('write-tree'), '-p', base, '-p', first, '-m', 'More than was reviewed');
+  repository.git('rm', '--quiet', '--force', 'sneaked.txt');
+  const refusedFor = (text: string, problem: string) => {
+    const problems = checked(scene, text).logs[0]?.problems ?? [];
+    assert.equal(problems.some((each) => each.endsWith(problem)), true, problems.join('; '));
+  };
+
+  refusedFor(log.replaceAll(merged, forged), 'the candidate that was brought up to date is not what Git makes of the base and the candidate that was verified before');
+  // The move names the commit Git makes, and what follows it names the other one.
+  const later = log.split('\n').map((line) => (line.includes('"type":"base.moved"') ? line : line.replaceAll(merged, forged))).join('\n');
+  refusedFor(later, 'the candidate that was verified is not the one that was brought up to date');
+});
+
 test('CHANGE-053: a log that leaves out an incoming file the reviews rest on is refused', async () => {
   const scene = changeScene({ policy: asked });
   await reviewed(scene);
@@ -279,4 +305,25 @@ test('CHANGE-053: a log that leaves out an incoming file the reviews rest on is 
   assert.deepEqual(checked(scene, log).problems, []);
   const problems = checked(scene, log, (event) => void (event.type === 'base.moved' && (event.affected = []))).logs[0]?.problems ?? [];
   assert.equal(problems.some((each) => each.endsWith('the files that came in from the base that the reviews rest on are not the ones recorded')), true, problems.join('; '));
+});
+
+test('CHANGE-049: the integration check refuses a log that gives the repeated reviews other texts than the new base has', async () => {
+  const scene = changeScene({ policy: asked });
+  await reviewed(scene);
+  move(scene, { [GOAL]: '# The month end takes an hour\n' });
+  answerDecision(scene.run, ada('accept'));
+  await scene.steps({ reviewer: [fine] });
+  answerDecision(scene.run, ada('accept'));
+  await scene.steps();
+  const log = readFileSync(scene.file, 'utf8');
+
+  assert.deepEqual(checked(scene, log).problems, []);
+  const forged: [string, (event: any) => void][] = [
+    ['no texts are given, so the old ones are used', (event) => void (event.type === 'base.moved' && (event.texts = null))],
+    ['the old title is given', (event) => void (event.type === 'base.moved' && (event.texts.goal.title = 'The month end takes a day'))],
+  ];
+  for (const [name, alter] of forged) {
+    const problems = checked(scene, log, alter).logs[0]?.problems ?? [];
+    assert.equal(problems.some((each) => each.endsWith('the texts the reviews are made against are not the ones the new base has')), true, `${name}: ${problems.join('; ')}`);
+  }
 });

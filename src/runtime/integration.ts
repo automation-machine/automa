@@ -8,7 +8,7 @@ import type { Flow } from '../kernel/flow.ts';
 import { checkRun } from '../kernel/integration.ts';
 import { parseLog } from '../kernel/log.ts';
 import type { FlowEvent, LogEntry } from '../kernel/log.ts';
-import { classify, movedFiles, SETUP } from './change.ts';
+import { classify, movedFiles, SETUP, textsAt } from './change.ts';
 import { git, resolveCommit } from './git.ts';
 import { changedFiles, commitsOf, contentOf, logFilesAt, RUNS_DIRECTORY } from './runs.ts';
 
@@ -95,8 +95,11 @@ function checkLog(
     let base: unknown = null;
     let verified: unknown = null;
     let plan: FlowEvent | null = null;
+    // The candidate that was brought up to date and has not been verified yet.
+    let updated: unknown = null;
     const verify = (event: FlowEvent): string[] => {
       if (event.type === 'plan.proposed') plan = event;
+      if (event.type === 'work.returned') updated = null;
       // A carry-over names the candidate each review was made on, so a review has to name the one that was verified.
       if (event.type === 'plan-review.returned' || event.type === 'code-review.returned') {
         return event.candidate === verified ? [] : ['the review was not made on the candidate that was verified'];
@@ -111,12 +114,16 @@ function checkLog(
         const problems = verifyMoved(repository, event, verified);
         if (problems.length === 0) problems.push(...verifyIncoming(repository, event, { base, verified, plan }));
         base = event.base;
+        updated = event.candidate;
         if (problems.length > 0) return problems;
       }
       if (event.type !== 'work.verified') return [];
+      // What was brought up to date is what gets verified, so that no other commit takes its place.
+      const replaced = updated !== null && event.candidate !== updated ? ['the candidate that was verified is not the one that was brought up to date'] : [];
+      updated = null;
       verified = event.candidate;
       // A log that names another base than its run recorded could make every comparison below come out empty.
-      return event.base === base ? verifyWork(repository, event, policy) : ['the base is not the one the run recorded'];
+      return [...replaced, ...(event.base === base ? verifyWork(repository, event, policy) : ['the base is not the one the run recorded'])];
     };
     const recorded = entries.flatMap((entry) => verify(entry.event).map((problem) => `Entry ${entry.seq}: ${problem}`));
     return { problems: [...check.problems, ...recorded], binding: check.binding };
@@ -179,7 +186,10 @@ function verifyWork(repository: string, event: FlowEvent, policy: unknown): stri
   }
 }
 
-/** A change that was brought up to date is a commit on top of the new base, and not the new base itself. */
+/**
+ * A change that was brought up to date is a commit on top of the new base, and not the new base itself. It holds
+ * what Git makes of the two and nothing else.
+ */
 function verifyMoved(repository: string, event: FlowEvent, verified: unknown): string[] {
   const { base, candidate } = event;
   if (candidate === null) return [];
@@ -189,31 +199,40 @@ function verifyMoved(repository: string, event: FlowEvent, verified: unknown): s
     // every comparison, and one that named another second parent would bring in work nobody verified.
     const [, first, second] = git(repository, ['rev-list', '--parents', '-n', '1', String(candidate)]).trim().split(' ');
     if (candidate === base || first !== String(base)) return ['the candidate that was brought up to date is not a commit on the base it names'];
-    return second === verified ? [] : ['the candidate that was brought up to date does not come from the candidate that was verified before'];
+    if (second !== verified) return ['the candidate that was brought up to date does not come from the candidate that was verified before'];
+    // The parents do not say what the commit holds. A file that was added to the merge is in neither side, so no
+    // comparison of the two would show it to a review.
+    const merged = git(repository, ['merge-tree', '--write-tree', '--no-messages', String(base), String(verified)]).trim().split('\n')[0];
+    const held = git(repository, ['rev-parse', '--verify', `${String(candidate)}^{tree}`]).trim();
+    return held === merged ? [] : ['the candidate that was brought up to date is not what Git makes of the base and the candidate that was verified before'];
   } catch {
     return ['the commits of the base that moved cannot be read from the repository'];
   }
 }
 
 /**
- * Compares the files a `base.moved` event says came in, and those it says the reviews rest on, with the repository.
- * Whether the reviews were carried over follows from them, and the replay holds what was carried over against them.
+ * Compares the files a `base.moved` event says came in, those it says the reviews rest on, and the texts it gives
+ * the repeated reviews, with the repository. Whether the reviews were carried over follows from them, and the replay holds what was carried over against them.
  */
 function verifyIncoming(repository: string, event: FlowEvent, before: { base: unknown; verified: unknown; plan: FlowEvent | null }): string[] {
   if (event.candidate === null) return [];
   try {
-    const refers = before.plan?.refers;
+    const goal = typeof before.plan?.goal === 'string' ? before.plan.goal : null;
+    const refers = Array.isArray(before.plan?.refers) ? before.plan.refers.map(String) : [];
     const { incoming, affected } = movedFiles(repository, {
       previous: String(before.base),
       base: String(event.base),
       candidate: String(before.verified),
       updated: String(event.candidate),
-      goal: typeof before.plan?.goal === 'string' ? before.plan.goal : null,
-      refers: Array.isArray(refers) ? refers.map(String) : [],
+      goal,
+      refers,
     });
+    // The repeated reviews are given these texts, so old ones would make them worthless.
+    const texts = affected.length === 0 ? null : textsAt(repository, String(event.base), goal, refers);
     return [
       ...(isDeepStrictEqual(event.incoming, incoming) ? [] : ['the files that came in from the base are not the ones recorded']),
       ...(isDeepStrictEqual(event.affected, affected) ? [] : ['the files that came in from the base that the reviews rest on are not the ones recorded']),
+      ...(isDeepStrictEqual(event.texts, texts) ? [] : ['the texts the reviews are made against are not the ones the new base has']),
     ];
   } catch {
     return ['the commits of the base that moved cannot be read from the repository'];

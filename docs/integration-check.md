@@ -38,7 +38,7 @@ Before a push, `origin/main` is that earlier base. In a job that runs on a push,
 
 ### A change whose base moved
 
-When the change flow [carried the reviews over](change-flow.md#a-moved-base) to an updated candidate, the check computes from the repository which files came in from the base and whether the reviews rest on any of them. It refuses a log that says otherwise, or that names another candidate as the one the reviews were made on.
+The check computes from the repository what an updated candidate holds: it has to be what Git makes of the new base and the candidate that was verified before, with nothing added, and it is the one that is then verified. The check also computes which files came in from the base, whether the reviews rest on any of them and, when they do, the texts the repeated reviews are given. It refuses a log that says otherwise. When the change flow [carried the reviews over](change-flow.md#a-moved-base), it also refuses a log that names another candidate as the one they were made on.
 
 ## What the check needs
 

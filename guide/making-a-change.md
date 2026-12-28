@@ -1,6 +1,6 @@
 # Making a change
 
-You say what you want in a sentence or two. An agent plans the change, you approve the plan, and other agents make it and review it. Automa runs the steps in between: it commits the work, runs your checks and integrates the result into your branch. There are two points where you can be asked: about the plan, and about the result when it carries a risk. You are asked again at a point when you send something back. When the base moved while the change was made, you are asked about the result again only if [the move concerns the change](#when-the-base-moved).
+You say what you want in a sentence or two. An agent plans the change, you approve the plan, and other agents make it and review it. Automa runs the steps in between: it commits the work, runs your checks and integrates the result into your branch. There are two points where you can be asked: about the plan, and about the result when it carries a risk. You are asked again at a point when you send something back. When the base moved while the change was made, you may be asked about the result again, when [the move concerns the change or a check then fails](#when-the-base-moved).
 
 Automa is not published yet. In a clone of Automa, `automa` is `node src/cli.ts`.
 
@@ -176,8 +176,9 @@ Someone else may commit to your base branch before the change is integrated. Aut
 
 A file the change touches includes one that the updated result changes compared with the new base. So when your base branch was reset or amended, and the change would bring dropped work back, the reviews are made again.
 
-- If nothing that came in is a file the change touches, the goal the plan names, a spec or a decision record the plan refers to, the change is integrated under the reviews and the acceptance it already has. You are not asked. The log says what was carried over and why.
-- Otherwise every review is made again, and the result is accepted again.
+- If the checks pass and nothing that came in is a file the change touches, the goal the plan names, a spec or a decision record the plan refers to, the change is integrated under the reviews and the acceptance it already has. You are not asked. The log says what was carried over and why.
+- If the checks pass and something that came in is one of those, every review is made again, and the result is accepted again.
+- If a check fails, also when nothing that came in concerns the change, the implementer corrects it, when your policy leaves a round. The corrected result is reviewed and accepted again. With no round left, the run stops and the branch of the change is removed.
 
 A change on the base can alter how a file behaves that the change uses but does not touch. No reviewer looks at that combination again, so only your checks can catch it.
 
