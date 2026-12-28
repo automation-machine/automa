@@ -85,6 +85,8 @@ export function suggestionsIn(repository: string, without?: string): { suggestio
       unread.push(run);
       continue;
     }
+    // A log is that of the run its first event names, also when its file has another name.
+    if (without !== undefined && entries[0]?.event.run === without) continue;
     const flow = String(entries[0]?.event.flow ?? '');
     if (flow === SUGGESTION_FLOW) {
       const about = entries.find((entry) => entry.event.type === 'suggestion.read')?.event.suggestion;

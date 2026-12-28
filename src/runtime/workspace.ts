@@ -77,6 +77,9 @@ export function readsCandidate(repository: string, harness: Harness): Worker {
 export function earlierSuggestions(repository: string, task: WorkerTask): { lines: string[]; check(result: unknown): void } {
   const properties = (task.form?.properties ?? {}) as Record<string, unknown>;
   if (!Object.hasOwn(properties, 'suggestions')) return { lines: [], check: () => {} };
+  // A task that is not to see the suggestions of its own run has to say which run that is. Without it, they
+  // would all be given, so the task is refused.
+  if (task.withoutOwnSuggestions === true && task.run === undefined) throw new Error('The task is to be given no suggestions of its own run, and does not say which run it belongs to');
   const known = knownSuggestions(repository, task.withoutOwnSuggestions === true ? task.run : undefined);
   return {
     lines: [

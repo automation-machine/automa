@@ -50,7 +50,7 @@ Given work on which a required check fails, when rounds are left, then the imple
 
 ### CHANGE-012: The workers correct faults between themselves, up to the limit
 
-Given a review that reports faults, when rounds are left, then the implementer gets the faults and the judge is not asked. When the rounds are used and faults remain, a judge is asked, with the faults as a risk, and the policy does not accept on its own. A planner or an implementer that fails its task is told again what it was asked to correct, with why the attempt failed. A reviewer is asked again as before, because a review has nothing to correct.
+Given a review that reports faults, when rounds are left, then the implementer gets the faults and the judge is not asked. When the rounds are used and faults remain, a judge is asked, with the faults as a risk, and the policy does not accept on its own. A planner or an implementer that fails its task is told again what it was asked to correct, with why the attempt failed. A code reviewer whose answer is not valid is asked again as before, because a code review has nothing to correct. A plan reviewer is told what was wrong with its answer (CHANGE-025).
 
 ### CHANGE-013: A change to the documents that frame the work asks a person
 

@@ -156,7 +156,7 @@ async function advance(context: Context, run: Run): Promise<number> {
     await runSteps(run, { workers: () => loadWorkers(repository), performers: performers(repository, { local: localHost(repository), github: gitHub(repository) }) });
   } catch (error) {
     context.print(`The run stopped with a fault in state ${JSON.stringify(run.snapshot().value)}: ${messageOf(error)}`);
-    if (/^No worker takes the role/.test(messageOf(error))) context.print(`Say which agent takes the role in ${WORKERS_PATH}.`);
+    if (/^No worker takes the role/.test(messageOf(error))) context.print(`Say which agent takes each role that is named, in ${WORKERS_PATH}.`);
     context.print(`When the fault is gone, take the run up with: automa resume ${run.id}`);
     return 1;
   }

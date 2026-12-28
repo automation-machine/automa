@@ -1,7 +1,7 @@
 // The effects the runtime performs itself, in a repository and at a host.
 import type { Performer } from '../kernel/runner.ts';
 import { recordCandidate } from './candidate.ts';
-import { checkPlan, discardWork, findWorkers, integrateChange,recordBase, verifyWork, writeSpec } from './change.ts';
+import { checkPlan, discardWork, findWorkers, integrateChange, recordBase, verifyWork, writeSpec } from './change.ts';
 import { runChecks } from './checks.ts';
 import { publishDecision } from './host.ts';
 import type { Host } from './host.ts';

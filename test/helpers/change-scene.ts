@@ -17,9 +17,6 @@ import { writesChange } from '../../src/runtime/writing.ts';
 import { newRepository } from './repository.ts';
 import type { Repository } from './repository.ts';
 
-// The runtime commits as whoever Git is set up for on the machine.
-Object.assign(process.env, { GIT_AUTHOR_NAME: 'Test', GIT_AUTHOR_EMAIL: 'test@example.invalid', GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 'test@example.invalid' });
-
 export const changePolicy = {
   format: 1,
   attempts: 3,

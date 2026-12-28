@@ -10,14 +10,6 @@ import type { Harness, HarnessRequest } from '../src/runtime/workspace.ts';
 import { removeWork, writesChange } from '../src/runtime/writing.ts';
 import { newRepository, POLICY_FILE } from './helpers/repository.ts';
 
-// The runtime commits as whoever Git is set up for on the machine.
-Object.assign(process.env, {
-  GIT_AUTHOR_NAME: 'Test',
-  GIT_AUTHOR_EMAIL: 'test@example.invalid',
-  GIT_COMMITTER_NAME: 'Test',
-  GIT_COMMITTER_EMAIL: 'test@example.invalid',
-});
-
 const BRANCH = 'automa/change-1';
 
 /** A harness whose agent does what the function says in the directory it is given. */

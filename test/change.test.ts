@@ -37,7 +37,7 @@ test('CHANGE-001: a change goes from a request to an integrated result, and the 
 
   assert.equal(scene.run.snapshot().value, 'integrated');
   assert.deepEqual(typesIn(scene.file), [
-    'run.started', 'base.recorded', 'workers.found', 'plan.proposed','plan.checked', 'decision.answered', 'spec.written', 'work.returned',
+    'run.started', 'base.recorded', 'workers.found', 'plan.proposed', 'plan.checked', 'decision.answered', 'spec.written', 'work.returned',
     'work.verified', 'checks.finished', 'plan-review.returned', 'decision.answered', 'change.integrated',
   ]);
   const { repository } = scene;
@@ -173,7 +173,7 @@ test('CHANGE-008: the runtime writes the approved criteria, and a worker that ch
   const events = eventsIn(scene.file);
   assert.deepEqual(events[6]?.files, ['docs/specs/export.md']);
   assert.equal(events[7]?.type, 'task.failed');
-  assert.deepEqual(events[7]?.issues,['The worker changed files it may not change: docs/specs/export.md']);
+  assert.deepEqual(events[7]?.issues, ['The worker changed files it may not change: docs/specs/export.md']);
   assert.deepEqual(scene.tasks[2]?.inputs.correct, ['The worker changed files it may not change: docs/specs/export.md']);
   assert.match(scene.repository.git('show', 'main:docs/specs/export.md'), /EXPORT-001: Every invoice of the month is in the file/);
 });
@@ -752,6 +752,12 @@ test('CHANGE-039: a run without a worker for every role stops before any task, a
   assert.match(made.said(), /in state "staffing": No worker takes the roles "planner", "reviewer", "code-reviewer"\n/);
   assert.deepEqual(typesIn(made.file), ['run.started', 'base.recorded']);
   assert.equal(made.repository.git('branch', '--list', 'automa/*'), '');
+
+  // The implementer is one of the roles that are looked for.
+  const without = await startedWith(['planner', 'reviewer', 'code-reviewer']);
+  assert.match(without.said(), /No worker takes the role "implementer"\n/);
+  assert.match(without.said(), /Say which agent takes each role that is named, in \.automa\/workers\.json\./);
+  assert.deepEqual(typesIn(without.file), ['run.started', 'base.recorded']);
 });
 
 test('CHANGE-040: a run that lacked a worker goes on to the planning with all its attempts when the role has one', async () => {
@@ -1047,4 +1053,27 @@ test('CHANGE-003: what a worker used is recorded in the log and reaches no judge
   for (const text of [planRequest, JSON.stringify(pendingDecision(scene.run)), JSON.stringify(scene.tasks.map((task) => task.inputs))]) {
     assert.equal(text.includes('"usage"') || text.includes('"cached"'), false);
   }
+});
+
+test('CHANGE-019: a log whose change was brought up to date from another commit than the one that was verified is refused', async () => {
+  const scene = changeScene({ policy: { acceptance: { mode: 'ask', judges: ['person'] } } });
+  await approved(scene);
+  await scene.steps({ implementer: [goodWork], reviewer: [fine] });
+  scene.repository.write('other.txt', 'someone else\n');
+  const moved = scene.repository.commit('Another change');
+  answerDecision(scene.run, ada('accept'));
+  await scene.steps({ reviewer: [fine] });
+  answerDecision(scene.run, ada('accept'));
+  await scene.steps();
+  const { repository } = scene;
+  const merged = eventsIn(scene.file).find((event) => event.type === 'base.moved')?.candidate as string;
+  // A commit on the new base whose second parent is not the candidate that was verified.
+  const forged = repository.git('commit-tree', `${merged}^{tree}`, '-p', moved, '-p', scene.base, '-m', 'Not what was verified');
+  writeFileSync(scene.file, readFileSync(scene.file, 'utf8').replaceAll(merged, forged));
+  repository.git('add', '--force', '.automa/runs');
+  repository.commit('Keep the log');
+
+  const problems = checkIntegration({ repository: repository.directory, flows, candidate: 'main', base: scene.base }).logs[0]?.problems ?? [];
+
+  assert.equal(problems.some((each) => each.endsWith('the candidate that was brought up to date does not come from the candidate that was verified before')), true, problems.join('; '));
 });

@@ -42,6 +42,9 @@ Example: in a team of three, an agent implements a change (worker), a colleague 
 | Replay | Rebuilding the decisions of a run from its log, without calling a model or running a check again. |
 | Effect | What a step asks the runtime to do, such as handing a task to a worker. The runtime performs it and records the result as an event. |
 | Task | What the runtime hands a worker inside a step: an objective, inputs, permissions and the form of the result. |
+| Plan review | A review of the change flow that holds a result against the approved plan and gives a verdict for each acceptance criterion the plan added. |
+| Code review | A review of the change flow that looks for what is wrong in the code itself: correctness, security and how it fits the code around it. It gives no verdicts. |
+| Verdict | What a plan review says of one acceptance criterion: shown, not shown or not verified, with the reason. Not shown is a fault, and not verified is a risk a judge sees. |
 | Suggestion | What a worker says would make its kind of task go better: about the task, its inputs, the checks or the flow, and not about the candidate. The runtime asks for it with every result and keeps it in the log of the run, and a judge decides whether the project acts on it. Suggestions that say the same, as the workers that made them saw it, are decided as one group. |
 | Adapter | The code that connects the runtime to one thing outside it: an agent harness, or a host. |
 | Host | Where a project's work is integrated and discussed, such as GitHub. A flow publishes a decision there. |
