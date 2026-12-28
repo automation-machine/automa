@@ -231,8 +231,9 @@ function faultsIn(context: Context, returned: Reviews = context.reviews): string
 const nextReview = (context: Context) => context.policy.reviews.find(({ kind }) => context.reviews[kind] === undefined);
 
 /**
- * Each criterion the plan rewords or retires, with its old and its new text side by side. The old one is that of
- * the base the run goes by, which after a moved base can be another text, or none.
+ * Under `changed`, each criterion the plan rewords or retires, with its old and its new text side by side. The old
+ * one is that of the base the run goes by, which after a moved base can be another text, or none. A plan that
+ * only adds criteria gives no such key.
  */
 function changedOf(context: Context) {
   const referred: readonly { id: string; title?: string; text?: string }[] = context.checked?.referred ?? [];
@@ -240,10 +241,11 @@ function changedOf(context: Context) {
     const found = referred.find((each) => each.id === id);
     return found?.title === undefined ? { missing: true as const } : { title: found.title, text: found.text };
   };
-  return [
+  const changed = [
     ...(context.plan?.rewords ?? []).map(({ id, title, text, reason }) => ({ id, old: old(id), new: { title, text }, reason })),
     ...(context.plan?.retires ?? []).map(({ id, reason }) => ({ id, old: old(id), retired: true as const, reason })),
   ];
+  return changed.length > 0 ? { changed } : {};
 }
 
 /** The criteria that need a test and a verdict: those the plan adds and those it rewords. */
@@ -269,7 +271,7 @@ function reviewTask(context: Context): Task {
       candidate,
       base: context.base,
       plan: context.plan,
-      changed: changedOf(context),
+      ...changedOf(context),
       goal: context.checked?.goal ?? null,
       referred: context.checked?.referred ?? [],
       commits: context.verified?.commits ?? [],
@@ -321,7 +323,7 @@ function planRequest(context: Context): DecisionRequest {
     evidence: {
       request: context.input.request,
       plan,
-      changed: changedOf(context),
+      ...changedOf(context),
       goal: checked?.goal ?? (hasGoals ? 'The plan names none.' : 'The project has no goals, so there was nothing to hold the plan against.'),
       // A judge knows only what the request says, so the texts the plan is held against are written out.
       vision: context.vision ?? 'The project has no vision.',
@@ -388,7 +390,7 @@ function acceptanceRequest(context: Context): DecisionRequest {
     ],
     evidence: {
       plan: context.plan,
-      changed: changedOf(context),
+      ...changedOf(context),
       // What the plan names is written out, as it was for the judge of the plan.
       goal: context.checked?.goal ?? (context.goals.length > 0 ? 'The plan names none.' : 'The project has no goals, so there was nothing to hold the plan against.'),
       referred: context.checked?.referred ?? [],
@@ -669,7 +671,7 @@ const machine = setup({
             title: context.plan?.title ?? '',
             protected: ['docs/specs/**', ...(context.plan?.setup === true ? [] : [...SETUP, ...context.policy.setup])],
             plan: context.plan,
-            changed: changedOf(context),
+            ...changedOf(context),
             goal: context.checked?.goal ?? null,
             referred: context.checked?.referred ?? [],
             correct: context.feedback,
