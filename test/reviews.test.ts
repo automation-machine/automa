@@ -179,7 +179,8 @@ test('CHANGE-031: every review runs again on a corrected candidate and after the
   assert.doesNotMatch(JSON.stringify(evidenceOf(scene).reviews), /An old fault/);
   const corrected = evidenceOf(scene).candidate;
 
-  scene.repository.write('other.txt', 'someone else\n');
+  // The base changes the goal, which the reviews were made against.
+  scene.repository.write('docs/goals/fast-month-end.md', '# The month end takes an hour\n');
   scene.repository.commit('Another change');
   answerDecision(scene.run, ada('accept'));
   await scene.steps({ reviewer: [fine], 'code-reviewer': [fine] });

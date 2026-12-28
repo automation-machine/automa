@@ -36,6 +36,10 @@ automa check --base origin/main --candidate main
 
 Before a push, `origin/main` is that earlier base. In a job that runs on a push, it is the commit the push started from. Naming the branch itself, as in `--base main`, compares the change with itself: the check then reads the policy from the result, and a change that altered the policy is refused although a person accepted it.
 
+### A change whose base moved
+
+When the change flow [carried the reviews over](change-flow.md#a-moved-base) to an updated candidate, the check computes from the repository which files came in from the base and whether the reviews rest on any of them. It refuses a log that says otherwise, or that names another candidate as the one the reviews were made on.
+
 ## What the check needs
 
 - **Git and the history.** The check reads the base and the commits a run recorded. A shallow clone that lacks them fails the check.

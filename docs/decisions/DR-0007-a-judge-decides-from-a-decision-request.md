@@ -40,6 +40,8 @@ The runtime refuses a request with an option that has no arguments for or agains
 
 **An answer binds to what was judged.** A plan approval binds to the plan, and an acceptance binds to the candidate that lands. When either changes afterwards, the answer no longer applies and the runtime asks again ([DR-0008: Evidence is bound to what it was produced from](DR-0008-evidence-is-bound-to-what-it-was-produced-from.md)).
 
+**One exception: a moved base that concerns nothing the reviews rest on.** Added on December 28, 2026, approved with the plan of the change that built it. In the change flow, when the base moved and none of the files that came in is one the change touches or one the reviews were made against, the acceptance is applied to the updated candidate once the checks pass on it, and the log says so. [A moved base](../change-flow.md#a-moved-base) gives the rule and the risk that is accepted with it.
+
 **No gate without a decision in it.** A step that needs no judgment gets no request. What tools can do is automated, and a person is asked only for the judgment, access or authority that remains.
 
 **The judge is trusted.** Automa recommends and records. It does not check a judge's choice against its own recommendation. Only the policy is held to the recommendation.

@@ -174,6 +174,30 @@ const PlanParams = z.strictObject({ base: z.string().min(1), goal: z.string().nu
 
 const written = z.strictObject({ id: z.string(), title: z.string(), text: z.string() });
 
+type Written = z.infer<typeof written>;
+
+/** A text as a base that moved has it: written out, or said to be missing. */
+const asMoved = z.union([written, z.strictObject({ id: z.string(), missing: z.literal(true) })]);
+
+/** The goal a plan names, written out as a commit has it, or null when the commit has no such goal. */
+function goalAt(repository: string, commit: string, goal: string): Written | null {
+  // The name is one of those the planner was given: a file among the goals, whatever letters it has. A name
+  // that is not among them, such as one that leads out of the directory, names no goal.
+  const found = goalsAt(repository, commit).find(({ id }) => id === goal);
+  return found === undefined ? null : { id: goal, title: found.title, text: found.text };
+}
+
+/** Writes out the acceptance criteria and decision records a plan refers to, as a commit has them, or null for each it has not. */
+function referredAt(repository: string, commit: string, refers: string[]): { id: string; found: Written | null }[] {
+  const known = new Map(specsAt(repository, commit).specs.flatMap((spec) => spec.criteria.map((criterion) => [criterion.id, criterion] as const)));
+  return refers.map((id) => {
+    const criterion = known.get(id);
+    if (criterion !== undefined) return { id, found: { id, title: criterion.title, text: criterion.text } };
+    const record = /^DR-\d{4}$/.test(id) ? files(repository, commit, DECISIONS_DIRECTORY).find(({ path }) => path.startsWith(`${DECISIONS_DIRECTORY}/${id}-`)) : undefined;
+    return { id, found: record === undefined ? null : { id, title: titleOf(record.text).replace(`${id}: `, ''), text: record.text } };
+  });
+}
+
 export const planChecked = z.strictObject({
   /** The commit the plan was checked against. */
   base: z.string(),
@@ -191,26 +215,13 @@ export function checkPlan(repository: string): Performer {
   return (params) => {
     const { base, goal, refers, criteria } = PlanParams.parse(params);
     const problems: string[] = [];
-    let named: z.infer<typeof written> | null = null;
-    if (goal !== null) {
-      const path = `${GOALS_DIRECTORY}/${goal}.md`;
-      // The name is one of those the planner was given: a file among the goals, whatever letters it has. A name
-      // that is not among them, such as one that leads out of the directory, names no goal.
-      if (goalsAt(repository, base).some(({ id }) => id === goal)) {
-        const text = git(repository, ['cat-file', 'blob', `${base}:${path}`]);
-        named = { id: goal, title: titleOf(text), text };
-      } else {
-        problems.push(`The plan names the goal "${goal}", and the project has no such goal`);
-      }
-    }
+    const named = goal === null ? null : goalAt(repository, base, goal);
+    if (goal !== null && named === null) problems.push(`The plan names the goal "${goal}", and the project has no such goal`);
     const before = specsAt(repository, base);
-    const known = new Map(before.specs.flatMap((spec) => spec.criteria.map((criterion) => [criterion.id, criterion] as const)));
-    const referred: z.infer<typeof written>[] = [];
-    for (const id of refers) {
-      const criterion = known.get(id);
-      const record = /^DR-\d{4}$/.test(id) ? files(repository, base, DECISIONS_DIRECTORY).find(({ path }) => path.startsWith(`${DECISIONS_DIRECTORY}/${id}-`)) : undefined;
-      if (criterion !== undefined) referred.push({ id, title: criterion.title, text: criterion.text });
-      else if (record !== undefined) referred.push({ id, title: titleOf(record.text).replace(`${id}: `, ''), text: record.text });
+    const known = new Set(before.specs.flatMap((spec) => spec.criteria.map(({ id }) => id)));
+    const referred: Written[] = [];
+    for (const { id, found } of referredAt(repository, base, refers)) {
+      if (found !== null) referred.push(found);
       else problems.push(`The plan refers to "${id}", and the project has no acceptance criterion or decision record with that identifier`);
     }
     const after = specsWith(repository, base, criteria);
@@ -406,7 +417,16 @@ export function classify(repository: string, base: string, changed: string[], pa
 
 // --- Integration ---
 
-const IntegrateParams = z.strictObject({ baseName: z.string().min(1), base: z.string().min(1), candidate: z.string().min(1), branch: z.string().min(1), policy: z.string().min(1) });
+const IntegrateParams = z.strictObject({
+  baseName: z.string().min(1),
+  base: z.string().min(1),
+  candidate: z.string().min(1),
+  branch: z.string().min(1),
+  policy: z.string().min(1),
+  /** The goal the plan names and what it refers to: what the reviews were made against. */
+  goal: z.string().nullable(),
+  refers: z.array(z.string()),
+});
 
 export const changeIntegrated = z.strictObject({ baseName: z.string(), commit: z.string() });
 /** The base moved while the change was under way. `candidate` is the change brought up to date, or null when Git could not do it. */
@@ -416,19 +436,88 @@ export const baseMoved = z.strictObject({
   /** The identifier of the policy as the new base holds it. A run does not go on under a policy the base no longer has. */
   policyVersion: z.string(),
   reason: z.string(),
+  /** The files that differ between the base the run had recorded and the new one. Empty when `candidate` is null. */
+  incoming: z.array(z.string()),
+  /** Those among them that the reviews rest on. Every review runs again when there is one. */
+  affected: z.array(z.string()),
+  /** What the reviews are made against, as the new base has it, or null when no review runs again. */
+  texts: z.strictObject({ goal: asMoved.nullable(), referred: z.array(asMoved) }).nullable(),
 });
+
+type Rest = { previous: string; base: string; candidate: string; goal: string | null; refers: string[] };
+
+/**
+ * The files that came in from a base that moved, and those among them that the reviews of the candidate rest on: a
+ * file the change touches, or a file the reviews were made against. The integration check computes the same.
+ */
+export function movedFiles(repository: string, { previous, base, candidate, goal, refers }: Rest): { incoming: string[]; affected: string[] } {
+  // Without renames, a file that was moved away is listed as well as the one it became.
+  const incoming = git(repository, ['diff', '--name-only', '--no-renames', '-z', previous, base, '--']).split('\0').filter(Boolean);
+  const touched = new Set(changedFiles(repository, previous, candidate));
+  if (goal !== null) touched.add(`${GOALS_DIRECTORY}/${goal}.md`);
+  // A criterion may have left its spec or arrived in another, so both bases say which specs hold it.
+  for (const commit of [previous, base]) {
+    for (const spec of specsAt(repository, commit).specs) if (spec.criteria.some(({ id }) => refers.includes(id))) touched.add(spec.path);
+  }
+  const records = refers.filter((id) => /^DR-\d{4}$/.test(id)).map((id) => `${DECISIONS_DIRECTORY}/${id}-`);
+  return { incoming, affected: incoming.filter((path) => touched.has(path) || records.some((start) => path.startsWith(start))) };
+}
+
+// --- A moved base that repeats no review ---
+
+const carriedReviews = z.array(z.strictObject({ kind: z.string(), candidate: z.string() }));
+
+const CarryParams = z.strictObject({ candidate: z.string().min(1), reviews: carriedReviews, accepted: z.string().min(1), incoming: z.array(z.string()) });
+
+/** The earlier reviews and the earlier acceptance count for a candidate that was brought up to date. */
+export const acceptanceCarried = z.strictObject({
+  /** The updated candidate. */
+  candidate: z.string(),
+  /** Each review that is carried over, with the candidate it was made on. */
+  reviews: carriedReviews,
+  /** The earlier acceptance that is applied to the updated candidate, by the candidate it was given for. */
+  acceptance: z.strictObject({ candidate: z.string() }),
+  /** The files that came in from the base since the reviews were made. */
+  incoming: z.array(z.string()),
+  reason: z.string(),
+});
+
+export const carryEffect = { carry: (_: unknown, _params: z.infer<typeof CarryParams>): void => {} };
+
+export function carryOver(): Performer {
+  return (params) => {
+    const { candidate, reviews, accepted, incoming } = CarryParams.parse(params);
+    return {
+      type: 'acceptance.carried',
+      candidate,
+      reviews,
+      acceptance: { candidate: accepted },
+      incoming,
+      reason: 'None of the files that came in from the base is a file the change touches, the file of the goal the plan names, a spec that holds a criterion the plan refers to, or a decision record the plan refers to.',
+    };
+  };
+}
 
 export const integrateEffect = { integrate: (_: unknown, _params: z.infer<typeof IntegrateParams>): void => {} };
 
 export function integrateChange(repository: string): Performer {
   return (params) => {
-    const { baseName, base, candidate, branch, policy } = IntegrateParams.parse(params);
+    const { baseName, base, candidate, branch, policy, goal, refers } = IntegrateParams.parse(params);
     const ref = `refs/heads/${baseName}`;
     const current = resolveCommit(repository, ref);
     // An attempt that was interrupted after it moved the branch has already integrated, also when the base has
     // gone on since.
     if (!holds(repository, current, candidate)) {
-      if (current !== base) return { ...broughtUpToDate(repository, current, candidate, branch), policyVersion: policyVersionAt(repository, current, policy) };
+      if (current !== base) {
+        const moved = broughtUpToDate(repository, current, candidate, branch);
+        const rest = moved.candidate === null ? { incoming: [], affected: [] } : movedFiles(repository, { previous: base, base: current, candidate, goal, refers });
+        return {
+          ...moved,
+          ...rest,
+          texts: rest.affected.length === 0 ? null : textsAt(repository, current, goal, refers),
+          policyVersion: policyVersionAt(repository, current, policy),
+        };
+      }
       const where = worktreeOf(repository, ref);
       if (where !== null) {
         // The files of whoever has the branch checked out are brought along, in whichever working tree that is.
@@ -450,6 +539,14 @@ export function integrateChange(repository: string): Performer {
     }
     removeWork(repository, branch);
     return { type: 'change.integrated', baseName, commit: candidate };
+  };
+}
+
+/** What the reviews are made against, as a commit has it. What it no longer has is given as missing. */
+function textsAt(repository: string, commit: string, goal: string | null, refers: string[]) {
+  return {
+    goal: goal === null ? null : (goalAt(repository, commit, goal) ?? { id: goal, missing: true as const }),
+    referred: referredAt(repository, commit, refers).map(({ id, found }) => found ?? { id, missing: true as const }),
   };
 }
 

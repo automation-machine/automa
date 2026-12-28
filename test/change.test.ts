@@ -23,6 +23,11 @@ import { eventsIn, typesIn } from './helpers/scene.ts';
 type Request = NonNullable<ReturnType<typeof pendingDecision>>;
 const evidenceOf = (request: Request | null) => (request?.evidence ?? {}) as Record<string, any>;
 
+/** Changes a text the reviews were made against, so that a moved base repeats them. */
+function touchGoal(scene: ReturnType<typeof changeScene>) {
+  scene.repository.write('docs/goals/fast-month-end.md', '# The month end takes a day\n\n**Success:** The books close in half a day.\n');
+}
+
 /** Runs a scene to the point where the plan is approved, and approves it. */
 async function approved(scene: ReturnType<typeof changeScene>, proposed = plan()) {
   await scene.steps({ planner: [proposed] });
@@ -295,6 +300,7 @@ test('CHANGE-014: when the base moves, the change is brought up to date and the 
   await scene.steps({ implementer: [goodWork], reviewer: [fine] });
   const first = pendingDecision(scene.run);
   scene.repository.write('other.txt', 'someone else\n');
+  touchGoal(scene);
   const moved = scene.repository.commit('Another change');
   answerDecision(scene.run, ada('accept'));
 
@@ -940,7 +946,7 @@ test('CHANGE-014: after the base moved, the workers have their rounds again', as
   const better: Edit = (put) => put('export.mjs', 'export const lines = []; // no header\n');
   // The one round the policy allows is used before the result is accepted.
   await scene.steps({ implementer: [goodWork, better], reviewer: [faulty, fine] });
-  scene.repository.write('other.txt', 'someone else\n');
+  touchGoal(scene);
   scene.repository.commit('Another change');
   answerDecision(scene.run, ada('accept'));
 
@@ -955,7 +961,7 @@ test('CHANGE-019: a log whose base moved onto the candidate itself is refused', 
   const scene = changeScene({ policy: { acceptance: { mode: 'ask', judges: ['person'] } } });
   await approved(scene);
   await scene.steps({ implementer: [goodWork], reviewer: [fine] });
-  scene.repository.write('other.txt', 'someone else\n');
+  touchGoal(scene);
   const moved = scene.repository.commit('Another change');
   answerDecision(scene.run, ada('accept'));
   await scene.steps({ reviewer: [fine] });
@@ -1006,7 +1012,7 @@ test('CHANGE-014: whoever has the branch of the change checked out keeps the fil
   const candidate = evidenceOf(pendingDecision(scene.run)).candidate;
   const elsewhere = join(mkdtempSync(join(tmpdir(), 'automa-worktree-')), 'look');
   repository.git('worktree', 'add', '--quiet', elsewhere, scene.branch);
-  repository.write('other.txt', 'someone else\n');
+  touchGoal(scene);
   repository.commit('Another change');
   answerDecision(scene.run, ada('accept'));
 
@@ -1023,7 +1029,7 @@ test('CHANGE-019: a log whose base moved onto the earlier candidate is refused',
   await approved(scene);
   await scene.steps({ implementer: [goodWork], reviewer: [fine] });
   const earlier = evidenceOf(pendingDecision(scene.run)).candidate as string;
-  scene.repository.write('other.txt', 'someone else\n');
+  touchGoal(scene);
   const moved = scene.repository.commit('Another change');
   answerDecision(scene.run, ada('accept'));
   await scene.steps({ reviewer: [fine] });
@@ -1059,7 +1065,7 @@ test('CHANGE-019: a log whose change was brought up to date from another commit 
   const scene = changeScene({ policy: { acceptance: { mode: 'ask', judges: ['person'] } } });
   await approved(scene);
   await scene.steps({ implementer: [goodWork], reviewer: [fine] });
-  scene.repository.write('other.txt', 'someone else\n');
+  touchGoal(scene);
   const moved = scene.repository.commit('Another change');
   answerDecision(scene.run, ada('accept'));
   await scene.steps({ reviewer: [fine] });

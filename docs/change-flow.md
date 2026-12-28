@@ -22,6 +22,7 @@ flowchart TB
   J -- "change" --> I
   J -- "reject" --> X
   J -- "accept" --> G["Runtime: integrates the candidate that was accepted, and removes the branch of the change"]
+  G -- "the base moved" --> C
   G --> D(["integrated"])
   classDef runtime fill:#bfdbfe,color:#000
   classDef worker fill:#fde68a,color:#000
@@ -68,7 +69,23 @@ An acceptance criterion has an ID, such as `EXPORT-003`, that is never reused. T
 
 ### 4. How far the runtime goes when a result is accepted
 
-**Chosen:** the runtime moves the local base branch to the accepted candidate and does not push. If the base has moved in the meantime, the candidate is brought up to date, and the checks and the review run again. Pushing stays with the person until the flow has been used on real changes. The alternative was to stop at an accepted branch that a person merges.
+**Chosen:** the runtime moves the local base branch to the accepted candidate and does not push. If the base has moved in the meantime, the candidate is brought up to date, and it is verified and checked again. [A moved base](#a-moved-base) says when the reviews and the acceptance are repeated too. Pushing stays with the person until the flow has been used on real changes. The alternative was to stop at an accepted branch that a person merges.
+
+## A moved base
+
+With several people on a base, it often moves between the acceptance and the integration, mostly with work that has nothing to do with the change. The runtime lists the files that differ between the base the run had recorded and the new one, and compares them with what the reviews rest on:
+
+- the files the change touches, and
+- the files the reviews were made against: the goal the plan names, each spec that holds a criterion the plan refers to, and each decision record it refers to.
+
+The verification and the checks run on the updated candidate in every case.
+
+- **None is hit:** when the checks pass, the change is integrated under the earlier reviews and the earlier acceptance, and no judge is asked again. The log records `acceptance.carried`: each review with the candidate it was made on, the updated candidate, the files that came in and why that repeats nothing. The reviews keep naming the candidate they were made on.
+- **One is hit:** every review runs again and a judge is asked again. The reviewers and the judge get the goal and the referred texts as the new base has them, and one the new base no longer has is given as missing. All reviews run again or none does, because every review is given the same plan, goal and references.
+
+A base that moves again is handled the same way. A correction ends the carry-over: when a check fails on the updated candidate and the implementer makes a new one, every review runs on it and a judge is asked. The integration check computes the comparison from the repository, so a log cannot claim a carry-over that the repository does not support.
+
+**What is accepted as a risk:** the base can change the behavior of a file that the change uses and does not touch. No reviewer sees that combination, and only the checks can catch it. The vision and the strategy do not count, because the reviews are not given them. Comparing only the referred texts, and not whole files, would repeat fewer reviews and would miss a new criterion in a referred spec that contradicts the change. Repeating the reviews when an incoming file is used by a file of the change would need the runtime to know the dependencies of every language.
 
 ## The reviews
 
@@ -85,7 +102,7 @@ A finding is a fault or a remark. A plan review that lacks a verdict, gives one 
 
 **Chosen:**
 
-- **Every review is made before anything goes back.** They run one after another on the same candidate, and the implementer gets the faults of all of them in one round. A review is given nothing of what another one said. After a correction, or when the base moved, every review runs again.
+- **Every review is made before anything goes back.** They run one after another on the same candidate, and the implementer gets the faults of all of them in one round. A review is given nothing of what another one said. After a correction, or when [the base moved](#a-moved-base) and touched what the reviews rest on, every review runs again.
 - **A criterion that is not shown is a fault. One that is not verified is a risk**, and is not sent back: the implementer may have nothing to correct. The policy then does not accept on its own, and a judge of the policy reads the verdict.
 - **A review that fails is asked for again alone**, which uses a round. The reviews that were returned are kept.
 
@@ -179,7 +196,7 @@ Every worker of the flow, each review among them, is asked for [suggestions](glo
 
 ## Hard cases
 
-Each is a test with simulated workers, in `test/change.test.ts`, `test/reviews.test.ts` and `test/writing.test.ts`, before a real agent runs the flow. A decision request with an option that lacks arguments is refused by the kernel for every flow, and `test/run-log-schema.test.ts` has that case. The cases of [the first trial](strategy.md#the-first-trial) also apply.
+Each is a test with simulated workers, in `test/change.test.ts`, `test/moved-base.test.ts`, `test/reviews.test.ts` and `test/writing.test.ts`, before a real agent runs the flow. A decision request with an option that lacks arguments is refused by the kernel for every flow, and `test/run-log-schema.test.ts` has that case. The cases of [the first trial](strategy.md#the-first-trial) also apply.
 
 | Case | Expected behavior |
 |---|---|
@@ -200,7 +217,9 @@ Each is a test with simulated workers, in `test/change.test.ts`, `test/reviews.t
 | The implementer and the reviewers never agree | The flow stops trying at the limit and asks a judge; the policy does not accept on its own |
 | The plan is revised after an approval | The earlier approval does not apply |
 | Two changes use the same acceptance ID | The second is refused before it is integrated: the run stops, and its branch is removed |
-| The base moves while the change is under way | The checks and the review run again on the updated candidate |
+| The base moves and touches nothing the reviews rest on | The checks run on the updated candidate, and it is integrated under the earlier reviews and acceptance |
+| The base moves and touches what the reviews rest on | The checks and every review run again, and a judge is asked |
+| A check fails on an updated candidate whose reviews would be carried over | The correction is reviewed and accepted anew |
 | The base moves, and its policy of the flow changed | The run stops: it does not go on under a policy the base no longer has |
 | The process stops while an agent writes | Nothing reaches the repository. The aim is that the agent goes on from the work it had done; today the task is given again from the start |
 | A change edits the vision, a goal, the strategy or a decision record under an `auto` policy | A person is asked |

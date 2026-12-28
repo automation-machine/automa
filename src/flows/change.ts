@@ -5,13 +5,14 @@
 // reviews the policy names are made of it, and a judge accepts the result
 // before the runtime integrates it. docs/change-flow.md gives the design.
 import { createHash } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import { assign, setup } from 'xstate';
 import { z } from 'zod';
 import type { DecisionRequest } from '../kernel/decision.ts';
 import { defineFlow, effects, ownFields } from '../kernel/flow.ts';
 import type { EventOf, Task, WorkerIdentity } from '../kernel/flow.ts';
 import {
-  baseEffect, baseMoved, baseRecorded, changeIntegrated, discardEffect, integrateEffect, planChecked, planEffect,
+  acceptanceCarried, baseEffect, baseMoved, baseRecorded, carryEffect, changeIntegrated, discardEffect, integrateEffect, planChecked, planEffect,
   plannedCriterion, rolesEffect, SETUP, specEffect, specWritten, verifyEffect, workDiscarded, workersFound, workVerified,
 } from '../runtime/change.ts';
 import type { ListedSpec } from '../runtime/change.ts';
@@ -134,6 +135,7 @@ const events = {
   'checks.finished': checksFinished,
   'plan-review.returned': planReview,
   'code-review.returned': review,
+  'acceptance.carried': acceptanceCarried,
   'change.integrated': changeIntegrated,
   'base.moved': baseMoved,
   'work.discarded': workDiscarded,
@@ -144,6 +146,15 @@ type Plan = Omit<z.infer<typeof plan>, 'suggestions'>;
 /** A review as it was returned, and who made it, as the runtime recorded that. */
 type Returned = { answer: z.infer<typeof review> & { verdicts?: z.infer<typeof verdict>[] }; by: WorkerIdentity | null };
 type Reviews = Partial<Record<Kind, Returned>>;
+/** What counts for a candidate that was brought up to date, when the base touched nothing the reviews rest on. */
+type Carry = {
+  /** Each review, with the candidate it was made on. */
+  reviews: { kind: string; candidate: string }[];
+  /** The candidate the judge's acceptance was given for. */
+  accepted: string;
+  /** The files that came in from the base since the reviews were made. */
+  incoming: string[];
+};
 type Context = {
   input: z.infer<typeof input>;
   base: string;
@@ -155,7 +166,10 @@ type Context = {
   strategy: string | null;
   specs: ListedSpec[];
   plan: Plan | null;
-  checked: Omit<z.infer<typeof planChecked>, 'problems' | 'base'> | null;
+  /** What the plan names, written out. A base that moved can replace a text, or say that it is missing. */
+  checked: Omit<z.infer<typeof planChecked>, 'problems' | 'base'> | NonNullable<z.infer<typeof baseMoved>['texts']> | null;
+  /** The earlier reviews and acceptance, while they count for a candidate that was brought up to date. */
+  carry: Carry | null;
   /** What the next attempt at a plan or at the work has to correct. */
   feedback: string[];
   /** Why judges asked for another plan, oldest first. They are kept apart from what was wrong with an attempt. */
@@ -269,7 +283,7 @@ function planRequest(context: Context): DecisionRequest {
         label: 'Approve',
         effect: 'The runtime writes the criteria into the specs, and a worker implements the plan.',
         for: [
-          checked?.goal != null ? `The plan serves a goal of the project: ${checked.goal.title}.` : 'The criteria and what the plan refers to exist and follow the rules for acceptance IDs.',
+          checked?.goal != null && 'title' in checked.goal ? `The plan serves a goal of the project: ${checked.goal.title}.` : 'The criteria and what the plan refers to exist and follow the rules for acceptance IDs.',
         ],
         against: [...risks, 'The result is accepted against these criteria, so a weak plan gives a weak result.'],
       },
@@ -406,6 +420,25 @@ function feedbackOf(context: Context, event: Event): string[] {
 const again = { guard: 'roundsLeft', target: 'implementing', reenter: true, actions: 'nextRound' } as const;
 const stop = (reason: string) => ({ target: 'discarding', actions: { type: 'stopWith', params: reason } }) as const;
 
+/**
+ * What a run goes on with after its base moved. The acceptance does not apply to the updated candidate when the
+ * base touched something the reviews rest on; otherwise the reviews and the acceptance are kept to be carried over.
+ */
+function afterMove(context: Context, event: Event): Partial<Context> {
+  if (event.type !== 'base.moved' || event.candidate === null) return {};
+  const carry: Carry | null =
+    event.affected.length > 0
+      ? null
+      : {
+          // A base that moved before has left the reviews of the candidate they were made on.
+          reviews: context.carry?.reviews ?? inOrder(context, context.reviews).map(({ kind, answer }) => ({ kind, candidate: answer.candidate })),
+          accepted: context.carry?.accepted ?? context.verified?.candidate ?? '',
+          incoming: [...new Set([...(context.carry?.incoming ?? []), ...event.incoming])].sort(),
+        };
+  // The work was accepted, so the workers have their rounds again for what the new base brings.
+  return { base: event.base, from: event.candidate, verified: null, checks: null, reviews: {}, reviewFeedback: [], rounds: 0, carry, checked: event.texts ?? context.checked };
+}
+
 /** What follows when a review is returned. Every review is made before anything goes back. */
 const afterReview = (name: string) => [
   { guard: 'moreReviews', target: 'reviewing', reenter: true, description: `${name}: another review follows`, actions: 'keepReview' } as const,
@@ -418,7 +451,7 @@ const afterReview = (name: string) => [
 const machine = setup({
   types: {} as { context: Context; input: z.infer<typeof input>; events: Event },
   actions: {
-    ...effects, ...baseEffect, ...rolesEffect, ...planEffect, ...specEffect, ...verifyEffect, ...checksEffect, ...integrateEffect, ...discardEffect,
+    ...effects, ...baseEffect, ...rolesEffect, ...planEffect, ...specEffect, ...verifyEffect, ...checksEffect, ...carryEffect, ...integrateEffect, ...discardEffect,
     // A worker that failed its task still has to correct what it was asked to, so that is kept.
     nextRound: assign(({ context, event }) => ({ rounds: context.rounds + 1, feedback: event.type === 'task.failed' ? [...context.feedback, ...feedbackOf(context, event)] : feedbackOf(context, event) })),
     keepReview: assign(({ context, event }) => ({ reviews: returnedWith(context, event), reviewFeedback: [] })),
@@ -432,6 +465,14 @@ const machine = setup({
     specsBroken: ({ event }) => event.type === 'work.verified' && event.specProblems.length > 0,
     rejectedByJudge: ({ context }) => context.outcome === 'rejected',
     checksPassed: ({ context, event }) => event.type === 'checks.finished' && event.candidate === context.verified?.candidate && failedChecks(event).length === 0,
+    carries: ({ context, event }) => context.carry !== null && event.type === 'checks.finished' && event.candidate === context.verified?.candidate && failedChecks(event).length === 0,
+    // A log that says something else was carried over than the run had is refused when it is replayed.
+    carriedAsRecorded: ({ context, event }) =>
+      event.type === 'acceptance.carried' &&
+      event.candidate === context.verified?.candidate &&
+      event.acceptance.candidate === context.carry?.accepted &&
+      isDeepStrictEqual(event.reviews, context.carry.reviews) &&
+      isDeepStrictEqual(event.incoming, context.carry.incoming),
     moreReviews: ({ context, event }) => {
       const returned = returnedWith(context, event);
       return context.policy.reviews.some(({ kind }) => returned[kind] === undefined);
@@ -443,11 +484,11 @@ const machine = setup({
   },
 }).createMachine({
   id: 'change',
-  version: '6',
+  version: '7',
   description: 'Takes a change from a request to an integrated result.',
   context: ({ input }) => ({
     input, base: '', branch: '', policy: unread, policyVersion: '', goals: [], vision: null, strategy: null, specs: [], plan: null, checked: null,
-    feedback: [], reasons: [], from: '', verified: null, checks: null, reviews: {}, reviewFeedback: [], implementedBy: null, plans: 0, rounds: 0, outcome: 'stopped', reason: '',
+    carry: null, feedback: [], reasons: [], from: '', verified: null, checks: null, reviews: {}, reviewFeedback: [], implementedBy: null, plans: 0, rounds: 0, outcome: 'stopped', reason: '',
   }),
   initial: 'recording',
   states: {
@@ -604,7 +645,8 @@ const machine = setup({
         'work.returned': {
           target: 'verifying',
           description: 'the runtime committed the changes',
-          actions: assign(({ event }) => (event.type === 'work.returned' ? { from: event.commit, implementedBy: event.worker ?? null } : {})),
+          // A new candidate of a worker was neither reviewed nor accepted, whatever was carried over before it.
+          actions: assign(({ event }) => (event.type === 'work.returned' ? { from: event.commit, implementedBy: event.worker ?? null, carry: null } : {})),
         },
         'task.failed': [
           { ...again, description: 'no valid result, rounds left' },
@@ -648,6 +690,15 @@ const machine = setup({
       on: {
         'checks.finished': [
           {
+            guard: 'carries',
+            target: 'carrying',
+            description: 'every check passed, and the reviews are carried over',
+            actions: assign(({ event }) => {
+              if (event.type !== 'checks.finished') return {};
+              return { checks: ownFields(event) };
+            }),
+          },
+          {
             guard: 'checksPassed',
             target: 'reviewing',
             description: 'every check passed',
@@ -659,6 +710,21 @@ const machine = setup({
           { ...again, description: 'a check failed, rounds left' },
           { ...stop('A required check still fails, and the rounds the policy allows are used.'), description: 'a check failed, round limit reached' },
         ],
+      },
+    },
+    carrying: {
+      description: 'carries the earlier reviews and acceptance over to the updated candidate, and records why',
+      entry: {
+        type: 'carry',
+        params: ({ context }) => ({
+          candidate: context.verified?.candidate ?? '',
+          reviews: context.carry?.reviews ?? [],
+          accepted: context.carry?.accepted ?? '',
+          incoming: context.carry?.incoming ?? [],
+        }),
+      },
+      on: {
+        'acceptance.carried': { guard: 'carriedAsRecorded', target: 'integrating', description: 'carried over' },
       },
     },
     reviewing: {
@@ -715,7 +781,15 @@ const machine = setup({
       description: 'integrates the candidate that was accepted into the base, and removes the branch of the change',
       entry: {
         type: 'integrate',
-        params: ({ context }) => ({ baseName: context.input.base, base: context.base, candidate: context.verified?.candidate ?? '', branch: context.branch, policy: POLICY_PATH }),
+        params: ({ context }) => ({
+          baseName: context.input.base,
+          base: context.base,
+          candidate: context.verified?.candidate ?? '',
+          branch: context.branch,
+          policy: POLICY_PATH,
+          goal: context.plan?.goal ?? null,
+          refers: context.plan?.refers ?? [],
+        }),
       },
       on: {
         'change.integrated': { target: 'integrated', description: 'integrated' },
@@ -725,9 +799,8 @@ const machine = setup({
           {
             guard: 'upToDate',
             target: 'verifying',
-            // The work was accepted, so the workers have their rounds again for what the new base brings.
-            description: 'the base moved: the acceptance does not apply, and the checks and the review run again',
-            actions: assign(({ event }) => (event.type === 'base.moved' && event.candidate !== null ? { base: event.base, from: event.candidate, verified: null, checks: null, reviews: {}, reviewFeedback: [], rounds: 0 } : {})),
+            description: 'the base moved: the change is brought up to date, and is verified and checked again',
+            actions: assign(({ context, event }) => afterMove(context, event)),
           },
           { ...stop('The base moved, and the change could not be brought up to date with it.'), description: 'the base moved, and the two cannot be brought together' },
         ],

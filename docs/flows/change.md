@@ -1,7 +1,7 @@
 <!-- Generated from src/flows/change.ts by `npm run docs`. Do not edit. -->
 # The change flow
 
-Takes a change from a request to an integrated result. Flow `change`, version 6.
+Takes a change from a request to an integrated result. Flow `change`, version 7.
 
 ```mermaid
 flowchart TB
@@ -14,6 +14,7 @@ flowchart TB
   implementing["Worker: implements the plan with its tests, in a directory of its own"]
   verifying["Runtime: verifies the specs of the candidate, and that every new criterion has a test that names it"]
   testing["Runtime: runs the required checks on the candidate and records the evidence"]
+  carrying["Runtime: carries the earlier reviews and acceptance over to the updated candidate, and records why"]
   reviewing["Worker: makes the reviews the policy names of the result, one after the other, read-only"]
   accepting{{"Judge: accepts the result, asks for a change, or rejects it"}}
   integrating["Runtime: integrates the candidate that was accepted into the base, and removes the branch of the change"]
@@ -40,9 +41,11 @@ flowchart TB
   verifying -- "the specs do not hold" --> discarding
   verifying -- "a criterion without a test, rounds left" --> implementing
   verifying -- "a criterion without a test, round limit reached" --> discarding
+  testing -- "every check passed, and the reviews are carried over" --> carrying
   testing -- "every check passed" --> reviewing
   testing -- "a check failed, rounds left" --> implementing
   testing -- "a check failed, round limit reached" --> discarding
+  carrying -- "carried over" --> integrating
   reviewing -- "the plan review: another review follows" --> reviewing
   reviewing -- "the plan review, the last: no faults" --> accepting
   reviewing -- "the plan review, the last: faults, rounds left" --> implementing
@@ -58,14 +61,14 @@ flowchart TB
   accepting -- "reject" --> discarding
   integrating -- "integrated" --> integrated
   integrating -- "the base moved, and its policy changed" --> discarding
-  integrating -- "the base moved: the acceptance does not apply, and the checks and the review run again" --> verifying
+  integrating -- "the base moved: the change is brought up to date, and is verified and checked again" --> verifying
   integrating -- "the base moved, and the two cannot be brought together" --> discarding
   discarding -- "a judge rejected it" --> rejected
   discarding -- "the run could not go on" --> stopped
   classDef runtime fill:#bfdbfe,color:#000
   classDef worker fill:#fde68a,color:#000
   classDef judge fill:#fecaca,color:#000
-  class recording,staffing,checkingPlan,specifying,verifying,testing,integrating,discarding runtime
+  class recording,staffing,checkingPlan,specifying,verifying,testing,carrying,integrating,discarding runtime
   class planning,implementing,reviewing worker
   class approving,accepting judge
 ```

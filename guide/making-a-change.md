@@ -1,6 +1,6 @@
 # Making a change
 
-You say what you want in a sentence or two. An agent plans the change, you approve the plan, and other agents make it and review it. Automa runs the steps in between: it commits the work, runs your checks and integrates the result into your branch. There are two points where you can be asked: about the plan, and about the result when it carries a risk. You are asked again at a point when you send something back, or when the base moved while the change was made.
+You say what you want in a sentence or two. An agent plans the change, you approve the plan, and other agents make it and review it. Automa runs the steps in between: it commits the work, runs your checks and integrates the result into your branch. There are two points where you can be asked: about the plan, and about the result when it carries a risk. You are asked again at a point when you send something back. When the base moved while the change was made, you are asked about the result again only if [the move concerns the change](#when-the-base-moved).
 
 Automa is not published yet. In a clone of Automa, `automa` is `node src/cli.ts`.
 
@@ -40,6 +40,7 @@ flowchart TB
   accept -- "accept" --> integrate
   accept -- "change, with your reason" --> work
   accept -- "reject" --> discard
+  integrate -- "the base moved" --> checks
   integrate --> integrated --> finish
   discard -- "you rejected it" --> rejected
   discard -- "the run could not go on" --> stopped
@@ -164,6 +165,15 @@ automa answer --option reject --reason "This went in the wrong direction"
 ```
 
 With `change`, the implementer does another round from your reason, and the checks and the reviews run again.
+
+### When the base moved
+
+Someone else may commit to your base branch before the change is integrated. Automa then brings the change up to date and runs your checks on the result.
+
+- If nothing that came in is a file the change touches, the goal the plan names, a spec or a decision record the plan refers to, the change is integrated under the reviews and the acceptance it already has. You are not asked. The log says what was carried over and why.
+- Otherwise every review is made again, and the result is accepted again.
+
+A change on the base can alter how a file behaves that the change uses but does not touch. No reviewer looks at that combination again, so only your checks can catch it.
 
 ## 5. Commit the log and push
 

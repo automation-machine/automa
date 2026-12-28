@@ -8,7 +8,7 @@ import type { Flow } from '../kernel/flow.ts';
 import { checkRun } from '../kernel/integration.ts';
 import { parseLog } from '../kernel/log.ts';
 import type { FlowEvent, LogEntry } from '../kernel/log.ts';
-import { classify, SETUP } from './change.ts';
+import { classify, movedFiles, SETUP } from './change.ts';
 import { git, resolveCommit } from './git.ts';
 import { changedFiles, commitsOf, contentOf, logFilesAt, RUNS_DIRECTORY } from './runs.ts';
 
@@ -94,7 +94,13 @@ function checkLog(
     let policy: unknown = null;
     let base: unknown = null;
     let verified: unknown = null;
+    let plan: FlowEvent | null = null;
     const verify = (event: FlowEvent): string[] => {
+      if (event.type === 'plan.proposed') plan = event;
+      // A carry-over names the candidate each review was made on, so a review has to name the one that was verified.
+      if (event.type === 'plan-review.returned' || event.type === 'code-review.returned') {
+        return event.candidate === verified ? [] : ['the review was not made on the candidate that was verified'];
+      }
       if (event.type === 'candidate.recorded') return verifyCandidate(repository, policyPath, event);
       if (event.type === 'base.recorded') {
         policy = event.policy;
@@ -103,6 +109,7 @@ function checkLog(
       }
       if (event.type === 'base.moved') {
         const problems = verifyMoved(repository, event, verified);
+        if (problems.length === 0) problems.push(...verifyIncoming(repository, event, { base, verified, plan }));
         base = event.base;
         if (problems.length > 0) return problems;
       }
@@ -183,6 +190,30 @@ function verifyMoved(repository: string, event: FlowEvent, verified: unknown): s
     const [, first, second] = git(repository, ['rev-list', '--parents', '-n', '1', String(candidate)]).trim().split(' ');
     if (candidate === base || first !== String(base)) return ['the candidate that was brought up to date is not a commit on the base it names'];
     return second === verified ? [] : ['the candidate that was brought up to date does not come from the candidate that was verified before'];
+  } catch {
+    return ['the commits of the base that moved cannot be read from the repository'];
+  }
+}
+
+/**
+ * Compares the files a `base.moved` event says came in, and those it says the reviews rest on, with the repository.
+ * Whether the reviews were carried over follows from them, and the replay holds what was carried over against them.
+ */
+function verifyIncoming(repository: string, event: FlowEvent, before: { base: unknown; verified: unknown; plan: FlowEvent | null }): string[] {
+  if (event.candidate === null) return [];
+  try {
+    const refers = before.plan?.refers;
+    const { incoming, affected } = movedFiles(repository, {
+      previous: String(before.base),
+      base: String(event.base),
+      candidate: String(before.verified),
+      goal: typeof before.plan?.goal === 'string' ? before.plan.goal : null,
+      refers: Array.isArray(refers) ? refers.map(String) : [],
+    });
+    return [
+      ...(isDeepStrictEqual(event.incoming, incoming) ? [] : ['the files that came in from the base are not the ones recorded']),
+      ...(isDeepStrictEqual(event.affected, affected) ? [] : ['the files that came in from the base that the reviews rest on are not the ones recorded']),
+    ];
   } catch {
     return ['the commits of the base that moved cannot be read from the repository'];
   }
