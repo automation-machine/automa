@@ -327,7 +327,9 @@ function specTexts(repository: string, base: string, { criteria, rewords, retire
   const linesOf = (text: string) => text.replace(/\r\n/g, '\n').trimEnd().split('\n');
   const holders = new Map(specsAt(repository, base).specs.flatMap((spec) => spec.criteria.map(({ id }) => [id, spec.path] as const)));
   // The existing criteria are changed where they stand, before new ones are put after them.
-  for (const edit of [...rewords, ...retires]) {
+  // The type is named: a rewording has every field of a retirement, so TypeScript would otherwise take both for one.
+  const changes: (Edits['rewords'][number] | Edits['retires'][number])[] = [...rewords, ...retires];
+  for (const edit of changes) {
     const path = holders.get(edit.id) ?? '';
     const lines = linesOf(current(path) ?? '');
     const headings = headingsOf(lines);
