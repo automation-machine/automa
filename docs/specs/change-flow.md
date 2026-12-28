@@ -56,9 +56,9 @@ Given a review that reports faults, when rounds are left, then the implementer g
 
 Given work that changes the vision, a goal, the strategy or a decision record, when the result is to be accepted, then a person is asked, whatever the mode of the policy is.
 
-### CHANGE-014: A base that moved voids the acceptance
+### CHANGE-014: A base that moved brings the change up to date
 
-Given an accepted result whose base branch has new commits, when the runtime integrates, then it brings the change up to date, the verification, the checks and the review run again on the new candidate, and a judge accepts that candidate before it is integrated. The workers have their rounds again for it.
+Given an accepted result whose base branch has new commits, when the runtime integrates, then it does not integrate the candidate that was accepted. It brings the change up to date with the base, and the workers have their rounds again for the updated candidate. CHANGE-046 to CHANGE-052 state what runs again on that candidate and when a judge is asked again.
 
 ### CHANGE-015: A change that cannot be brought up to date is refused
 
@@ -126,7 +126,7 @@ Given several reviews of which at least one reports a fault, when rounds are lef
 
 ### CHANGE-031: Every review runs again on a new candidate
 
-Given a candidate that replaces one that was reviewed, after a correction or because the base moved, when the checks have passed on it, then every review the policy names runs again, also one that reported no fault before, and no earlier finding or verdict is given to the judge as one about the new candidate.
+Given a candidate that a worker made to replace one that was reviewed, when the checks have passed on it, then every review the policy names runs again, also one that reported no fault before, and no earlier finding or verdict is given to the judge as one about the new candidate. The same holds for the reviews that run again after a moved base (CHANGE-048).
 
 ### CHANGE-032: A review that fails is asked for again alone
 
@@ -190,7 +190,7 @@ Given an accepted result whose base moved under an unchanged policy, when the ch
 
 ### CHANGE-047: A moved base that touches nothing the reviews rest on repeats no review
 
-Given an accepted result and a moved base, when none of the files that differ between the base the run had recorded and the new base is one that CHANGE-048 names, and the checks pass on the updated candidate, then no review task is given out. This is an exception to the repeated reviews of CHANGE-014 and CHANGE-031.
+Given an accepted result and a moved base, when none of the files that differ between the base the run had recorded and the new base is one that CHANGE-048 names, and the checks pass on the updated candidate, then no review task is given out.
 
 ### CHANGE-048: A moved base that touches what the reviews rest on repeats every review
 
@@ -206,7 +206,7 @@ Given a moved base after which no review runs again, when the log of the run is 
 
 ### CHANGE-051: A judge who accepted the change is not asked again when its reviews are carried over
 
-Given an accepted result whose reviews are carried over to the updated candidate, when the checks have passed on it, then it is integrated without another decision request, whether a person, an agent or the policy accepted it and whether or not that request listed a risk. The log says that the earlier acceptance was applied to the updated candidate, and records no new answer of a judge. This is an exception to the repeated acceptance of CHANGE-014.
+Given an accepted result whose reviews are carried over to the updated candidate, when the checks have passed on it, then it is integrated without another decision request, whether a person, an agent or the policy accepted it and whether or not that request listed a risk. The log says that the earlier acceptance was applied to the updated candidate, and records no new answer of a judge.
 
 ### CHANGE-052: A correction after a moved base ends the carry-over
 

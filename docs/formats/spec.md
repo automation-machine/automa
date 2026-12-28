@@ -37,6 +37,8 @@ Given a month without invoices, when the accountant exports it, then the file is
 
 Write one behavior in each criterion, so that it can hold or fail on its own. *Given, when, then* is a good form and is not required.
 
+Every criterion is unique: it states a behavior that no other criterion states, in its own spec or in another, and that is what justifies an ID of its own. Two cases with the same outcome are one criterion that names both cases. Something that follows from other criteria is a test of those and gets no criterion. When a new criterion speaks of the same situation as an existing one, reword or retire the existing one, so that two criteria never say different things about it. Automa checks that an ID is used once and cannot tell whether two texts state the same behavior, so that is for whoever writes and approves the criteria.
+
 ## Acceptance IDs
 
 An acceptance ID is a prefix and a number of at least three digits, such as `EXPORT-003`. The prefix is written in capital letters, and digits may follow the first letter.
