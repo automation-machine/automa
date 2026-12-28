@@ -139,3 +139,27 @@ Given several reviews of a result, when a judge is asked to accept it, then the 
 ### CHANGE-034: Each review by the worker that did the work is a risk
 
 Given several reviews of which at least one was made by the same worker as the implementer, as CHANGE-022 compares them, when the result is to be accepted, then the request lists a risk for each such review by its kind, without naming the worker, and the policy does not accept on its own, also when another worker made the other reviews.
+
+### CHANGE-035: A planner that is asked to revise is given the plan it proposed
+
+Given a judge who asked for another plan, when the planner is given its task again, then the inputs hold the whole plan it proposed last, with its criteria, its references and its alternatives, and the task says to change what the reasons ask for and to keep the rest. The first time a plan is asked for, the inputs hold no earlier plan.
+
+### CHANGE-036: A planner is given every reason the judges gave, in order
+
+Given a run in which judges asked for another plan one or more times, when the planner is given its task, then the inputs hold the reason of every such answer, oldest first. The reasons are still there when an attempt after them failed or gave a plan that does not hold against the project, together with what was wrong with that attempt.
+
+### CHANGE-037: A result without a plan review is a risk
+
+Given a policy that names no plan review, when the result is to be accepted, then the request lists as a risk that no review held the result against the approved plan, and the policy does not accept on its own. The policy is still valid, and the judges it names may answer. With a policy that names a plan review, this risk is not listed.
+
+### CHANGE-038: A review is not given the suggestions made in its own run
+
+Given a run of the change flow in which workers have made suggestions, when a review task of that run is given out, then what the reviewer is told of the suggestions made before is the same as if the log of that run did not exist: no title, text or name from the run, and no count or group that it changed. The suggestions of other runs are given as before. An answer that names a suggestion of its own run under repeats is not a valid result, as when nobody had made it.
+
+### CHANGE-039: Every role has a worker before the planning starts
+
+Given a project whose file of the workers lacks a worker for the planner, for the implementer or for a role the policy names for a review, when a run is started, then it stops with a fault before any task is given out, and the fault names every role that is missing. No attempt is used and no branch exists. When every role has a worker, the planning starts.
+
+### CHANGE-040: A run that lacked a worker goes on when the role has one
+
+Given a run that stopped with a fault because a role had no worker, when the file of the workers names one for every role the run needs and the run is taken up, then the same run goes on to the planning, with all the attempts the policy allows.
