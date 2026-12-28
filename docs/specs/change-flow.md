@@ -163,3 +163,23 @@ Given a project whose file of the workers lacks a worker for the planner, for th
 ### CHANGE-040: A run that lacked a worker goes on when the role has one
 
 Given a run that stopped with a fault because a role had no worker, when the file of the workers names one for every role the run needs and the run is taken up, then the same run goes on to the planning, with all the attempts the policy allows.
+
+### CHANGE-041: A planner is given a list of the existing specs
+
+Given a project with specs, when the planner is given its task, then the inputs hold one entry for each spec of the base commit, with its file as a plan names it, its title, its purpose, its prefix and its highest acceptance ID. A spec that is only in the working tree, or was changed there without a commit, does not alter the list.
+
+### CHANGE-042: The highest acceptance ID counts retired criteria and does not depend on their order
+
+Given a spec whose criterion with the highest number is retired or does not stand last in the file, when the planner is given the list of the specs, then the entry of that spec names that criterion's ID as the highest. Numbers are compared as numbers, so EXPORT-1000 is above EXPORT-999.
+
+### CHANGE-043: A spec that cannot be read in full is still in the list
+
+Given a base with a spec that breaks the format, when the planner is given the list of the specs, then the spec has an entry with its file, what could be read of it and what is wrong with it. A prefix or a highest acceptance ID that could not be found is given as missing and is not made up. The other specs are listed as usual, and the run goes on.
+
+### CHANGE-044: A project without specs gives the planner an empty list
+
+Given a project whose base has no specs, when the planner is given its task, then the list of the specs is there and is empty, and the flow runs as usual.
+
+### CHANGE-045: A planner that is asked again is given the same list of the specs
+
+Given a planner that is asked for a plan again, because its attempt failed, its plan did not hold against the project or a judge asked for another, when it is given its task, then the inputs hold the same list of the specs as the first time. The list comes from what the run recorded with its base, so it is also the same when the run is taken up after the specs of the base branch changed.
