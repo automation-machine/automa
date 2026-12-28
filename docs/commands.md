@@ -38,6 +38,8 @@ Two files, both committed:
 
 The harness is `claude-code` or `opencode` ([the harness adapters](adapters.md)), and it must be installed where the run is started.
 
+For the change flow the policy is `.automa/policies/change.json` ([the change flow](flows/change.md)). It must list the reviews of a result under `reviews`, each with its `kind`, `plan` or `code`, and the role that does it ([the reviews](change-flow.md#the-reviews)). A policy without the list is not valid, so an existing policy has to get one before the next run. `.automa/workers.json` has to name a worker for each of those roles. A run recorded under an earlier version of the flow cannot be taken up or replayed.
+
 ## A review from start to integration
 
 ```text
@@ -154,8 +156,6 @@ This is computed from the logs in the working tree each time. Nothing is recorde
 - **A command that writes a first policy and workers file.**
 
 ## Suggestions
-
-In the change flow, the policy lists the reviews under `reviews`, each with its `kind`, `plan` or `code`, and the role that does it ([the change flow](change-flow.md#the-reviews)); a policy without the list is not valid, and `.automa/workers.json` has to name a worker for each of those roles. A run recorded under an earlier version of the flow cannot be taken up or replayed.
 
 A reviewer answers one more question with every review: what would have made the review go better? The planner and the implementer of the change flow are asked the same about their work. The answer is about the process, such as an input the reviewer missed or work that was wasted, and it does not count against the candidate. A policy approves as before, and a judge who is asked sees the suggestions with the review. [Suggestions](specs/suggestions.md) states the behavior.
 
