@@ -444,16 +444,19 @@ export const baseMoved = z.strictObject({
   texts: z.strictObject({ goal: asMoved.nullable(), referred: z.array(asMoved) }).nullable(),
 });
 
-type Rest = { previous: string; base: string; candidate: string; goal: string | null; refers: string[] };
+type Rest = { previous: string; base: string; candidate: string; updated: string; goal: string | null; refers: string[] };
 
 /**
  * The files that came in from a base that moved, and those among them that the reviews of the candidate rest on: a
- * file the change touches, or a file the reviews were made against. The integration check computes the same.
+ * file the change touches, or a file the reviews were made against. `updated` is the candidate brought up to date.
+ * The integration check computes the same.
  */
-export function movedFiles(repository: string, { previous, base, candidate, goal, refers }: Rest): { incoming: string[]; affected: string[] } {
+export function movedFiles(repository: string, { previous, base, candidate, updated, goal, refers }: Rest): { incoming: string[]; affected: string[] } {
   // Without renames, a file that was moved away is listed as well as the one it became.
   const incoming = git(repository, ['diff', '--name-only', '--no-renames', '-z', previous, base, '--']).split('\0').filter(Boolean);
-  const touched = new Set(changedFiles(repository, previous, candidate));
+  // A base that was reset or amended can have dropped work that the candidate was built on. The updated candidate
+  // brings it back, so the change touches that too, though the candidate did not against the base it had.
+  const touched = new Set([...changedFiles(repository, previous, candidate), ...changedFiles(repository, base, updated)]);
   if (goal !== null) touched.add(`${GOALS_DIRECTORY}/${goal}.md`);
   // A criterion may have left its spec or arrived in another, so both bases say which specs hold it.
   for (const commit of [previous, base]) {
@@ -510,7 +513,7 @@ export function integrateChange(repository: string): Performer {
     if (!holds(repository, current, candidate)) {
       if (current !== base) {
         const moved = broughtUpToDate(repository, current, candidate, branch);
-        const rest = moved.candidate === null ? { incoming: [], affected: [] } : movedFiles(repository, { previous: base, base: current, candidate, goal, refers });
+        const rest = moved.candidate === null ? { incoming: [], affected: [] } : movedFiles(repository, { previous: base, base: current, candidate, updated: moved.candidate, goal, refers });
         return {
           ...moved,
           ...rest,

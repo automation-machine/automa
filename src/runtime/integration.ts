@@ -207,6 +207,7 @@ function verifyIncoming(repository: string, event: FlowEvent, before: { base: un
       previous: String(before.base),
       base: String(event.base),
       candidate: String(before.verified),
+      updated: String(event.candidate),
       goal: typeof before.plan?.goal === 'string' ? before.plan.goal : null,
       refers: Array.isArray(refers) ? refers.map(String) : [],
     });

@@ -23,6 +23,7 @@ flowchart TB
   J -- "reject" --> X
   J -- "accept" --> G["Runtime: integrates the candidate that was accepted, and removes the branch of the change"]
   G -- "the base moved" --> C
+  C -- "in order, and the move does not concern the change" --> G
   G --> D(["integrated"])
   classDef runtime fill:#bfdbfe,color:#000
   classDef worker fill:#fde68a,color:#000
@@ -77,6 +78,8 @@ With several people on a base, it often moves between the acceptance and the int
 
 - the files the change touches, and
 - the files the reviews were made against: the goal the plan names, each spec that holds a criterion the plan refers to, and each decision record it refers to.
+
+A file the change touches is one that the candidate changes against the recorded base, or that the updated candidate changes against the new one. The second covers a base that was reset or amended: the updated candidate brings back the work the base dropped, which no one accepted as part of the change.
 
 The verification and the checks run on the updated candidate in every case.
 

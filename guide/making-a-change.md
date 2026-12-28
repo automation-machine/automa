@@ -40,7 +40,11 @@ flowchart TB
   accept -- "accept" --> integrate
   accept -- "change, with your reason" --> work
   accept -- "reject" --> discard
-  integrate -- "the base moved" --> checks
+  integrate -- "the base moved" --> update["Automa: brings the change up to date and runs the checks"]
+  update -- "passed, the move does not concern the change" --> integrate
+  update -- "passed, the move concerns the change" --> review
+  update -- "failed, rounds left" --> work
+  update -- "failed, no rounds left" --> discard
   integrate --> integrated --> finish
   discard -- "you rejected it" --> rejected
   discard -- "the run could not go on" --> stopped
@@ -48,7 +52,7 @@ flowchart TB
   classDef runtime fill:#bfdbfe,color:#000
   classDef worker fill:#fde68a,color:#000
   classDef judge fill:#fecaca,color:#000
-  class checkPlan,checks,risk,integrate,discard runtime
+  class checkPlan,checks,risk,integrate,update,discard runtime
   class plan,work,review worker
   class start,approve,accept,finish judge
 ```
@@ -169,6 +173,8 @@ With `change`, the implementer does another round from your reason, and the chec
 ### When the base moved
 
 Someone else may commit to your base branch before the change is integrated. Automa then brings the change up to date and runs your checks on the result.
+
+A file the change touches includes one that the updated result changes compared with the new base. So when your base branch was reset or amended, and the change would bring dropped work back, the reviews are made again.
 
 - If nothing that came in is a file the change touches, the goal the plan names, a spec or a decision record the plan refers to, the change is integrated under the reviews and the acceptance it already has. You are not asked. The log says what was carried over and why.
 - Otherwise every review is made again, and the result is accepted again.

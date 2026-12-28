@@ -115,6 +115,35 @@ test('CHANGE-048: a moved base that changed, added, removed or renamed a file th
   }
 });
 
+test('CHANGE-048: work that a reset or amended base dropped, and the updated candidate brings back, repeats every review', async () => {
+  const cases: { name: string; affected: string[]; rewrite: (scene: Scene) => void }[] = [
+    { name: 'reset', affected: ['f.txt', 'keep.txt'], rewrite: (scene) => void scene.repository.git('reset', '--quiet', '--hard', scene.base) },
+    {
+      name: 'amended',
+      affected: ['f.txt'],
+      rewrite: (scene) => {
+        scene.repository.git('rm', '--quiet', 'f.txt');
+        scene.repository.git('commit', '--quiet', '--amend', '--no-edit');
+      },
+    },
+  ];
+  for (const { name, affected, rewrite } of cases) {
+    const scene = changeScene({ policy: asked });
+    // The base the run records holds work that the base loses again while the result waits.
+    move(scene, { 'f.txt': 'dropped\n', 'keep.txt': 'kept\n' });
+    await reviewed(scene);
+    rewrite(scene);
+    answerDecision(scene.run, ada('accept'));
+
+    assert.equal(await scene.steps({ reviewer: [fine] }), 'waiting', name);
+
+    assert.equal(scene.run.snapshot().value, 'accepting', name);
+    assert.deepEqual(eventsOf(scene, 'base.moved')[0]?.affected, affected, name);
+    assert.equal(reviewTasks(scene).length, 2, name);
+    assert.equal(eventsOf(scene, 'acceptance.carried').length, 0, name);
+  }
+});
+
 test('CHANGE-049: a review that runs again is given the texts of the new base, and what it no longer has as missing', async () => {
   const scene = changeScene({ policy: asked });
   scene.repository.write(INVOICE, invoiceSpec('It holds.'));
