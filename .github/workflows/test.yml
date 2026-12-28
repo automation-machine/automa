@@ -1,13 +1,11 @@
 name: Test
 
-# Linux on every push and pull request. Windows and macOS once a day and on request,
-# because they take much longer and count for more of the minutes a private repository has.
+# Linux on every push and pull request, which is what Automa is tested on for now.
+# Windows and macOS run only when someone starts the workflow by hand.
 on:
   push:
     branches: [main]
   pull_request:
-  schedule:
-    - cron: '0 3 * * *'
   workflow_dispatch:
 
 permissions:
@@ -30,7 +28,7 @@ jobs:
       - run: npm run check
 
   other-platforms:
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch'
     strategy:
       fail-fast: false
       matrix:
