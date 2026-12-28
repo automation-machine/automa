@@ -1,6 +1,6 @@
 # Making a change
 
-You say what you want in a sentence or two. An agent plans the change, you approve the plan, and other agents make it and review it. Automa runs the steps in between: it commits the work, runs your checks and integrates the result into your branch. You are asked at most twice.
+You say what you want in a sentence or two. An agent plans the change, you approve the plan, and other agents make it and review it. Automa runs the steps in between: it commits the work, runs your checks and integrates the result into your branch. There are two points where you can be asked: about the plan, and about the result when it carries a risk. You are asked again at a point when you send something back, or when the base moved while the change was made.
 
 Automa is not published yet. In a clone of Automa, `automa` is `node src/cli.ts`.
 
@@ -33,6 +33,7 @@ flowchart TB
   checks -- "failed, rounds left" --> work
   checks -- "failed, no rounds left" --> discard
   review -- "faults, rounds left" --> work
+  review -- "faults, no rounds left" --> accept
   review -- "no faults" --> risk
   risk -- "no: the policy accepts" --> integrate
   risk -- "yes" --> accept
@@ -128,6 +129,8 @@ automa answer --option revise --reason "Leave out the header line, and name the 
 automa answer --option reject --reason "We do not need this"
 ```
 
+A command without the name of a run works when one run has not ended. With several, put the identifier of the run, or the start of it, after `answer`, `show` or `resume`.
+
 With `revise`, the planner makes a new plan from your reason and you are asked again. With `approve`, Automa writes the criteria into the specs of the project and the work starts.
 
 ## 3. Wait
@@ -164,15 +167,17 @@ With `change`, the implementer does another round from your reason, and the chec
 
 ## 5. Commit the log and push
 
-When the run ends as integrated, the change is on your base branch on this computer, and the branch of the change is gone. Two things are left to you:
+When the run ends as integrated, the change is on your base branch on this computer, and the branch of the change is gone. Two things are left to you, on the base branch:
 
 ```sh
+git switch main
 git add .automa/runs/<run>.jsonl
 git commit -m "Record the run that added the CSV export"
+automa check --base origin/main --candidate main
 git push
 ```
 
-The log is the record of the run: the plan, who decided what and from which evidence, the reviews and the results of the checks. [The integration check](../docs/integration-check.md) reads it.
+The log is the record of the run: the plan, who decided what and from which evidence, the reviews and the results of the checks. [The integration check](../docs/integration-check.md) reads it from the branch the change was integrated into, so commit it there. The command above runs that check before the push.
 
 ## What a change leaves in your repository
 
@@ -187,7 +192,7 @@ The log is the record of the run: the plan, who decided what and from which evid
 - It does not commit the log of the run or push.
 - It does not notify you when a run waits for your answer.
 - It does not take up an implementation that was interrupted where it stopped. `automa resume` starts that step again.
-- It does not remove the temporary checkout of the checks when a run is interrupted during them. `git worktree prune` and removing the `automa-checks-*` directory in the temporary directory of the computer clears it.
+- It does not remove the temporary checkout of the checks when a run is interrupted during them. Remove the `automa-checks-*` directory in the temporary directory of the computer, and then run `git worktree prune`.
 - It does not isolate the checks or the agents from the rest of the computer. A container around them is recommended as an extra safety.
 
 ## Where to read more
