@@ -29,7 +29,8 @@ export const check = z.strictObject({
 const Params = z.strictObject({ candidate: z.string().min(1), checks: z.array(check) });
 
 /** The fields of the event this effect returns: the evidence, with what it was produced from. */
-export const checksFinished = z.strictObject({
+export const checksFinished = z
+  .strictObject({
   /** The commit the checks ran on. */
   candidate: z.string(),
   /** Whether the commands were kept from reaching the machine outside their directory. */
@@ -50,14 +51,16 @@ export const checksFinished = z.strictObject({
    * what holds the results, such as a prompt or a decision request, does not hold the full output.
    */
   outputs: z.array(z.string()),
-});
+})
+  // An event with a result that lacks its output is refused, so that no file is called full that is not.
+  .refine((finished) => finished.outputs.length === finished.results.length, { path: ['outputs'], error: 'expected one output for each result, in the same order' });
 
 type Finished = z.infer<typeof checksFinished>;
 type Result = Finished['results'][number];
 
 /** The full output of each check, as a task hands it to a reviewer. */
 export function fullOutputs(finished: Finished | null): { check: string; output: string }[] {
-  return finished?.results.map((result, index) => ({ check: result.name, output: finished.outputs[index] ?? result.output })) ?? [];
+  return finished?.results.map((result, index) => ({ check: result.name, output: finished.outputs[index]! })) ?? [];
 }
 
 /** The evidence as a judge is given it: with the end of each output and not the full one. */
@@ -91,7 +94,7 @@ export function runChecks(repository: string): Performer {
           earlier === undefined
             ? await runCommand(run, directory, timeoutMs)
             : { exitCode: null, timedOut: false, output: `Not run, because the check "${earlier.name}" failed.` };
-        results.push({ name, run, exitCode, timedOut, output: output.slice(-OUTPUT_LIMIT) });
+        results.push({ name, run, exitCode, timedOut, output: withoutHalves(output.slice(-OUTPUT_LIMIT)) });
         outputs.push(output);
       }
       return { type: 'checks.finished', candidate, isolated: false, results, outputs };
@@ -152,9 +155,21 @@ function collector(): { add(chunk: string): void; text(): string } {
     },
     text() {
       if (length <= RECORDED_LIMIT) return head + tail;
-      return `${head}\n[${length - RECORDED_LIMIT} characters of the output were left out here.]\n${tail.slice(-half)}`;
+      // A character that the cut divided is left out whole, and counted.
+      const [first, last] = [withoutHalves(head), withoutHalves(tail.slice(-half))];
+      return `${first}\n[${length - first.length - last.length} characters of the output were left out here.]\n${last}`;
     },
   };
+}
+
+/**
+ * A text without the half of a character at either end. A cut by length can divide a character that takes
+ * two units of the string, and such a half cannot be written to a file as it is.
+ */
+function withoutHalves(text: string): string {
+  const start = /^[\uDC00-\uDFFF]/.test(text) ? 1 : 0;
+  const end = /[\uD800-\uDBFF]$/.test(text) ? text.length - 1 : text.length;
+  return text.slice(start, end);
 }
 
 /** Stops a command with everything it started. A shell that is stopped alone leaves its children running. */

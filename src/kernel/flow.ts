@@ -206,7 +206,7 @@ export function readTask(flow: Flow, params: unknown): { ok: true; task: Task } 
   if (outputs !== undefined && !(Array.isArray(outputs) && outputs.every((each) => isRecord(each) && typeof each.check === 'string' && typeof each.output === 'string'))) {
     issues.push('checkOutputs: expected a list of checks and their outputs');
   }
-  if (task.withoutOwnSuggestions !== undefined &&typeof task.withoutOwnSuggestions !== 'boolean') issues.push('withoutOwnSuggestions: expected true or false');
+  if (task.withoutOwnSuggestions !== undefined && typeof task.withoutOwnSuggestions !== 'boolean') issues.push('withoutOwnSuggestions: expected true or false');
   if (typeof task.result !== 'string' || !Object.hasOwn(flow.events, task.result)) {
     issues.push('result: expected an event the flow defines');
   } else if (isRecord(task.binding)) {

@@ -21,7 +21,7 @@ A review step is read-only ([DR-0009: A refusal is enforced where work is integr
 
 **The runtime compares the directory with the commit when the worker is done.** A file that was changed, added or removed fails the task, whatever the harness was told and whatever the worker answered.
 
-**The directory of a review also holds the output of the checks.** Amended on December 28, 2026, with the change that gives a reviewer the full output of each check; the text is for a person to approve when that change is accepted. The runtime writes these files under a name the candidate does not use. When the worker is done, it verifies that they are as it wrote them, takes them out, and compares the rest with the commit. A change to either fails the task. The other option was a second directory beside this one, which every adapter would have had to permit.
+**The directory of a review also holds the output of the checks.** Amended on December 28, 2026, with the change that gives a reviewer the full output of each check, and approved when that change was accepted ("ja, accepter ændringen": yes, accept the change). The runtime writes these files under a name the candidate does not use. When the worker is done, it verifies that they are as it wrote them, takes them out, and compares the rest with the commit. A change to either fails the task. The other option was a second directory beside this one, which every adapter would have had to permit.
 
 **An adapter still restricts its harness as far as the harness allows.** The restriction keeps an agent from trying, and the comparison is what the record relies on.
 

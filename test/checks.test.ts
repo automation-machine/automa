@@ -223,3 +223,11 @@ process.exitCode = Number(process.argv[3]);
   assert.ok(failing === cut);
   assert.deepEqual((event.results as { exitCode: number }[]).map((result) => result.exitCode), [0, 0, 1]);
 });
+
+test('an event of the checks with a result that lacks its output is refused', async () => {
+  const { checksFinished } = await import('../src/runtime/checks.ts');
+  const result = { name: 'check', run: 'npm test', exitCode: 0, timedOut: false, output: 'end' };
+  const event = { candidate: 'a'.repeat(40), isolated: false, results: [result, result] };
+  assert.equal(checksFinished.safeParse({ ...event, outputs: ['all', 'all'] }).success, true);
+  assert.equal(checksFinished.safeParse({ ...event, outputs: ['all'] }).success, false);
+});

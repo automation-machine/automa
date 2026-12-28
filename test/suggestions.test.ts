@@ -446,7 +446,7 @@ test('CHANGE-038: a task that is to be given no suggestions of its own run is re
 
   await assert.rejects(Promise.resolve(worker(task, { signal: new AbortController().signal })), /does not say which run it belongs to/);
   assert.equal(asked, 0);
-  // With the run, the task is given what the others made.
+  // With the run, the task is not refused and reaches the harness.
   await worker({ ...task, run: made.run.id }, { signal: new AbortController().signal });
   assert.equal(asked, 1);
 });
