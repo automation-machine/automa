@@ -222,7 +222,7 @@ test('CHANGE-010: a new criterion without a test that names it sends the work ba
   await scene.steps({ implementer: [untested, goodWork], reviewer: [fine] });
 
   assert.equal(scene.run.snapshot().value, 'integrated');
-  assert.deepEqual(eventsIn(scene.file)[8]?.linkProblems,['EXPORT-002: no test names this criterion']);
+  assert.deepEqual(eventsIn(scene.file)[8]?.linkProblems, ['EXPORT-002: no test names this criterion']);
   assert.deepEqual(scene.tasks[2]?.inputs.correct, ['EXPORT-002: no test names this criterion']);
   // The second round goes on from the first, and the reviewer is not asked about work that was sent back.
   assert.equal(scene.tasks[2]?.inputs.from, eventsIn(scene.file)[7]?.commit);
@@ -994,7 +994,7 @@ test('CHANGE-004: a goal with other letters than the English ones is found, and 
     out.repository.commit('A README');
     await out.steps({ planner: [plan({ goal })] });
     assert.equal(out.run.snapshot().value, 'stopped', goal);
-    assert.deepEqual(eventsIn(out.file)[4]?.problems,[`The plan names the goal "${goal}", and the project has no such goal`]);
+    assert.deepEqual(eventsIn(out.file)[4]?.problems, [`The plan names the goal "${goal}", and the project has no such goal`]);
   }
 });
 
@@ -1048,7 +1048,7 @@ test('CHANGE-003: what a worker used is recorded in the log and reaches no judge
   await scene.steps({ implementer: [goodWork], reviewer: [fine] });
 
   // The log has it, on the result of each task.
-  assert.deepEqual(eventsIn(scene.file)[3]?.usage,{ cost: 0.5, input: 1000, output: 200, cached: null });
+  assert.deepEqual(eventsIn(scene.file)[3]?.usage, { cost: 0.5, input: 1000, output: 200, cached: null });
   assert.deepEqual(eventsIn(scene.file).find((event) => event.type === 'plan-review.returned')?.usage, { cost: 0.25, input: 900, output: 100, cached: 5000 });
   for (const text of [planRequest, JSON.stringify(pendingDecision(scene.run)), JSON.stringify(scene.tasks.map((task) => task.inputs))]) {
     assert.equal(text.includes('"usage"') || text.includes('"cached"'), false);

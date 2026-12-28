@@ -1,7 +1,8 @@
 // Suggestions: what a worker says about the process itself, kept in the log
 // of the run and found across runs.
 import assert from 'node:assert/strict';
-import { readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { answer, start, suggestions } from '../src/commands.ts';
 import { flows } from '../src/flows/index.ts';
@@ -11,6 +12,7 @@ import { pendingDecision, resumeRun } from '../src/kernel/run.ts';
 import { checkIntegration } from '../src/runtime/integration.ts';
 import type { WorkerTask } from '../src/kernel/runner.ts';
 import { suggestionsIn } from '../src/runtime/suggestions.ts';
+import { readsCandidate } from '../src/runtime/workspace.ts';
 import { eventsIn, feature, scene } from './helpers/scene.ts';
 
 const missedSpec = { title: 'Give the reviewer the spec', text: 'I had to search for the spec of the changed capability. Name it in the inputs.', repeats: [] as string[] };
@@ -415,4 +417,36 @@ test('SUGGEST-004: a suggestion of a planner or an implementer is listed with it
 
     assert.deepEqual(suggestionsIn(made.repository.directory).suggestions.map((each) => each.role), [role]);
   }
+});
+
+test('CHANGE-038: the log of a run is passed over by the run its first event names, also when its file has another name', async () => {
+  const made = scene(feature);
+  await made.steps(suggesting(missedSpec));
+  const moved = join(made.repository.directory, '.automa', 'runs', 'another-name.jsonl');
+  renameSync(made.file, moved);
+
+  assert.equal(suggestionsIn(made.repository.directory).suggestions.length, 1);
+  assert.deepEqual(suggestionsIn(made.repository.directory, made.run.id).suggestions, []);
+});
+
+test('CHANGE-038: a task that is to be given no suggestions of its own run is refused when it does not say which run that is', async () => {
+  const made = scene(feature);
+  let asked = 0;
+  const worker = readsCandidate(made.repository.directory, {
+    identity: { name: 'stand-in', harness: 'simulated', model: null },
+    run: async () => {
+      asked += 1;
+      return { summary: 'Fine.', findings: [], suggestions: [] };
+    },
+  });
+  const task = {
+    role: 'reviewer', objective: 'Review it.', inputs: { candidate: made.candidate, base: made.base }, permissions: ['read'], binding: {},
+    timeoutMs: 30_000, result: 'review.returned', form: { type: 'object', properties: { suggestions: {} } }, withoutOwnSuggestions: true,
+  };
+
+  await assert.rejects(Promise.resolve(worker(task, { signal: new AbortController().signal })), /does not say which run it belongs to/);
+  assert.equal(asked, 0);
+  // With the run, the task is given what the others made.
+  await worker({ ...task, run: made.run.id }, { signal: new AbortController().signal });
+  assert.equal(asked, 1);
 });
