@@ -215,3 +215,27 @@ Given an updated candidate whose reviews would be carried over, when a new crite
 ### CHANGE-053: The integration check verifies a carry-over against the repository
 
 Given the log of a change whose reviews were carried over, when the integration check runs, then it computes from the repository which files came in from the base and whether any is a file of the change or one the reviews were made against. A log that leaves out such a file, names other incoming files, or names another candidate as the one the reviews were made on does not let the candidate be integrated. A log that agrees with the repository passes.
+
+### CHANGE-054: A planner is told that every criterion is unique
+
+Given a run that asks for a plan, when the planner is given its task, then the task says that every criterion must be unique among the new and the accepted ones: two cases with the same outcome are one criterion, what follows from other criteria gets none, and a criterion that speaks of the same situation as an existing one rewords or retires that one.
+
+### CHANGE-055: The runtime writes approved rewordings and retirements into the specs
+
+Given an approved plan that rewords or retires existing criteria, whether or not it also adds any, when the work starts, then the specs on the branch of the change hold each reworded criterion with its new title and text under the same ID and in the same place, and each retired criterion marked as retired with its title and text kept. Every criterion the plan does not name is as it was.
+
+### CHANGE-056: A plan whose edits of existing criteria do not make sense goes back
+
+Given a plan that rewords or retires a criterion that is already retired, names the same existing criterion in more than one edit, gives a rewording that leaves both title and text as they were, or neither adds, rewords nor retires a criterion, when the planner has returned it, then the planner is told what is wrong and no judge is asked, within the attempts the policy allows.
+
+### CHANGE-057: The old and the new text of a changed criterion are shown together
+
+Given a plan that rewords or retires a criterion, when a judge is asked to approve the plan or to accept the result, then the request holds for each such criterion its ID, its old title and text, its new title and text or that it is retired, and the reason. The implementer and the reviewers are given the same. The old text is the one in the base the run goes by, so after a moved base whose reviews run again it is the text of the new base, or is given as missing when that base no longer has the criterion.
+
+### CHANGE-058: The tests follow the criteria a plan rewords and retires
+
+Given work in which a test still names a criterion the plan retired, or no test names a criterion the plan reworded, when the runtime verifies it, then the work goes back to the implementer with the ID, and with the file of the test where there is one, while rounds are left. This holds also when the reworded criterion had no test in the base.
+
+### CHANGE-059: A plan review gives a verdict for each reworded criterion
+
+Given an approved plan that rewords criteria, when the plan review is answered, then the answer holds exactly one verdict for each reworded criterion, held against its new text, beside those for the criteria the plan added. An answer that lacks one or gives one twice is not a valid review. A retired criterion gets no verdict.
