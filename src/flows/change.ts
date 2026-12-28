@@ -13,7 +13,7 @@ import { defineFlow, effects, ownFields } from '../kernel/flow.ts';
 import type { EventOf, Task, WorkerIdentity } from '../kernel/flow.ts';
 import {
   acceptanceCarried, baseEffect, baseMoved, baseRecorded, carryEffect, changeIntegrated, discardEffect, integrateEffect, planChecked, planEffect,
-  plannedCriterion, rolesEffect, SETUP, specEffect, specWritten, verifyEffect, workDiscarded, workersFound, workVerified,
+  plannedCriterion, refersOf, retirement, rewording, rolesEffect, SETUP, specEffect, specWritten, verifyEffect, workDiscarded, workersFound, workVerified,
 } from '../runtime/change.ts';
 import type { ListedSpec } from '../runtime/change.ts';
 import { check, checksEffect, checksFinished, fullOutputs, withoutOutputs } from '../runtime/checks.ts';
@@ -82,7 +82,9 @@ const plan = z.strictObject({
   title: z.string().min(1).regex(/^[^\r\n]+$/, 'expected one line').describe('The change in one line. It becomes the title of its commits.'),
   summary: z.string().min(1).describe('What will be done and why, for a person who approves it.'),
   goal: z.string().nullable().describe('The goal the change serves, by the name of its file without .md, or null when it serves none.'),
-  criteria: z.array(plannedCriterion).min(1).describe('The acceptance criteria the change adds. A change that alters no accepted behavior does not take this flow.'),
+  criteria: z.array(plannedCriterion).describe('The acceptance criteria the change adds. A change that alters no accepted behavior does not take this flow.'),
+  rewords: z.array(rewording).describe('The existing acceptance criteria the change gives a new title or text. Empty when there is none.'),
+  retires: z.array(retirement).describe('The existing acceptance criteria the change ends. Empty when there is none.'),
   refers: z.array(z.string()).describe('The acceptance criteria and decision records the plan builds on, by identifier, such as EXPORT-003 or DR-0007.'),
   setup: z.boolean().describe('Whether the change alters the setup: a flow, a policy or the workers.'),
   alternatives: z
@@ -101,17 +103,17 @@ const work = z.strictObject({
 });
 
 const verdict = z.strictObject({
-  id: z.string().describe('The acceptance ID of a criterion the plan added.'),
+  id: z.string().describe('The acceptance ID of a criterion the plan added or reworded.'),
   verdict: z.enum(['shown', 'not shown', 'not verified']).describe('"shown" when the result and its tests show the criterion. "not shown" when they do not, or show something else. "not verified" when you could not establish either.'),
   reason: z.string().min(1).describe('Why this is the verdict.'),
 });
 
-/** What a plan review returns: a review, with a verdict for each criterion the plan added. */
+/** What a plan review returns: a review, with a verdict for each criterion the plan added or reworded. */
 const planReview = review
   .extend({
     /** The acceptance IDs the verdicts are asked for, with a space between them. The runtime writes them. */
     criteria: z.string(),
-    verdicts: z.array(verdict).describe('One verdict for each acceptance criterion the approved plan added.'),
+    verdicts: z.array(verdict).describe('One verdict for each acceptance criterion the approved plan added or reworded. A retired one gets none.'),
   })
   .superRefine((answer, context) => {
     const asked = answer.criteria.split(' ').filter(Boolean);
@@ -121,7 +123,7 @@ const planReview = review
       if (given === 0) wrong(`the criterion ${id} has no verdict`);
       if (given > 1) wrong(`the criterion ${id} has more than one verdict`);
     }
-    for (const { id } of answer.verdicts) if (!asked.includes(id)) wrong(`"${id}" is not a criterion the plan added`);
+    for (const { id } of answer.verdicts) if (!asked.includes(id)) wrong(`"${id}" is not a criterion the plan added or reworded`);
   });
 
 const events = {
@@ -228,6 +230,25 @@ function faultsIn(context: Context, returned: Reviews = context.reviews): string
 /** The review to ask for next: the first the policy names that was not returned. */
 const nextReview = (context: Context) => context.policy.reviews.find(({ kind }) => context.reviews[kind] === undefined);
 
+/**
+ * Each criterion the plan rewords or retires, with its old and its new text side by side. The old one is that of
+ * the base the run goes by, which after a moved base can be another text, or none.
+ */
+function changedOf(context: Context) {
+  const referred: readonly { id: string; title?: string; text?: string }[] = context.checked?.referred ?? [];
+  const old = (id: string) => {
+    const found = referred.find((each) => each.id === id);
+    return found?.title === undefined ? { missing: true as const } : { title: found.title, text: found.text };
+  };
+  return [
+    ...(context.plan?.rewords ?? []).map(({ id, title, text, reason }) => ({ id, old: old(id), new: { title, text }, reason })),
+    ...(context.plan?.retires ?? []).map(({ id, reason }) => ({ id, old: old(id), retired: true as const, reason })),
+  ];
+}
+
+/** The criteria that need a test and a verdict: those the plan adds and those it rewords. */
+const promisedBy = (plan: Plan | null) => [...(plan?.criteria ?? []), ...(plan?.rewords ?? [])].map(({ id }) => id);
+
 /** The task of the review that is next. It holds nothing of what another review said (CHANGE-029). */
 function reviewTask(context: Context): Task {
   const next = nextReview(context);
@@ -235,12 +256,12 @@ function reviewTask(context: Context): Task {
   const suggest = 'The required checks have already passed on this candidate. Under suggestions, say what would have made this review go better; a suggestion is about the process and not about the candidate.';
   const objective =
     kind === 'plan'
-      ? `Review the changes of the candidate against the approved plan and report what you find. Hold the result against the goal and the acceptance criteria of the plan. Under verdicts, give exactly one verdict for each acceptance criterion the plan added, with its reason: "shown" when the result and the tests that name the criterion show it, "not shown" when they do not, and "not verified" when you could not establish either. Report a fault only for something that is wrong and should be corrected before the candidate is integrated. Report anything else worth saying as a remark. ${suggest}`
+      ? `Review the changes of the candidate against the approved plan and report what you find. Hold the result against the goal and the acceptance criteria of the plan. Under changed is each existing criterion the plan rewords or retires, with its old text, its new one and the reason. Under verdicts, give exactly one verdict for each acceptance criterion the plan added or reworded, a reworded one held against its new text, and none for a retired one, with its reason: "shown" when the result and the tests that name the criterion show it, "not shown" when they do not, and "not verified" when you could not establish either. Report a fault only for something that is wrong and should be corrected before the candidate is integrated. Report anything else worth saying as a remark. ${suggest}`
       : `Review the code of the candidate for what is wrong in the code itself: faults in correctness, faults in security, and faults in how the changes fit the code around them. Report a fault only for something that is wrong and should be corrected before the candidate is integrated. Report anything else worth saying as a remark. ${suggest}`;
   const candidate = context.verified?.candidate ?? '';
   // A plan review's verdicts are checked against the criteria its task asked for.
   const binding: Record<string, string> = { candidate };
-  if (kind === 'plan') binding['criteria'] = context.plan?.criteria.map(({ id }) => id).join(' ') ?? '';
+  if (kind === 'plan') binding['criteria'] = promisedBy(context.plan).join(' ');
   return {
     role: next?.role ?? '',
     objective,
@@ -248,6 +269,7 @@ function reviewTask(context: Context): Task {
       candidate,
       base: context.base,
       plan: context.plan,
+      changed: changedOf(context),
       goal: context.checked?.goal ?? null,
       referred: context.checked?.referred ?? [],
       commits: context.verified?.commits ?? [],
@@ -281,7 +303,7 @@ function planRequest(context: Context): DecisionRequest {
       {
         id: 'approve',
         label: 'Approve',
-        effect: 'The runtime writes the criteria into the specs, and a worker implements the plan.',
+        effect: 'The runtime writes the new criteria, the rewordings and the retirements into the specs, and a worker implements the plan.',
         for: [
           checked?.goal != null && 'title' in checked.goal ? `The plan serves a goal of the project: ${checked.goal.title}.` : 'The criteria and what the plan refers to exist and follow the rules for acceptance IDs.',
         ],
@@ -299,6 +321,7 @@ function planRequest(context: Context): DecisionRequest {
     evidence: {
       request: context.input.request,
       plan,
+      changed: changedOf(context),
       goal: checked?.goal ?? (hasGoals ? 'The plan names none.' : 'The project has no goals, so there was nothing to hold the plan against.'),
       // A judge knows only what the request says, so the texts the plan is held against are written out.
       vision: context.vision ?? 'The project has no vision.',
@@ -349,7 +372,7 @@ function acceptanceRequest(context: Context): DecisionRequest {
         effect: `The runtime integrates the change into ${context.input.base} and removes its branch. It does not push.`,
         for: [
           checks.length > 0 ? `Every required check passed: ${checks.join(', ')}.` : 'No check failed, because the policy requires none.',
-          'Every new acceptance criterion has a test that names it.',
+          'Every new and every reworded acceptance criterion has a test that names it.',
           ...(faults.length === 0 ? [`${several ? 'The reviewers' : 'The reviewer'} found nothing that must be corrected.`] : []),
         ],
         against: [...risks, `A test that names a criterion need not show it, and ${several ? 'a review' : 'one reviewer'} can be wrong.`],
@@ -365,6 +388,7 @@ function acceptanceRequest(context: Context): DecisionRequest {
     ],
     evidence: {
       plan: context.plan,
+      changed: changedOf(context),
       // What the plan names is written out, as it was for the judge of the plan.
       goal: context.checked?.goal ?? (context.goals.length > 0 ? 'The plan names none.' : 'The project has no goals, so there was nothing to hold the plan against.'),
       referred: context.checked?.referred ?? [],
@@ -383,7 +407,7 @@ function acceptanceRequest(context: Context): DecisionRequest {
     recommendation:
       faults.length > 0
         ? { option: 'change', reason: `${several ? 'The reviews report' : 'The review reports'} faults that are not corrected.` }
-        : { option: 'accept', reason: `Every check passed, every new criterion has a test, and ${several ? 'the reviews report' : 'the review reports'} no fault.` },
+        : { option: 'accept', reason: `Every check passed, every new and reworded criterion has a test, and${several ? 'the reviews report' : 'the review reports'} no fault.` },
     binding: { content: verified?.content ?? '', policyVersion: context.policyVersion, plan: hashOf(context.plan) },
     mode: context.policy.acceptance.mode,
     judges: judgesOf(context.policy.acceptance.judges, reserved),
@@ -484,7 +508,7 @@ const machine = setup({
   },
 }).createMachine({
   id: 'change',
-  version: '7',
+  version: '8',
   description: 'Takes a change from a request to an integrated result.',
   context: ({ input }) => ({
     input, base: '', branch: '', policy: unread, policyVersion: '', goals: [], vision: null, strategy: null, specs: [], plan: null, checked: null,
@@ -521,7 +545,7 @@ const machine = setup({
         params: ({ context }): Task => ({
           role: 'planner',
           objective: [
-            'Propose a plan for the change that is requested. Read the vision, the goals, the strategy and the decisions of the project first. Under specs is a list of the existing specs, each with its file, title, purpose, prefix and highest acceptance ID, and what is wrong with it when it cannot be read in full. Choose the spec, the prefix and the number of each criterion from that list, and read a spec whose behavior the change touches. Name the goal the change serves, or say that it serves none. State what the change shall do as acceptance criteria, each one behavior that can hold or fail on its own. Name the criteria and decision records you build on. When there was a real choice, give the alternatives with what speaks for and against each.',
+            'Propose a plan for the change that is requested. Read the vision, the goals, the strategy and the decisions of the project first. Under specs is a list of the existing specs, each with its file, title, purpose, prefix and highest acceptance ID, and what is wrong with it when it cannot be read in full. Choose the spec, the prefix and the number of each criterion from that list, and read a spec whose behavior the change touches. Name the goal the change serves, or say that it serves none. State what the change shall do as acceptance criteria, each one behavior that can hold or fail on its own. Every criterion must be unique among the new and the accepted ones: two cases with the same outcome are one criterion, what follows from other criteria gets none, and a criterion that speaks of the same situation as an existing one rewords or retires that one. Put new criteria under criteria, an existing one with its new title and text and the reason under rewords, and one that no longer holds with the reason under retires. Each of the three may be empty, but not all of them. Name the criteria and decision records you build on. When there was a real choice, give the alternatives with what speaks for and against each.',
             ...(context.reasons.length > 0 ? ['A judge asked for another plan. Under previous is the plan you proposed last, and under reasons is why judges asked for another, oldest first. Change what the reasons ask for and keep the rest.'] : []),
             'Under suggestions, say what would have made this planning go better; a suggestion is about the process and not about the change.',
           ].join(' '),
@@ -570,7 +594,14 @@ const machine = setup({
       description: 'checks the goal, the criteria and what the plan refers to against the project, and writes out what a judge needs',
       entry: {
         type: 'plan',
-        params: ({ context }) => ({ base: context.base, goal: context.plan?.goal ?? null, refers: context.plan?.refers ?? [], criteria: context.plan?.criteria ?? [] }),
+        params: ({ context }) => ({
+          base: context.base,
+          goal: context.plan?.goal ?? null,
+          refers: context.plan?.refers ?? [],
+          criteria: context.plan?.criteria ?? [],
+          rewords: context.plan?.rewords ?? [],
+          retires: context.plan?.retires ?? [],
+        }),
       },
       on: {
         'plan.checked': [
@@ -608,10 +639,17 @@ const machine = setup({
       },
     },
     specifying: {
-      description: 'writes the approved criteria into the specs, on the branch of the change',
+      description: 'writes the approved new, reworded and retired criteria into the specs, on the branch of the change',
       entry: {
         type: 'spec',
-        params: ({ context }) => ({ base: context.base, branch: context.branch, title: context.plan?.title ?? '', criteria: context.plan?.criteria ?? [] }),
+        params: ({ context }) => ({
+          base: context.base,
+          branch: context.branch,
+          title: context.plan?.title ?? '',
+          criteria: context.plan?.criteria ?? [],
+          rewords: context.plan?.rewords ?? [],
+          retires: context.plan?.retires ?? [],
+        }),
       },
       on: {
         'spec.written': { target: 'implementing', description: 'written', actions: assign(({ event }) => (event.type === 'spec.written' ? { from: event.commit } : {})) },
@@ -624,13 +662,14 @@ const machine = setup({
         params: ({ context }): Task => ({
           role: 'implementer',
           objective:
-            'Implement the approved plan. The specs already hold its acceptance criteria. Write the code and a test for each new criterion; the name of the test contains the acceptance ID. Update the documentation the change affects. Under suggestions, say what would have made this work go better; a suggestion is about the process and not about the change.',
+            'Implement the approved plan. The specs already hold its acceptance criteria, and under changed is each one it rewords or retires, with its old text. Write the code and a test for each new and each reworded criterion; the name of the test contains the acceptance ID. No test may name a retired criterion. Update the documentation the change affects. Under suggestions, say what would have made this work go better; a suggestion is about the process and not about the change.',
           inputs: {
             from: context.from,
             branch: context.branch,
             title: context.plan?.title ?? '',
             protected: ['docs/specs/**', ...(context.plan?.setup === true ? [] : [...SETUP, ...context.policy.setup])],
             plan: context.plan,
+            changed: changedOf(context),
             goal: context.checked?.goal ?? null,
             referred: context.checked?.referred ?? [],
             correct: context.feedback,
@@ -655,13 +694,13 @@ const machine = setup({
       },
     },
     verifying: {
-      description: 'verifies the specs of the candidate, and that every new criterion has a test that names it',
+      description: 'verifies the specs of the candidate, that every new and reworded criterion has a test that names it, and that no test names a retired one',
       entry: {
         type: 'verify',
         params: ({ context }) => ({
           base: context.base,
           candidate: context.from,
-          added: context.plan?.criteria.map((criterion) => criterion.id) ?? [],
+          needTest: promisedBy(context.plan),
           tests: context.policy.tests,
           testBasis: context.policy.testBasis,
           setup: [...SETUP, ...context.policy.setup],
@@ -788,7 +827,7 @@ const machine = setup({
           branch: context.branch,
           policy: POLICY_PATH,
           goal: context.plan?.goal ?? null,
-          refers: context.plan?.refers ?? [],
+          refers: context.plan === null ? [] : refersOf(context.plan),
         }),
       },
       on: {

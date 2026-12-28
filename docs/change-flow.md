@@ -11,7 +11,7 @@ flowchart TB
   F["Runtime: checks that every role has a worker"] --> P["Worker: reads the request and the documentation, and proposes a plan with acceptance criteria"] --> A{{"Judge: approves the plan"}}
   A -- "revise" --> P
   A -- "reject" --> X(["rejected"])
-  A -- "approve" --> S["Runtime: writes the approved criteria into the spec, on a branch of its own"]
+  A -- "approve" --> S["Runtime: writes the approved criteria, rewordings and retirements into the specs, on a branch of its own"]
   S --> I["Worker: implements the plan with its tests"]
   I --> C["Runtime: verifies what the worker changed, commits it and runs the checks"]
   C -- "not in order, attempts left" --> I
@@ -42,6 +42,20 @@ The diagram shows the design. [The generated page of the flow](flows/change.md) 
 **The planner is given a list of the existing specs**, as `specs`: for each one its file under `docs/specs/`, its title, its purpose, its prefix and its highest acceptance ID, retired criteria included. It chooses the spec, the prefix and the number of a new criterion from the list, and reads a spec whose behavior the change touches. A spec that cannot be read in full is in the list with what is wrong with it, and a prefix or an ID that could not be found is `null`. The runtime makes the list from the base commit when it records the base, so every attempt of a run is given the same one. The list holds no criteria, and it replaces no check: the plan is still checked against the specs.
 
 **When a judge asks for another plan**, the planner is given the plan it proposed last, as `previous`, and every reason the judges gave, oldest first, as `reasons`. It is asked to change what the reasons ask for and to keep the rest. What was wrong with the last attempt is given apart from them, as `correct`.
+
+## What a plan does to the specs
+
+A spec says one thing about each situation. A plan therefore does three things to the specs, and each list may be empty, though not all three:
+
+- `criteria`: the criteria it adds, to a spec that exists or to a new one.
+- `rewords`: existing criteria, each with its ID, the new title, the new text and the reason.
+- `retires`: existing criteria that no longer hold, each with its ID and the reason.
+
+The planner is told that every criterion is unique among the new and the accepted ones: two cases with the same outcome are one criterion, what follows from other criteria gets none, and a criterion that speaks of the same situation as an existing one rewords or retires that one. A plan goes back before a judge is asked when an edit names a criterion the project does not have or one that is already retired, when two edits name the same criterion, when a rewording changes neither title nor text, and when its text would not be read back from the spec as stated.
+
+The judge of the plan, the judge of the result, the implementer and the reviewers are given each edit under `changed`: the old title and text beside the new ones or beside `retired`, with the reason. The runtime writes the approved edits in the commit that holds the new criteria. A reworded criterion keeps its ID and its place, and a retired one keeps its title and text and is marked `(retired)` ([the format of a spec](formats/spec.md)). The reason stays in the log of the run and is not written into the spec.
+
+A criterion that is reworded or retired is one the plan refers to, so [a moved base](#a-moved-base) that touches its spec repeats the reviews, and they are given the old text as the new base has it, or as missing. The tests follow in the same change: a reworded criterion needs a test that names it, as a new one does, and a test that still names a retired one sends the work back. Correcting such a test alters a test the base had, so a person accepts the result.
 
 ## The choices
 
@@ -96,12 +110,12 @@ One reviewer can miss what another finds. The policy therefore lists the reviews
 
 | Kind | What it asks | What it answers |
 |---|---|---|
-| `plan` | Does the result do what the approved plan says? | A summary, findings, and one verdict for each criterion the plan added: `shown`, `not shown` or `not verified`, with a reason |
+| `plan` | Does the result do what the approved plan says? | A summary, findings, and one verdict for each criterion the plan added or reworded: `shown`, `not shown` or `not verified`, with a reason. A retired criterion gets none |
 | `code` | What is wrong in the code itself: in correctness, in security, and in how the changes fit the code around them? | A summary and findings, without verdicts |
 
 Every review also gets the result of each check with the end of its output, and can read [the full output as files](adapters.md#the-output-of-the-checks).
 
-A finding is a fault or a remark. A plan review that lacks a verdict, gives one twice or names a criterion the plan did not add is not a valid review, and the reviewer is asked again with what was wrong.
+A finding is a fault or a remark. A plan review that lacks a verdict, gives one twice or names a criterion the plan did not add or reword is not a valid review, and the reviewer is asked again with what was wrong.
 
 **Chosen:**
 
@@ -150,10 +164,10 @@ The behavior is taken over and written again ([DR-0006: Start from scratch and c
 
 ## What the runtime enforces
 
-- **The implementer cannot change what it is measured by.** The runtime writes the approved criteria itself. A result that edits a spec or a log is refused, and so is one that edits the setup when the plan did not say so.
+- **The implementer cannot change what it is measured by.** The runtime writes the approved criteria, rewordings and retirements itself. A result that edits a spec or a log is refused, and so is one that edits the setup when the plan did not say so.
 - **The implementer works in a directory of its own.** The runtime commits the result. The user's working tree is not touched until the accepted change is integrated.
 - **What the runtime makes, it removes.** The directory of a worker is gone when its task ends. The branch of a change is removed when the change is integrated, rejected or stopped.
-- **Every new criterion has a test that names it.** The runtime checks the link. Whether the test shows the behavior is a question for the plan review, which gives a verdict for each.
+- **Every new and every reworded criterion has a test that names it, and no test names a retired one.** The runtime checks the link. Whether the test shows the behavior is a question for the plan review, which gives a verdict for each.
 - **A judge gets the whole basis for a decision.** The runtime writes out the goal, the criteria and the decisions that a plan refers to, with their titles and text. A plan that had alternatives gives the arguments for and against each ([DR-0007: A judge decides from a decision request](decisions/DR-0007-a-judge-decides-from-a-decision-request.md)).
 - **A reviewer that is the implementer is a risk.** A project chooses its workers, and the same agent can be named for both roles. The runtime compares who did the work with who made each review, lists each match as a risk by the kind of the review, and the policy then does not accept on its own. A review gets the plan together with the changes.
 
@@ -211,10 +225,13 @@ Each is a test with simulated workers, in `test/change.test.ts`, `test/moved-bas
 | The implementer changes nothing and answers that it is done | The task has failed |
 | A task names `main` as the branch to commit to | The task is refused before the worker runs |
 | A change is rejected or stopped | Its branch is removed |
-| A new criterion has no test that names it | The result goes back to the implementer |
+| A new or reworded criterion has no test that names it | The result goes back to the implementer |
+| A test still names a criterion the plan retired | The result goes back to the implementer with the file |
+| A plan edits a retired criterion, names one twice, rewords nothing or does nothing at all | The plan is refused before a judge is asked |
+| The base moves and no longer has a criterion the plan rewords, and Git can bring the two together | The reviews run again, and the old text is given as missing |
 | A review is made by the implementer's worker | The request lists it as a risk, and the policy does not accept on its own |
 | One of several reviews reports a fault | The other reviews are made first, and the faults of all go back together |
-| A plan review leaves out a criterion, or names one the plan did not add | It is asked for again with what was wrong |
+| A plan review leaves out a criterion, or names one the plan did not add or reword | It is asked for again with what was wrong |
 | A criterion is not verified, and no review reports a fault | A judge is asked, with the criterion as a risk |
 | One of several reviews gives no valid result | Only that one is asked for again; at the limit the run stops and says which |
 | The implementer and the reviewers never agree | The flow stops trying at the limit and asks a judge; the policy does not accept on its own |
@@ -247,7 +264,6 @@ Each is a test with simulated workers, in `test/change.test.ts`, `test/moved-bas
 ## Left out of the first version
 
 - Plans across several changes, and selecting the next piece of work.
-- A plan that retires or rewords an acceptance criterion. A plan adds criteria, to a spec that exists or to a new one.
 - Planning again when the base moved and the change cannot be brought up to date. The run stops, and the work that was done is given up with its branch.
 - A way to start a change from an accepted suggestion.
 - Investigations that end without a delivery.

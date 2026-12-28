@@ -166,6 +166,54 @@ test('CHANGE-049: a review that runs again is given the texts of the new base, a
   }
 });
 
+const reword = { id: 'INVOICE-001', title: 'An invoice is numbered', text: 'Every invoice has its own number.', reason: 'It says what is meant.' };
+const rewordsInvoice = () => plan({ criteria: [], rewords: [reword], refers: [] });
+const invoiceWork = (put: (path: string, text: string) => void) => put('test/invoice.test.mjs', '// INVOICE-001\n');
+
+test('CHANGE-057: after a moved base the old text is that of the new base, and the integration check computes the same', async () => {
+  const scene = changeScene({ policy: asked });
+  scene.repository.write(INVOICE, invoiceSpec('It holds.'));
+  const before = scene.repository.commit('A second spec');
+  // The base the run records holds another text, which the base loses again while the result waits.
+  scene.repository.write(INVOICE, invoiceSpec('It has a number.'));
+  scene.repository.commit('Another text');
+  await scene.steps({ planner: [rewordsInvoice()] });
+  answerDecision(scene.run, ada('approve'));
+  await scene.steps({ implementer: [invoiceWork], reviewer: [fine] });
+  scene.repository.git('reset', '--quiet', '--hard', before);
+  answerDecision(scene.run, ada('accept'));
+
+  await scene.steps({ reviewer: [fine] });
+
+  const old = { title: 'An invoice has a number', text: 'It holds.' };
+  for (const given of [reviewTasks(scene)[1]?.inputs ?? {}, evidenceOf(scene)]) {
+    assert.deepEqual(given.changed, [{ id: 'INVOICE-001', old, new: { title: reword.title, text: reword.text }, reason: reword.reason }]);
+    assert.deepEqual(given.referred, [{ id: 'INVOICE-001', ...old }]);
+  }
+  answerDecision(scene.run, ada('accept'));
+  await scene.steps();
+  assert.equal(scene.run.snapshot().value, 'integrated');
+  // The reworded criterion is in no list of what the plan refers to, and the check counts it all the same.
+  assert.deepEqual(checked(scene, readFileSync(scene.file, 'utf8')).problems, []);
+});
+
+test('CHANGE-057: an old text that the new base no longer has is given as missing', async () => {
+  const scene = changeScene({ policy: asked });
+  scene.repository.write(INVOICE, invoiceSpec('It holds.'));
+  scene.repository.commit('A second spec');
+  await scene.steps({ planner: [rewordsInvoice()] });
+  answerDecision(scene.run, ada('approve'));
+  await scene.steps({ implementer: [invoiceWork], reviewer: [fine] });
+  scene.repository.git('reset', '--quiet', '--hard', scene.base);
+  answerDecision(scene.run, ada('accept'));
+
+  await scene.steps({ reviewer: [fine] });
+
+  for (const given of [reviewTasks(scene)[1]?.inputs ?? {}, evidenceOf(scene)]) {
+    assert.deepEqual(given.changed, [{ id: 'INVOICE-001', old: { missing: true }, new: { title: reword.title, text: reword.text }, reason: reword.reason }]);
+  }
+});
+
 test('CHANGE-050: the log names each carried review, its candidate, the updated one, the incoming files and the reason', async () => {
   const scene = changeScene({ policy: { ...asked, reviews: both } });
   await reviewed(scene);

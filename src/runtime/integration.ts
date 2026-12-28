@@ -8,7 +8,7 @@ import type { Flow } from '../kernel/flow.ts';
 import { checkRun } from '../kernel/integration.ts';
 import { parseLog } from '../kernel/log.ts';
 import type { FlowEvent, LogEntry } from '../kernel/log.ts';
-import { classify, movedFiles, SETUP, textsAt } from './change.ts';
+import { classify, movedFiles, refersOf, SETUP, textsAt } from './change.ts';
 import { git, resolveCommit } from './git.ts';
 import { changedFiles, commitsOf, contentOf, logFilesAt, RUNS_DIRECTORY } from './runs.ts';
 
@@ -218,7 +218,8 @@ function verifyIncoming(repository: string, event: FlowEvent, before: { base: un
   if (event.candidate === null) return [];
   try {
     const goal = typeof before.plan?.goal === 'string' ? before.plan.goal : null;
-    const refers = Array.isArray(before.plan?.refers) ? before.plan.refers.map(String) : [];
+    const list = (value: unknown) => (Array.isArray(value) ? value : []);
+    const refers = refersOf({ refers: list(before.plan?.refers).map(String), rewords: list(before.plan?.rewords), retires: list(before.plan?.retires) });
     const { incoming, affected } = movedFiles(repository, {
       previous: String(before.base),
       base: String(event.base),

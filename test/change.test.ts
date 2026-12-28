@@ -1061,6 +1061,163 @@ test('CHANGE-003: what a worker used is recorded in the log and reaches no judge
   }
 });
 
+const HEADER = '### EXPORT-002: The file has a header line\n\nThe first line names the columns.';
+const RETIRED = '### EXPORT-003 (retired): The file has a total\n\nThe last line is the total.';
+const specWith = (...criteria: string[]) => `# Export\n\nFor the accountant.\n\n## Acceptance criteria\n\n${criteria.join('\n\n')}\n\n## Notes\n\nFree text.\n`;
+const FIRST = '### EXPORT-001: Every invoice of the month is in the file\n\nIt holds.';
+
+/** A scene whose spec has a criterion in use without a test, and a retired one, beside EXPORT-001. */
+function editable(options: Parameters<typeof changeScene>[0] = {}) {
+  const scene = changeScene(options);
+  scene.repository.write('docs/specs/export.md', specWith(FIRST, HEADER, RETIRED));
+  scene.repository.commit('More criteria');
+  return scene;
+}
+
+const reword = { id: 'EXPORT-001', title: 'Every invoice has a line', text: 'Each invoice of the month has one line.', reason: 'A line is what is promised.' };
+const retire = { id: 'EXPORT-002', reason: 'No tool reads the header.' };
+const added = { ...plan().criteria[0]!, id: 'EXPORT-004' };
+const edit = (over: Record<string, unknown> = {}) => plan({ criteria: [added], rewords: [reword], retires: [retire], ...over });
+const edited: Edit = (put) => {
+  put('export.mjs', 'export const lines = [];\n');
+  put('test/lines.test.mjs', '// EXPORT-001 EXPORT-004\n');
+};
+
+test('CHANGE-054: a planner is told that every criterion is unique, and what to do with one that speaks of an existing situation', async () => {
+  const scene = changeScene();
+
+  await scene.steps({ planner: [plan()] });
+
+  assert.match(
+    scene.tasks[0]?.objective ?? '',
+    /Every criterion must be unique among the new and the accepted ones: two cases with the same outcome are one criterion, what follows from other criteria gets none, and a criterion that speaks of the same situation as an existing one rewords or retires that one\./,
+  );
+});
+
+test('CHANGE-055: the runtime writes approved rewordings and retirements, with and without new criteria', async () => {
+  const reworded = `### EXPORT-001: ${reword.title}\n\n${reword.text}`;
+  const retired = HEADER.replace('EXPORT-002', 'EXPORT-002 (retired)');
+  const cases = [
+    { criteria: [], work: ((put) => put('export.mjs', 'export const lines = [];\n')) as Edit, expected: specWith(reworded, retired, RETIRED) },
+    { criteria: [added], work: edited, expected: specWith(reworded, retired, RETIRED, `### EXPORT-004: ${added.title}\n\n${added.text}`) },
+  ];
+  for (const { criteria, work, expected } of cases) {
+    const scene = editable();
+    await approved(scene, edit({ criteria }));
+
+    await scene.steps({ implementer: [work], reviewer: [fine] });
+
+    assert.equal(scene.run.snapshot().value, 'integrated');
+    const written = eventsIn(scene.file).find((event) => event.type === 'spec.written');
+    assert.equal(scene.repository.git('show', `${String(written?.commit)}:docs/specs/export.md`), expected.trimEnd());
+  }
+});
+
+test('CHANGE-056: a plan whose edits of existing criteria do not make sense goes back before a judge is asked', async () => {
+  const cases: [Record<string, unknown>, string[]][] = [
+    [{ rewords: [{ ...reword, id: 'EXPORT-003' }], retires: [] }, ['The plan rewords EXPORT-003, which is already retired']],
+    [{ rewords: [], retires: [{ ...retire, id: 'EXPORT-003' }] }, ['The plan retires EXPORT-003, which is already retired']],
+    [{ rewords: [reword], retires: [{ ...retire, id: 'EXPORT-001' }] }, ['The plan names EXPORT-001 in more than one edit of existing criteria']],
+    [{ rewords: [], retires: [retire, retire] }, ['The plan names EXPORT-002 in more than one edit of existing criteria']],
+    [{ rewords: [{ ...reword, title: 'Every invoice of the month is in the file', text: 'It holds.\n' }], retires: [] }, ['The plan rewords EXPORT-001 and leaves both its title and its text as they were']],
+    [{ criteria: [], rewords: [], retires: [] }, ['The plan neither adds, rewords nor retires an acceptance criterion']],
+  ];
+  for (const [over, problems] of cases) {
+    const scene = editable();
+
+    await scene.steps({ planner: [edit(over), edit()] });
+
+    assert.deepEqual(eventsIn(scene.file)[4]?.problems, problems);
+    assert.deepEqual(scene.tasks[1]?.inputs.correct, problems);
+    assert.equal(typesIn(scene.file).includes('decision.answered'), false);
+    assert.equal(scene.run.snapshot().value, 'approving');
+  }
+
+  const limited = editable({ policy: { attempts: 1 } });
+  await limited.steps({ planner: [edit({ criteria: [], rewords: [], retires: [] })] });
+  assert.equal(limited.run.snapshot().value, 'stopped');
+});
+
+test('CHANGE-004: a plan that rewords or retires a criterion the project does not have goes back', async () => {
+  const scene = editable({ policy: { attempts: 1 } });
+
+  await scene.steps({ planner: [edit({ rewords: [{ ...reword, id: 'EXPORT-009' }], retires: [{ ...retire, id: 'DR-0001' }] })] });
+
+  assert.deepEqual(eventsIn(scene.file)[4]?.problems, [
+    'The plan rewords "EXPORT-009", and the project has no acceptance criterion with that identifier',
+    'The plan retires "DR-0001", and the project has no acceptance criterion with that identifier',
+  ]);
+});
+
+test('CHANGE-005: a rewording whose text would not be read back as stated goes back', async () => {
+  const scene = editable({ policy: { attempts: 1 } });
+
+  await scene.steps({ planner: [edit({ rewords: [{ ...reword, text: 'It holds.\n\n## More\n\nText.' }] })] });
+
+  assert.equal(scene.run.snapshot().value, 'stopped');
+  assert.match((eventsIn(scene.file)[4]?.problems as string[]).join('\n'), /EXPORT-001 would not be read from its spec as the plan states it/);
+});
+
+test('CHANGE-057: the judges, the implementer and the reviewers are given the old and the new text with the reason', async () => {
+  const scene = editable({ policy: { acceptance: { mode: 'ask', judges: ['person'] }, reviews: [{ kind: 'plan', role: 'reviewer' }, { kind: 'code', role: 'code-reviewer' }] } });
+  const changed = [
+    { id: 'EXPORT-001', old: { title: 'Every invoice of the month is in the file', text: 'It holds.' }, new: { title: reword.title, text: reword.text }, reason: reword.reason },
+    { id: 'EXPORT-002', old: { title: 'The file has a header line', text: 'The first line names the columns.' }, retired: true, reason: retire.reason },
+  ];
+  await scene.steps({ planner: [edit()] });
+  assert.deepEqual(evidenceOf(pendingDecision(scene.run)).changed, changed);
+  answerDecision(scene.run, ada('approve'));
+
+  await scene.steps({ implementer: [edited], reviewer: [fine], 'code-reviewer': [fine] });
+
+  assert.deepEqual(scene.tasks.slice(1).map((task) => task.inputs.changed), [changed, changed, changed]);
+  assert.deepEqual(evidenceOf(pendingDecision(scene.run)).changed, changed);
+});
+
+test('CHANGE-058: work in which a test still names a retired criterion goes back with the file', async () => {
+  const scene = changeScene();
+  await approved(scene, plan({ retires: [{ id: 'EXPORT-001', reason: 'Nobody needs it.' }] }));
+  const corrected: Edit = (put) => put('test/export.test.mjs', '// nothing\n');
+
+  await scene.steps({ implementer: [goodWork, corrected], reviewer: [fine] });
+
+  const problems = ['test/export.test.mjs names EXPORT-001, which is retired'];
+  assert.deepEqual(eventsIn(scene.file)[8]?.linkProblems, problems);
+  assert.deepEqual(scene.tasks[2]?.inputs.correct, problems);
+  // The correction alters a test the base had, so a person accepts.
+  assert.equal(scene.run.snapshot().value, 'accepting');
+});
+
+test('CHANGE-058: a reworded criterion needs a test that names it, also when it had none in the base', async () => {
+  const scene = editable();
+  await approved(scene, plan({ criteria: [], rewords: [{ ...reword, id: 'EXPORT-002' }], refers: [] }));
+  const untested: Edit = (put) => put('export.mjs', 'export const lines = [];\n');
+
+  await scene.steps({ implementer: [untested, (put) => put('test/header.test.mjs', '// EXPORT-002\n')], reviewer: [fine] });
+
+  assert.deepEqual(eventsIn(scene.file)[8]?.linkProblems, ['EXPORT-002: no test names this criterion']);
+  assert.deepEqual(scene.tasks[2]?.inputs.correct, ['EXPORT-002: no test names this criterion']);
+  assert.equal(scene.run.snapshot().value, 'integrated');
+});
+
+test('CHANGE-059: a plan review gives exactly one verdict for each added and reworded criterion, and none for a retired one', async () => {
+  const scene = editable({ policy: { attempts: 4 } });
+  await approved(scene, edit());
+  const answering = (ids: string[]) => (task: Parameters<typeof fine>[0]) => ({ ...fine(task), verdicts: ids.map((id) => ({ id, verdict: 'shown', reason: 'The test shows it.' })) });
+
+  await scene.steps({
+    implementer: [edited],
+    reviewer: [answering(['EXPORT-004']), answering(['EXPORT-004', 'EXPORT-001', 'EXPORT-001']), answering(['EXPORT-004', 'EXPORT-001', 'EXPORT-002']), answering(['EXPORT-004', 'EXPORT-001'])],
+  });
+
+  assert.equal(scene.run.snapshot().value, 'integrated');
+  assert.deepEqual(scene.tasks.slice(3).map((task) => task.inputs.correct), [
+    ['verdicts: the criterion EXPORT-001 has no verdict'],
+    ['verdicts: the criterion EXPORT-001 has more than one verdict'],
+    ['verdicts: "EXPORT-002" is not a criterion the plan added or reworded'],
+  ]);
+});
+
 test('CHANGE-019: a log whose change was brought up to date from another commit than the one that was verified is refused', async () => {
   const scene = changeScene({ policy: { acceptance: { mode: 'ask', judges: ['person'] } } });
   await approved(scene);

@@ -88,7 +88,7 @@ test('CHANGE-025: a plan review without exactly one verdict for each criterion o
   const asked = reviewTasks(scene);
   assert.equal(asked[0]?.inputs.correct, undefined);
   assert.deepEqual(asked[1]?.inputs.correct, ['verdicts: the criterion EXPORT-002 has no verdict']);
-  assert.deepEqual(asked[2]?.inputs.correct, ['verdicts: "EXPORT-001" is not a criterion the plan added']);
+  assert.deepEqual(asked[2]?.inputs.correct, ['verdicts: "EXPORT-001" is not a criterion the plan added or reworded']);
 
   const twice = changeScene({ policy: { attempts: 1 } });
   await approved(twice);

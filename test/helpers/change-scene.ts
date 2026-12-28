@@ -40,6 +40,8 @@ export const plan = (over: Record<string, unknown> = {}) => ({
   summary: 'A month without invoices gives an empty file.',
   goal: 'fast-month-end',
   criteria: [{ spec: 'export.md', capability: null, purpose: null, id: 'EXPORT-002', title: 'A month without invoices gives an empty file', text: 'Given a month without invoices, when it is exported, then the file has no lines.' }],
+  rewords: [] as { id: string; title: string; text: string; reason: string }[],
+  retires: [] as { id: string; reason: string }[],
   refers: ['EXPORT-001'],
   setup: false,
   alternatives: [],
@@ -55,9 +57,12 @@ export const goodWork: Edit = (put) => {
   put('test/empty-month.test.mjs', '// EXPORT-002\n');
 };
 
-/** A verdict for each criterion of the plan, when the task is a plan review. A code review has none. */
-export const verdicts = (task: WorkerTask, verdict = 'shown', reason = 'The test shows it.') =>
-  task.result === 'plan-review.returned' ? { verdicts: (task.inputs.plan as { criteria: { id: string }[] }).criteria.map(({ id }) => ({ id, verdict, reason })) } : {};
+/** A verdict for each criterion the plan adds or rewords, when the task is a plan review. A code review has none. */
+export const verdicts = (task: WorkerTask, verdict = 'shown', reason = 'The test shows it.') => {
+  if (task.result !== 'plan-review.returned') return {};
+  const { criteria, rewords } = task.inputs.plan as { criteria: { id: string }[]; rewords: { id: string }[] };
+  return { verdicts: [...criteria, ...rewords].map(({ id }) => ({ id, verdict, reason })) };
+};
 
 export const fine = (task: WorkerTask) => ({ candidate: task.inputs.candidate, summary: 'It does what the plan says.', findings: [], ...verdicts(task), suggestions: [] });
 export const faulty = (task: WorkerTask) => ({

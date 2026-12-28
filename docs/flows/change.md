@@ -1,7 +1,7 @@
 <!-- Generated from src/flows/change.ts by `npm run docs`. Do not edit. -->
 # The change flow
 
-Takes a change from a request to an integrated result. Flow `change`, version 7.
+Takes a change from a request to an integrated result. Flow `change`, version 8.
 
 ```mermaid
 flowchart TB
@@ -10,9 +10,9 @@ flowchart TB
   planning["Worker: reads the request and the documentation, and proposes a plan with acceptance criteria"]
   checkingPlan["Runtime: checks the goal, the criteria and what the plan refers to against the project, and writes out what a judge needs"]
   approving{{"Judge: approves the plan, asks for another, or rejects the change"}}
-  specifying["Runtime: writes the approved criteria into the specs, on the branch of the change"]
+  specifying["Runtime: writes the approved new, reworded and retired criteria into the specs, on the branch of the change"]
   implementing["Worker: implements the plan with its tests, in a directory of its own"]
-  verifying["Runtime: verifies the specs of the candidate, and that every new criterion has a test that names it"]
+  verifying["Runtime: verifies the specs of the candidate, that every new and reworded criterion has a test that names it, and that no test names a retired one"]
   testing["Runtime: runs the required checks on the candidate and records the evidence"]
   carrying["Runtime: carries the earlier reviews and acceptance over to the updated candidate, and records why"]
   reviewing["Worker: makes the reviews the policy names of the result, one after the other, read-only"]

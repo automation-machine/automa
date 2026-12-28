@@ -38,6 +38,31 @@ export const plannedCriterion = z.strictObject({
 
 type Planned = z.infer<typeof plannedCriterion>;
 
+/** An accepted criterion a plan gives a new title or text, under the same ID. */
+export const rewording = z.strictObject({
+  id: z.string().describe('The acceptance ID of the existing criterion.'),
+  title: z.string().min(1).regex(/^[^\r\n]+$/, 'expected one line').describe('The new title, or the old one when only the text changes.'),
+  text: z.string().min(1).describe('The new behavior, so that it can hold or fail on its own.'),
+  reason: z.string().min(1).describe('Why the criterion is reworded, for whoever approves the plan.'),
+});
+
+/** An accepted criterion a plan marks as no longer promised. */
+export const retirement = z.strictObject({
+  id: z.string().describe('The acceptance ID of the existing criterion.'),
+  reason: z.string().min(1).describe('Why the criterion no longer holds, for whoever approves the plan.'),
+});
+
+/** What a plan does to the specs: the criteria it adds, rewords and retires. */
+type Edits = { criteria: Planned[]; rewords: z.infer<typeof rewording>[]; retires: z.infer<typeof retirement>[] };
+
+/**
+ * What a plan refers to. A criterion it rewords or retires is one it refers to, so the reviews rest on it too.
+ * The integration check computes the same.
+ */
+export function refersOf(plan: { refers: string[]; rewords: { id: string }[]; retires: { id: string }[] }): string[] {
+  return [...new Set([...plan.refers, ...plan.rewords.map(({ id }) => id), ...plan.retires.map(({ id }) => id)])];
+}
+
 function files(repository: string, commit: string, directory: string): { path: string; text: string }[] {
   const paths = git(repository, ['ls-tree', '-r', '-z', '--name-only', commit, '--', `${directory}/`]).split('\0').filter(Boolean);
   return paths.map((path) => ({ path, text: git(repository, ['cat-file', 'blob', `${commit}:${path}`]) }));
@@ -170,7 +195,14 @@ export function findWorkers(): Performer {
 
 // --- The plan ---
 
-const PlanParams = z.strictObject({ base: z.string().min(1), goal: z.string().nullable(), refers: z.array(z.string()), criteria: z.array(plannedCriterion) });
+const PlanParams = z.strictObject({
+  base: z.string().min(1),
+  goal: z.string().nullable(),
+  refers: z.array(z.string()),
+  criteria: z.array(plannedCriterion),
+  rewords: z.array(rewording),
+  retires: z.array(retirement),
+});
 
 const written = z.strictObject({ id: z.string(), title: z.string(), text: z.string() });
 
@@ -213,18 +245,22 @@ export const planEffect = { plan: (_: unknown, _params: z.infer<typeof PlanParam
 
 export function checkPlan(repository: string): Performer {
   return (params) => {
-    const { base, goal, refers, criteria } = PlanParams.parse(params);
+    const { base, goal, refers, criteria, rewords, retires } = PlanParams.parse(params);
     const problems: string[] = [];
     const named = goal === null ? null : goalAt(repository, base, goal);
     if (goal !== null && named === null) problems.push(`The plan names the goal "${goal}", and the project has no such goal`);
     const before = specsAt(repository, base);
     const known = new Set(before.specs.flatMap((spec) => spec.criteria.map(({ id }) => id)));
+    const edits = checkEdits(before.specs, { criteria, rewords, retires });
+    problems.push(...edits.problems);
+    const edited = new Set([...rewords, ...retires].map(({ id }) => id));
     const referred: Written[] = [];
-    for (const { id, found } of referredAt(repository, base, refers)) {
+    for (const { id, found } of referredAt(repository, base, refersOf({ refers, rewords, retires }))) {
       if (found !== null) referred.push(found);
-      else problems.push(`The plan refers to "${id}", and the project has no acceptance criterion or decision record with that identifier`);
+      // An edit of a criterion the project does not have is already said to be wrong.
+      else if (!edited.has(id)) problems.push(`The plan refers to "${id}", and the project has no acceptance criterion or decision record with that identifier`);
     }
-    const after = specsWith(repository, base, criteria);
+    const after = specsWith(repository, base, { criteria, rewords: edits.rewords, retires: edits.retires });
     // What is wrong with the specs of the base already is not this plan's to answer for.
     const old = new Set([...before.problems, ...checkSpecs(before.specs)]);
     // A spec that could not be read is reported alone. One the base already had so does not stop the rules for
@@ -244,27 +280,84 @@ export function checkPlan(repository: string): Performer {
     for (const { id } of gained) {
       if (!criteria.some((planned) => planned.id === id)) problems.push(`The text of a criterion adds the criterion ${id}, which the plan does not list`);
     }
+    // A reworded or retired criterion must be read back as the plan states it, too.
+    const now = new Map(after.specs.flatMap((spec) => spec.criteria.map((criterion) => [criterion.id, criterion] as const)));
+    const misread = (id: string) => problems.push(`${id} would not be read from its spec as the plan states it. Its text may hold a heading or an unfinished code block`);
+    for (const { id, title, text } of edits.rewords) {
+      const read = now.get(id);
+      if (read === undefined || read.retired || read.title !== title || read.text.trim() !== text.trim()) misread(id);
+    }
+    for (const { id } of edits.retires) if (now.get(id)?.retired !== true) misread(id);
     return { type: 'plan.checked', base, problems, goal: named, referred };
   };
 }
 
-/** The text of each spec a plan changes, with its criteria added. */
-function specTexts(repository: string, base: string, criteria: Planned[]): { texts: Map<string, string>; problems: string[] } {
+/**
+ * What is wrong with what a plan does to the existing criteria, and the edits that can be made: those of a criterion
+ * the specs have, that is in use and that no other edit names.
+ */
+function checkEdits(specs: Spec[], { criteria, rewords, retires }: Edits): { problems: string[]; rewords: Edits['rewords']; retires: Edits['retires'] } {
+  const problems: string[] = [];
+  if (criteria.length + rewords.length + retires.length === 0) problems.push('The plan neither adds, rewords nor retires an acceptance criterion');
+  const existing = new Map(specs.flatMap((spec) => spec.criteria.map((criterion) => [criterion.id, criterion] as const)));
+  const ids = [...rewords, ...retires].map(({ id }) => id);
+  const repeated = new Set(ids.filter((id, index) => ids.indexOf(id) !== index));
+  for (const id of repeated) problems.push(`The plan names ${id} in more than one edit of existing criteria`);
+  const usable = (id: string, does: 'rewords' | 'retires') => {
+    const criterion = existing.get(id);
+    if (criterion === undefined) problems.push(`The plan ${does} "${id}", and the project has no acceptance criterion with that identifier`);
+    else if (criterion.retired) problems.push(`The plan ${does} ${id}, which is already retired`);
+    return criterion !== undefined && !criterion.retired && !repeated.has(id);
+  };
+  const reworded = rewords.filter(({ id, title, text }) => {
+    const criterion = existing.get(id);
+    if (criterion !== undefined && criterion.title === title && criterion.text.trim() === text.trim()) {
+      problems.push(`The plan rewords ${id} and leaves both its title and its text as they were`);
+    }
+    return usable(id, 'rewords');
+  });
+  return { problems, rewords: reworded, retires: retires.filter(({ id }) => usable(id, 'retires')) };
+}
+
+/** The text of each spec a plan changes, with its criteria reworded, retired and added. */
+function specTexts(repository: string, base: string, { criteria, rewords, retires }: Edits): { texts: Map<string, string>; problems: string[] } {
   const texts = new Map<string, string>();
   const problems: string[] = [];
+  const current = (path: string) => texts.get(path) ?? textAt(repository, base, path);
+  const linesOf = (text: string) => text.replace(/\r\n/g, '\n').trimEnd().split('\n');
+  const holders = new Map(specsAt(repository, base).specs.flatMap((spec) => spec.criteria.map(({ id }) => [id, spec.path] as const)));
+  // The existing criteria are changed where they stand, before new ones are put after them.
+  for (const edit of [...rewords, ...retires]) {
+    const path = holders.get(edit.id) ?? '';
+    const lines = linesOf(current(path) ?? '');
+    const headings = headingsOf(lines);
+    const section = headings.find((index) => /^## +Acceptance criteria\s*$/.test(lines[index] ?? '')) ?? lines.length;
+    const start = new RegExp(`^### +${edit.id}(?: \\(retired\\))?: `);
+    const at = headings.find((index) => index > section && start.test(lines[index] ?? ''));
+    if (at === undefined) {
+      problems.push(`No spec holds ${edit.id}, so it cannot be changed`);
+      continue;
+    }
+    if ('title' in edit) {
+      const next = headings.find((index) => index > at) ?? lines.length;
+      lines.splice(at, next - at, `### ${edit.id}: ${edit.title}`, '', edit.text.trim(), ...(next < lines.length ? [''] : []));
+    } else {
+      lines[at] = (lines[at] ?? '').replace(edit.id, `${edit.id} (retired)`);
+    }
+    texts.set(path, `${lines.join('\n')}\n`);
+  }
   for (const criterion of criteria) {
     const path = `${SPECS_DIRECTORY}/${criterion.spec}`;
-    let text = texts.get(path);
-    if (text === undefined && has(repository, base, path)) text = git(repository, ['cat-file', 'blob', `${base}:${path}`]);
-    if (text === undefined) {
+    let text = current(path);
+    if (text === null) {
       if (criterion.capability === null || criterion.purpose === null || criterion.capability.trim() === '' || criterion.purpose.trim() === '') {
         problems.push(`${path} does not exist, and the plan gives no capability and purpose for a new spec`);
         continue;
       }
       text = `# ${criterion.capability.trim()}\n\n${criterion.purpose.trim()}\n\n## Acceptance criteria\n`;
     }
-    const lines = text.replace(/\r\n/g, '\n').trimEnd().split('\n');
-    const headings = sectionsOf(lines);
+    const lines = linesOf(text);
+    const headings = headingsOf(lines).filter((index) => /^## /.test(lines[index] ?? ''));
     const section = headings.find((index) => /^## +Acceptance criteria\s*$/.test(lines[index] ?? '')) ?? -1;
     const next = section === -1 ? -1 : (headings.find((index) => index > section) ?? -1);
     const added = ['', `### ${criterion.id}: ${criterion.title}`, '', criterion.text.trim()];
@@ -276,8 +369,8 @@ function specTexts(repository: string, base: string, criteria: Planned[]): { tex
   return { texts, problems };
 }
 
-/** The lines that start a section of level 2. What looks like one inside a code block is not one. */
-function sectionsOf(lines: string[]): number[] {
+/** The lines that are a heading of level 1 to 3. What looks like one inside a code block is not one. */
+function headingsOf(lines: string[]): number[] {
   const found: number[] = [];
   let fence: string | null = null;
   lines.forEach((line, index) => {
@@ -285,15 +378,15 @@ function sectionsOf(lines: string[]): number[] {
     if (mark?.[1] !== undefined) {
       if (fence === null) fence = mark[1];
       else if (mark[1].startsWith(fence) && mark[2]?.trim() === '') fence = null;
-    } else if (fence === null && /^## /.test(line)) {
+    } else if (fence === null && /^#{1,3} +\S/.test(line)) {
       found.push(index);
     }
   });
   return found;
 }
 
-function specsWith(repository: string, base: string, criteria: Planned[]): { specs: Spec[]; problems: string[] } {
-  const { texts, problems } = specTexts(repository, base, criteria);
+function specsWith(repository: string, base: string, edits: Edits): { specs: Spec[]; problems: string[] } {
+  const { texts, problems } = specTexts(repository, base, edits);
   const untouched = files(repository, base, SPECS_DIRECTORY).filter(({ path }) => path.endsWith('.md') && !texts.has(path));
   const parsed = [...untouched, ...[...texts].map(([path, text]) => ({ path, text }))].map(({ path, text }) => parseSpec(path, text));
   return { specs: parsed.map(({ spec }) => spec), problems: [...problems, ...parsed.flatMap((each) => each.problems)] };
@@ -301,7 +394,14 @@ function specsWith(repository: string, base: string, criteria: Planned[]): { spe
 
 // --- The spec, written by the runtime ---
 
-const SpecParams = z.strictObject({ base: z.string().min(1), branch: z.string().min(1), title: z.string().min(1), criteria: z.array(plannedCriterion) });
+const SpecParams = z.strictObject({
+  base: z.string().min(1),
+  branch: z.string().min(1),
+  title: z.string().min(1),
+  criteria: z.array(plannedCriterion),
+  rewords: z.array(rewording),
+  retires: z.array(retirement),
+});
 
 export const specWritten = z.strictObject({ base: z.string(), commit: z.string(), files: z.array(z.string()) });
 
@@ -309,9 +409,9 @@ export const specEffect = { spec: (_: unknown, _params: z.infer<typeof SpecParam
 
 export function writeSpec(repository: string): Performer {
   return (params) => {
-    const { base, branch, title, criteria } = SpecParams.parse(params);
+    const { base, branch, title, ...edits } = SpecParams.parse(params);
     if (!branch.startsWith(WORK_BRANCHES)) throw new Error(`The runtime writes only to branches under ${WORK_BRANCHES}`);
-    const { texts, problems } = specTexts(repository, base, criteria);
+    const { texts, problems } = specTexts(repository, base, edits);
     if (problems.length > 0) throw new Error(`The approved criteria cannot be written: ${problems.join('; ')}`);
     const root = mkdtempSync(join(tmpdir(), 'automa-spec-'));
     try {
@@ -336,8 +436,8 @@ export function writeSpec(repository: string): Performer {
 const VerifyParams = z.strictObject({
   base: z.string().min(1),
   candidate: z.string().min(1),
-  /** The acceptance IDs the plan added. Each needs a test that names it. */
-  added: z.array(z.string()),
+  /** The acceptance IDs the plan added or reworded. Each needs a test that names it. */
+  needTest: z.array(z.string()),
   /** The files of tests, of the configuration of the checks and of the setup, as glob patterns. */
   tests: z.array(z.string()),
   testBasis: z.array(z.string()),
@@ -353,7 +453,7 @@ export const workVerified = z.strictObject({
   files: z.array(z.string()),
   /** What is wrong with the specs of the candidate. A worker cannot correct it, because a worker may not change a spec. */
   specProblems: z.array(z.string()),
-  /** The added criteria that no test names, and tests that name a criterion that does not hold. */
+  /** The added and reworded criteria that no test names, and tests that name a criterion that does not hold. */
   linkProblems: z.array(z.string()),
   /** The tests the base already had that the candidate changes or removes. A test the candidate adds is not among them. */
   weakened: z.array(z.string()),
@@ -368,7 +468,7 @@ export const verifyEffect = { verify: (_: unknown, _params: z.infer<typeof Verif
 
 export function verifyWork(repository: string): Performer {
   return (params) => {
-    const { base, candidate, added, tests, testBasis, setup } = VerifyParams.parse(params);
+    const { base, candidate, needTest, tests, testBasis, setup } = VerifyParams.parse(params);
     const before = specsAt(repository, base);
     const after = specsAt(repository, candidate);
     // What is wrong with the base already is not this change's to settle: a worker often cannot correct it.
@@ -377,7 +477,7 @@ export function verifyWork(repository: string): Performer {
     const specProblems = (unread.length > 0 ? unread : [...checkSpecs(after.specs), ...checkSpecChange(before.specs, after.specs)]).filter((problem) => !old.has(problem));
     const link = linkOf(repository, candidate, after.specs, tests);
     const linkProblems = [
-      ...added.filter((id) => (link.tested.get(id) ?? []).length === 0).map((id) => `${id}: no test names this criterion`),
+      ...needTest.filter((id) => (link.tested.get(id) ?? []).length === 0).map((id) => `${id}: no test names this criterion`),
       // A criterion from before the change that has no test is left alone as well.
       ...link.problems.filter((problem) => !problem.startsWith('No test names ') && !old.has(problem)),
     ];
