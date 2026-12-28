@@ -116,6 +116,25 @@ export function recordBase(repository: string): Performer {
   };
 }
 
+// --- The workers ---
+
+const RolesParams = z.strictObject({ roles: z.array(z.string().min(1)) });
+
+/** The roles the run needs, each of which had a worker before the planning started. */
+export const workersFound = z.strictObject({ roles: z.array(z.string()) });
+
+export const rolesEffect = { roles: (_: unknown, _params: z.infer<typeof RolesParams>): void => {} };
+
+/** Stops with a fault that names every role without a worker, so the run stays where it is until each has one. */
+export function findWorkers(): Performer {
+  return (params, { takes }) => {
+    const { roles } = RolesParams.parse(params);
+    const missing = roles.filter((role) => !takes(role));
+    if (missing.length > 0) throw new Error(`No worker takes the ${missing.length === 1 ? 'role' : 'roles'} ${missing.map((role) => `"${role}"`).join(', ')}`);
+    return { type: 'workers.found', roles };
+  };
+}
+
 // --- The plan ---
 
 const PlanParams = z.strictObject({ base: z.string().min(1), goal: z.string().nullable(), refers: z.array(z.string()), criteria: z.array(plannedCriterion) });

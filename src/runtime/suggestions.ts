@@ -67,8 +67,9 @@ const SUGGESTION_FLOW = 'suggestion';
  * The suggestions in the logs of a repository, oldest run first. A log is
  * read as data, so a suggestion of a run that followed an earlier version of
  * its flow is found too. `unread` names the logs that could not be read.
+ * The log of the run named by `without` is passed over, as if it did not exist.
  */
-export function suggestionsIn(repository: string): { suggestions: Suggestion[]; groups: Group[]; unread: string[] } {
+export function suggestionsIn(repository: string, without?: string): { suggestions: Suggestion[]; groups: Group[]; unread: string[] } {
   const directory = join(repository, RUNS_DIRECTORY);
   const found: Suggestion[] = [];
   const decisions = new Map<string, Decision[]>();
@@ -76,6 +77,7 @@ export function suggestionsIn(repository: string): { suggestions: Suggestion[]; 
   const files = existsSync(directory) ? readdirSync(directory).filter((file) => file.endsWith('.jsonl')) : [];
   for (const file of files) {
     const run = file.slice(0, -'.jsonl'.length);
+    if (run === without) continue;
     let entries: ReturnType<typeof readLog>['entries'];
     try {
       entries = readLog(join(directory, file)).entries;
@@ -223,8 +225,8 @@ export function readSuggestion(repository: string): Performer {
 }
 
 /** What a worker is told of the suggestions made before, so it can say which of them a new one repeats. */
-export function knownSuggestions(repository: string): { ids: Set<string>; groups: { name: string; title: string; text: string; made: number; decided: string }[] } {
-  const { suggestions: all, groups } = suggestionsIn(repository);
+export function knownSuggestions(repository: string, without?: string): { ids: Set<string>; groups: { name: string; title: string; text: string; made: number; decided: string }[] } {
+  const { suggestions: all, groups } = suggestionsIn(repository, without);
   return {
     ids: new Set(all.map(({ id }) => id)),
     groups: groups.map(({ id, members, decided }) => ({

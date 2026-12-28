@@ -38,7 +38,7 @@ Two files, both committed:
 
 The harness is `claude-code` or `opencode` ([the harness adapters](adapters.md)), and it must be installed where the run is started.
 
-For the change flow the policy is `.automa/policies/change.json` ([the change flow](flows/change.md)). It must list the reviews of a result under `reviews`, each with its `kind`, `plan` or `code`, and the role that does it ([the reviews](change-flow.md#the-reviews)). A policy without the list is not valid, so an existing policy has to get one before the next run. `.automa/workers.json` has to name a worker for each of those roles. A run recorded under an earlier version of the flow cannot be taken up or replayed.
+For the change flow the policy is `.automa/policies/change.json` ([the change flow](flows/change.md)). It must list the reviews of a result under `reviews`, each with its `kind`, `plan` or `code`, and the role that does it ([the reviews](change-flow.md#the-reviews)). A policy without the list is not valid, so an existing policy has to get one before the next run. `.automa/workers.json` has to name a worker for `planner`, for `implementer` and for each of those roles. The run checks this before the planning starts, and stops with a fault that names every role that is missing. A run recorded under an earlier version of the flow cannot be taken up or replayed.
 
 ## A review from start to integration
 
@@ -128,7 +128,7 @@ node src/cli.ts start change --request "<what is wanted>" --base main
 | `suggestions` | Lists [the suggestions](#suggestions) in the runs of the working tree, each with what was decided about it |
 | `check` | Runs [the integration check](integration-check.md) |
 
-A fault, such as a role without a worker or a harness that is not installed, stops the command and leaves the run in its state. Nothing is recorded, and `resume` takes the run up when the fault is gone.
+A fault, such as a role without a worker or a workers file that is not valid, stops the command and leaves the run in its state. Nothing is recorded for that step, and `resume` takes the run up when the fault is gone. A harness that is not installed or a model that cannot be reached is not such a fault: the task has failed, which is recorded and counts against the attempts or rounds the policy allows.
 
 ## Superseded reviews
 
@@ -159,7 +159,7 @@ This is computed from the logs in the working tree each time. Nothing is recorde
 
 A reviewer answers one more question with every review: what would have made the review go better? The planner and the implementer of the change flow are asked the same about their work. The answer is about the process, such as an input the reviewer missed or work that was wasted, and it does not count against the candidate. A policy approves as before, and a judge who is asked sees the suggestions with the review. [Suggestions](specs/suggestions.md) states the behavior.
 
-The reviewer is given the suggestions made before and says which of them a new one repeats. Suggestions that say the same are then one group: it is listed once with how often it was made, and it is decided once. The list a reviewer is given holds every group, decided ones too, and grows with the runs; nothing shortens it yet. Nothing waits for a number of suggestions. A judge can decide after the first, and how often a suggestion came is an argument the judge is given.
+The reviewer is given the suggestions made before and says which of them a new one repeats. A review of the change flow is not given those of its own run ([the reviews](change-flow.md#the-reviews)). Suggestions that say the same are then one group: it is listed once with how often it was made, and it is decided once. The list a reviewer is given holds every group, decided ones too, and grows with the runs; nothing shortens it yet. Nothing waits for a number of suggestions. A judge can decide after the first, and how often a suggestion came is an argument the judge is given.
 
 `automa suggestions` lists what the runs in the working tree hold, oldest first, each with what was decided about it:
 

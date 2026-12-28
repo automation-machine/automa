@@ -64,6 +64,8 @@ export type Task = {
   /** How long the worker may take, in milliseconds. */
   timeoutMs: number;
   result: string;
+  /** When true, the worker is not told of the suggestions made in the run of the task, only of those of other runs. */
+  withoutOwnSuggestions?: boolean;
 };
 
 /** Who performed a task. The runtime records it with the result; a worker does not state it. */
@@ -195,6 +197,7 @@ export function readTask(flow: Flow, params: unknown): { ok: true; task: Task } 
     issues.push('binding: expected an object of texts');
   }
   if (!Number.isInteger(task.timeoutMs) || (task.timeoutMs as number) <= 0) issues.push('timeoutMs: expected a positive whole number');
+  if (task.withoutOwnSuggestions !== undefined && typeof task.withoutOwnSuggestions !== 'boolean') issues.push('withoutOwnSuggestions: expected true or false');
   if (typeof task.result !== 'string' || !Object.hasOwn(flow.events, task.result)) {
     issues.push('result: expected an event the flow defines');
   } else if (isRecord(task.binding)) {

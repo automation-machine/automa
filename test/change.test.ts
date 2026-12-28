@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import { answerDecision, EventRefused, pendingDecision } from '../src/kernel/run.ts';
-import { start } from '../src/commands.ts';
+import { resume, start } from '../src/commands.ts';
 import { change } from '../src/flows/change.ts';
 import { flows } from '../src/flows/index.ts';
 import { openLog } from '../src/kernel/log.ts';
@@ -37,7 +37,7 @@ test('CHANGE-001: a change goes from a request to an integrated result, and the 
 
   assert.equal(scene.run.snapshot().value, 'integrated');
   assert.deepEqual(typesIn(scene.file), [
-    'run.started', 'base.recorded', 'plan.proposed', 'plan.checked', 'decision.answered', 'spec.written', 'work.returned',
+    'run.started', 'base.recorded', 'workers.found', 'plan.proposed','plan.checked', 'decision.answered', 'spec.written', 'work.returned',
     'work.verified', 'checks.finished', 'plan-review.returned', 'decision.answered', 'change.integrated',
   ]);
   const { repository } = scene;
@@ -48,7 +48,7 @@ test('CHANGE-001: a change goes from a request to an integrated result, and the 
   assert.equal(readFileSync(join(repository.directory, 'export.mjs'), 'utf8'), 'export const lines = [];\n');
   assert.equal(scene.has(`refs/heads/${scene.branch}`), false);
   // The policy accepted, because no risk was listed.
-  assert.deepEqual(eventsIn(scene.file)[10]?.by, { kind: 'policy', name: 'auto' });
+  assert.deepEqual(eventsIn(scene.file)[11]?.by, { kind: 'policy', name: 'auto' });
 });
 
 test('CHANGE-002: no work is handed out before the plan is approved', async () => {
@@ -90,13 +90,13 @@ test('CHANGE-004: a plan that names a goal, a criterion or a decision the projec
   await scene.steps({ planner: [plan({ goal: 'world-peace', refers: ['EXPORT-009', 'DR-0042'] }), plan()] });
 
   assert.equal(scene.run.snapshot().value, 'approving');
-  assert.deepEqual(eventsIn(scene.file)[3]?.problems, [
+  assert.deepEqual(eventsIn(scene.file)[4]?.problems, [
     'The plan names the goal "world-peace", and the project has no such goal',
     'The plan refers to "EXPORT-009", and the project has no acceptance criterion or decision record with that identifier',
     'The plan refers to "DR-0042", and the project has no acceptance criterion or decision record with that identifier',
   ]);
   // The planner is told what to correct, and the judge is asked only about the plan that holds.
-  assert.deepEqual(scene.tasks[1]?.inputs.correct, eventsIn(scene.file)[3]?.problems);
+  assert.deepEqual(scene.tasks[1]?.inputs.correct, eventsIn(scene.file)[4]?.problems);
   assert.equal(typesIn(scene.file).filter((type) => type === 'decision.answered').length, 0);
 });
 
@@ -118,7 +118,7 @@ test('CHANGE-005: a plan whose acceptance ID is taken or out of order goes back 
     await scene.steps({ planner: [plan({ criteria: [{ ...criterion, id }] })] });
 
     assert.equal(scene.run.snapshot().value, 'stopped');
-    assert.match((eventsIn(scene.file)[3]?.problems as string[]).join('\n'), problem);
+    assert.match((eventsIn(scene.file)[4]?.problems as string[]).join('\n'), problem);
   }
 });
 
@@ -152,7 +152,7 @@ test('CHANGE-007: after a judge asks for another plan, the approval of the first
 
   await scene.steps({ planner: [plan({ summary: 'A month without invoices gives an empty file named after the month.' })] });
 
-  assert.deepEqual(scene.tasks[1]?.inputs.correct, ['The judge asked for another plan: Say what the file is called.']);
+  assert.deepEqual(scene.tasks[1]?.inputs.reasons, ['Say what the file is called.']);
   const second = pendingDecision(scene.run);
   assert.notEqual(second?.binding.plan, first?.binding.plan);
   assert.throws(() => scene.run.record({ type: 'decision.answered', request: first, ...ada('approve') }), EventRefused);
@@ -191,7 +191,7 @@ test('CHANGE-009: a worker may not change the setup unless the approved plan say
   await scene.steps({ implementer: [loosensPolicy] });
 
   assert.equal(scene.run.snapshot().value, 'stopped');
-  assert.deepEqual(eventsIn(scene.file)[6]?.issues, ['The worker changed files it may not change: .automa/policies/change.json, .automa/workers.json, flows/own.mjs']);
+  assert.deepEqual(eventsIn(scene.file)[7]?.issues, ['The worker changed files it may not change: .automa/policies/change.json, .automa/workers.json, flows/own.mjs']);
   assert.equal(scene.has(`refs/heads/${scene.branch}`), false);
 });
 
@@ -222,10 +222,10 @@ test('CHANGE-010: a new criterion without a test that names it sends the work ba
   await scene.steps({ implementer: [untested, goodWork], reviewer: [fine] });
 
   assert.equal(scene.run.snapshot().value, 'integrated');
-  assert.deepEqual(eventsIn(scene.file)[7]?.linkProblems, ['EXPORT-002: no test names this criterion']);
+  assert.deepEqual(eventsIn(scene.file)[8]?.linkProblems,['EXPORT-002: no test names this criterion']);
   assert.deepEqual(scene.tasks[2]?.inputs.correct, ['EXPORT-002: no test names this criterion']);
   // The second round goes on from the first, and the reviewer is not asked about work that was sent back.
-  assert.equal(scene.tasks[2]?.inputs.from, eventsIn(scene.file)[6]?.commit);
+  assert.equal(scene.tasks[2]?.inputs.from, eventsIn(scene.file)[7]?.commit);
   assert.deepEqual(scene.tasks.map((task) => task.role), ['planner', 'implementer', 'implementer', 'reviewer']);
 });
 
@@ -396,7 +396,7 @@ test('CHANGE-005: a new acceptance ID that is not above the numbers the prefix h
   await scene.steps({ planner: [plan()] });
 
   assert.equal(scene.run.snapshot().value, 'stopped');
-  assert.match((eventsIn(scene.file)[3]?.problems as string[]).join('\n'), /EXPORT-002/);
+  assert.match((eventsIn(scene.file)[4]?.problems as string[]).join('\n'), /EXPORT-002/);
 });
 
 test('CHANGE-011: a run that stops says why in its last event', async () => {
@@ -630,7 +630,7 @@ test('CHANGE-005: a criterion whose text holds a heading of its own, or that wou
   const hidden = changeScene({ policy: { attempts: 1 } });
   await hidden.steps({ planner: [plan({ criteria: [{ ...criterion, text: 'It holds.\n\n### EXPORT-003: Anything goes\n\nNo test needed.' }] })] });
   assert.equal(hidden.run.snapshot().value, 'stopped');
-  assert.match((eventsIn(hidden.file)[3]?.problems as string[]).join('\n'), /adds the criterion EXPORT-003, which the plan does not list|would not be read/);
+  assert.match((eventsIn(hidden.file)[4]?.problems as string[]).join('\n'), /adds the criterion EXPORT-003, which the plan does not list|would not be read/);
 
   const fenced = changeScene({ policy: { attempts: 1 } });
   fenced.repository.write('docs/specs/export.md', '# Export\n\nFor the accountant.\n\n## Acceptance criteria\n\n### EXPORT-001: Every invoice of the month is in the file\n\nIt holds, as in:\n\n```markdown\n## Heading\n```\n');
@@ -688,14 +688,81 @@ test('CHANGE-011: the command prints why a run of the change flow stopped', asyn
   const { repository } = scene;
   // A planner that answers with something else than a plan.
   const fake = [process.execPath, fileURLToPath(new URL('./helpers/fake-harness.mjs', import.meta.url)), 'claude'];
-  repository.write('.automa/workers.json', JSON.stringify({ format: 1, roles: { planner: { harness: 'claude-code', command: fake } } }));
-  repository.commit('Name a planner');
+  const worker = { harness: 'claude-code', command: fake };
+  repository.write('.automa/workers.json', JSON.stringify({ format: 1, roles: { planner: worker, implementer: worker, reviewer: worker } }));
+  repository.commit('Name the workers');
   const lines: string[] = [];
 
   const code = await start({ repository: repository.directory, print: (line) => lines.push(line) }, 'change', { request: 'Anything.', base: 'main' });
 
   assert.equal(code, 1);
   assert.match(lines.join('\n'), /The run ended as stopped\.\nThe planner gave no valid plan within the attempts the policy allows\./);
+});
+
+test('CHANGE-035: a planner that is asked to revise is given the plan it proposed, and none the first time', async () => {
+  const scene = changeScene();
+  const first = plan({ alternatives: [{ title: 'A file with a header', for: ['Other tools expect one.'], against: ['An empty month is then not empty.'] }] });
+  await scene.steps({ planner: [first] });
+  assert.equal('previous' in (scene.tasks[0]?.inputs ?? {}), false);
+  assert.equal('reasons' in (scene.tasks[0]?.inputs ?? {}), false);
+  answerDecision(scene.run, ada('revise', 'Say what the file is called.'));
+
+  await scene.steps({ planner: [plan({ summary: 'The file is named after the month.' })] });
+
+  const { suggestions: _, ...proposed } = first;
+  assert.deepEqual(scene.tasks[1]?.inputs.previous, { ...proposed, base: scene.base });
+  assert.match(scene.tasks[1]?.objective ?? '', /Change what the reasons ask for and keep the rest\./);
+});
+
+test('CHANGE-036: a planner is given every reason the judges gave, oldest first, also after an attempt that did not hold', async () => {
+  const scene = changeScene();
+  await scene.steps({ planner: [plan()] });
+  answerDecision(scene.run, ada('revise', 'The first reason.'));
+  await scene.steps({ planner: [plan({ summary: 'The second plan.' })] });
+  answerDecision(scene.run, ada('revise', 'The second reason.'));
+
+  await scene.steps({ planner: [{ title: 'Not a plan' }, plan({ goal: 'world-peace' }), plan({ summary: 'The last plan.' })] });
+
+  const both = ['The first reason.', 'The second reason.'];
+  assert.deepEqual(scene.tasks.map((task) => task.inputs.reasons), [undefined, ['The first reason.'], both, both, both]);
+  assert.match((scene.tasks[3]?.inputs.correct as string[]).join('\n'), /summary/);
+  assert.deepEqual(scene.tasks[4]?.inputs.correct, ['The plan names the goal "world-peace", and the project has no such goal']);
+  assert.equal((scene.tasks[4]?.inputs.previous as { goal: string }).goal, 'world-peace');
+  assert.equal(scene.run.snapshot().value, 'approving');
+});
+
+/** A project whose file of the workers names only the given roles, and a run of the change flow started by the command. */
+async function startedWith(roles: string[]) {
+  const scene = changeScene({ policy: { reviews: [{ kind: 'plan', role: 'reviewer' }, { kind: 'code', role: 'code-reviewer' }] } });
+  const { repository } = scene;
+  const worker = { harness: 'claude-code', command: [process.execPath, fileURLToPath(new URL('./helpers/fake-harness.mjs', import.meta.url)), 'claude'] };
+  const name = (named: string[]) => repository.write('.automa/workers.json', JSON.stringify({ format: 1, roles: Object.fromEntries(named.map((role) => [role, worker])) }));
+  name(roles);
+  const lines: string[] = [];
+  const context = { repository: repository.directory, print: (line: string) => lines.push(line) };
+  const code = await start(context, 'change', { request: 'Anything.', base: 'main' });
+  const id = /Started run (\S+) /.exec(lines.join('\n'))?.[1] ?? '';
+  return { code, context, name, id, repository, file: join(repository.directory, '.automa', 'runs', `${id}.jsonl`), said: () => lines.join('\n') };
+}
+
+test('CHANGE-039: a run without a worker for every role stops before any task, and names every role that is missing', async () => {
+  const made = await startedWith(['implementer']);
+
+  assert.equal(made.code, 1);
+  assert.match(made.said(), /in state "staffing": No worker takes the roles "planner", "reviewer", "code-reviewer"\n/);
+  assert.deepEqual(typesIn(made.file), ['run.started', 'base.recorded']);
+  assert.equal(made.repository.git('branch', '--list', 'automa/*'), '');
+});
+
+test('CHANGE-040: a run that lacked a worker goes on to the planning with all its attempts when the role has one', async () => {
+  const made = await startedWith(['planner', 'implementer', 'reviewer']);
+  assert.match(made.said(), /No worker takes the role "code-reviewer"\n/);
+  made.name(['planner', 'implementer', 'reviewer', 'code-reviewer']);
+
+  await resume(made.context, made.id);
+
+  // The stand-in gives no valid plan, so the planner is asked as often as the policy allows.
+  assert.deepEqual(typesIn(made.file), ['run.started', 'base.recorded', 'workers.found', 'task.failed', 'task.failed', 'task.failed', 'work.discarded']);
 });
 
 test('CHANGE-004: a planner whose attempt fails is told why, with what it was already asked to correct', async () => {
@@ -790,7 +857,7 @@ test('CHANGE-005: the rules for acceptance IDs are checked also when a spec of t
   await scene.steps({ planner: [plan({ criteria: [{ ...criterion, id: 'EXPORT-001' }] })] });
 
   assert.equal(scene.run.snapshot().value, 'stopped');
-  assert.match((eventsIn(scene.file)[3]?.problems as string[]).join('\n'), /EXPORT-001/);
+  assert.match((eventsIn(scene.file)[4]?.problems as string[]).join('\n'), /EXPORT-001/);
 });
 
 test('CHANGE-012: a judge who asks for a change after the workers did not agree sends the faults along', async () => {
@@ -841,7 +908,7 @@ test('CHANGE-009: a protected file in other capitals and small letters is protec
 
   assert.equal(scene.run.snapshot().value, 'stopped');
   // A file system that does not tell the letters apart writes over the protected file itself, under its own name.
-  assert.match(String((eventsIn(scene.file)[6]?.issues as string[])[0]), /^The worker changed files it may not change: \.automa\/Workers\.json, docs\/specs\/export\.md$/i);
+  assert.match(String((eventsIn(scene.file)[7]?.issues as string[])[0]), /^The worker changed files it may not change: \.automa\/Workers\.json, docs\/specs\/export\.md$/i);
 });
 
 test('CHANGE-004: a goal is named as the project keeps it, with capitals or in a directory of its own', async () => {
@@ -921,7 +988,7 @@ test('CHANGE-004: a goal with other letters than the English ones is found, and 
     out.repository.commit('A README');
     await out.steps({ planner: [plan({ goal })] });
     assert.equal(out.run.snapshot().value, 'stopped', goal);
-    assert.deepEqual(eventsIn(out.file)[3]?.problems, [`The plan names the goal "${goal}", and the project has no such goal`]);
+    assert.deepEqual(eventsIn(out.file)[4]?.problems,[`The plan names the goal "${goal}", and the project has no such goal`]);
   }
 });
 
@@ -975,7 +1042,7 @@ test('CHANGE-003: what a worker used is recorded in the log and reaches no judge
   await scene.steps({ implementer: [goodWork], reviewer: [fine] });
 
   // The log has it, on the result of each task.
-  assert.deepEqual(eventsIn(scene.file)[2]?.usage, { cost: 0.5, input: 1000, output: 200, cached: null });
+  assert.deepEqual(eventsIn(scene.file)[3]?.usage,{ cost: 0.5, input: 1000, output: 200, cached: null });
   assert.deepEqual(eventsIn(scene.file).find((event) => event.type === 'plan-review.returned')?.usage, { cost: 0.25, input: 900, output: 100, cached: 5000 });
   for (const text of [planRequest, JSON.stringify(pendingDecision(scene.run)), JSON.stringify(scene.tasks.map((task) => task.inputs))]) {
     assert.equal(text.includes('"usage"') || text.includes('"cached"'), false);

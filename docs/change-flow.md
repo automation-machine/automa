@@ -8,7 +8,7 @@ The change flow takes a change from a request to an integrated result. The PR re
 
 ```mermaid
 flowchart TB
-  P["Worker: reads the request and the documentation, and proposes a plan with acceptance criteria"] --> A{{"Judge: approves the plan"}}
+  F["Runtime: checks that every role has a worker"] --> P["Worker: reads the request and the documentation, and proposes a plan with acceptance criteria"] --> A{{"Judge: approves the plan"}}
   A -- "revise" --> P
   A -- "reject" --> X(["rejected"])
   A -- "approve" --> S["Runtime: writes the approved criteria into the spec, on a branch of its own"]
@@ -26,7 +26,7 @@ flowchart TB
   classDef runtime fill:#bfdbfe,color:#000
   classDef worker fill:#fde68a,color:#000
   classDef judge fill:#fecaca,color:#000
-  class S,C,G runtime
+  class F,S,C,G runtime
   class P,I,R worker
   class A,J judge
 ```
@@ -34,6 +34,10 @@ flowchart TB
 The agents correct faults between themselves. A judge sees the result when the reviews have no faults left to report, or when the attempts are used up.
 
 The diagram shows the design. [The generated page of the flow](flows/change.md) shows every step and transition as the code has them, and [the spec](specs/change-flow.md) states the behavior as acceptance criteria.
+
+**Before the planning**, the runtime checks that the planner, the implementer and the role of each review have a worker. When one is missing, the run stops with a fault that names all of them, and `resume` takes it up when the file of the workers names them. No task has been given out, no attempt is used and no branch exists. A role that is misspelled in the policy needs a new run, because the run has recorded its policy. The check does not try the harness or the model of a worker.
+
+**When a judge asks for another plan**, the planner is given the plan it proposed last, as `previous`, and every reason the judges gave, oldest first, as `reasons`. It is asked to change what the reasons ask for and to keep the rest. What was wrong with the last attempt is given apart from them, as `correct`.
 
 ## The choices
 
@@ -83,7 +87,9 @@ A finding is a fault or a remark. A plan review that lacks a verdict, gives one 
 
 Other choices were not taken. An optional list with today's single review as the default would not say in the policy what runs. Sending the work back at the first review with a fault would cost more rounds. Running the reviews at the same time needs a step with more than one effect, which the kernel does not have; it can be added later without changing what the reviews mean.
 
-The suggestions made before are given to every worker, and one of them can come from another review of the same run. A suggestion is about the process, and no findings are passed on that way.
+A policy may name only a code review. Nobody then holds the result against the approved plan, so the request to accept it lists that as a risk and the policy does not accept on its own. The judges the policy names may answer.
+
+The planner and the implementer are given all the suggestions made before. A review is given only those of other runs, as if the log of its own run did not exist: a suggestion of another review, or a count it raised, would show that it spoke.
 
 Automa's own policy asks for both kinds ([the commands](commands.md#automa-changes-itself-through-the-change-flow)). The role of the code review has a neutral name, because the judge sees the policy.
 
@@ -207,6 +213,10 @@ Each is a test with simulated workers, in `test/change.test.ts`, `test/reviews.t
 | A worker fails its task after it was asked to correct something | The next attempt is told both |
 | The text of a planned criterion holds a heading of its own | The plan is refused before a judge is asked |
 | The base already has a test or a spec that does not hold | It is not held against the change |
+| A judge asks for another plan | The planner is given its last plan and every reason |
+| The policy names no plan review | A judge is asked, with that as a risk |
+| A review names a suggestion of its own run as repeated | It is not a valid result |
+| A role has no worker | The run stops with a fault before any task, and goes on when the role has one |
 
 ## Left out of the first version
 

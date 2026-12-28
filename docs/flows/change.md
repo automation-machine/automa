@@ -1,11 +1,12 @@
 <!-- Generated from src/flows/change.ts by `npm run docs`. Do not edit. -->
 # The change flow
 
-Takes a change from a request to an integrated result. Flow `change`, version 3.
+Takes a change from a request to an integrated result. Flow `change`, version 4.
 
 ```mermaid
 flowchart TB
   recording["Runtime: records the base, the policy of the base, and the goals, the vision and the strategy the project has"]
+  staffing["Runtime: checks that the planner, the implementer and each review have a worker"]
   planning["Worker: reads the request and the documentation, and proposes a plan with acceptance criteria"]
   checkingPlan["Runtime: checks the goal, the criteria and what the plan refers to against the project, and writes out what a judge needs"]
   approving{{"Judge: approves the plan, asks for another, or rejects the change"}}
@@ -20,7 +21,8 @@ flowchart TB
   integrated(["integrated"])
   rejected(["rejected"])
   stopped(["stopped"])
-  recording -- "recorded" --> planning
+  recording -- "recorded" --> staffing
+  staffing -- "every role has a worker" --> planning
   planning -- "a plan in the form that was asked for" --> checkingPlan
   planning -- "no valid plan, attempts left" --> planning
   planning -- "no valid plan, attempt limit reached" --> discarding
@@ -63,7 +65,7 @@ flowchart TB
   classDef runtime fill:#bfdbfe,color:#000
   classDef worker fill:#fde68a,color:#000
   classDef judge fill:#fecaca,color:#000
-  class recording,checkingPlan,specifying,verifying,testing,integrating,discarding runtime
+  class recording,staffing,checkingPlan,specifying,verifying,testing,integrating,discarding runtime
   class planning,implementing,reviewing worker
   class approving,accepting judge
 ```

@@ -30,3 +30,4 @@ A flow names a role, and configuration maps the role to a harness and a model ([
 - Changing the agent or the model of a role is a change to one file, with no change to a flow or a policy.
 - Everyone who runs a flow in the project needs the named harness installed. A file on the user's computer that overrides a role is a later addition if a team needs it.
 - A role the file does not name is a fault when a run reaches it. The run stays in its state and is taken up when the file names the role.
+- Amended on December 28, 2026 for the change flow: it checks before the planning that every role it needs has a worker, and the fault names all that are missing. A role without a worker is so found before any work is done, not when the run reaches it.

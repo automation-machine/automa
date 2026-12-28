@@ -11,6 +11,7 @@ import { runSteps } from '../../src/kernel/runner.ts';
 import type { Worker, WorkerTask } from '../../src/kernel/runner.ts';
 import { performers } from '../../src/runtime/performers.ts';
 import { newRunLog } from '../../src/runtime/runs.ts';
+import { readsCandidate } from '../../src/runtime/workspace.ts';
 import type { Harness } from '../../src/runtime/workspace.ts';
 import { writesChange } from '../../src/runtime/writing.ts';
 import { newRepository } from './repository.ts';
@@ -75,8 +76,11 @@ type Review = (task: WorkerTask) => unknown;
 /** The turns of each role. The role `code-reviewer` is the one a test names for a code review. */
 export type Workers = { planner?: unknown[]; implementer?: Edit[]; reviewer?: Review[]; 'code-reviewer'?: Review[] };
 
-/** `oneWorker` names the reviewing roles that the implementer's worker also takes; `true` is the role `reviewer`. */
-export function changeScene(options: { policy?: Record<string, unknown>; bare?: boolean; request?: string; oneWorker?: boolean | string[] } = {}) {
+/**
+ * `oneWorker` names the reviewing roles that the implementer's worker also takes; `true` is the role `reviewer`.
+ * `reviewing` is a harness that makes every review as a real worker does, in place of the scripted turns.
+ */
+export function changeScene(options: { policy?: Record<string, unknown>; bare?: boolean; request?: string; oneWorker?: boolean | string[]; reviewing?: Harness } = {}) {
   const repository: Repository = newRepository(null);
   repository.write('.automa/policies/change.json', JSON.stringify({ ...changePolicy, ...options.policy }, null, 2));
   repository.write('.gitignore', '.automa/runs/\n');
@@ -126,6 +130,10 @@ export function changeScene(options: { policy?: Record<string, unknown>; bare?: 
     },
     'code-reviewer': (task) => next<Review>('code-reviewer', task)(task),
   };
+
+  if (options.reviewing !== undefined) {
+    for (const role of ['reviewer', 'code-reviewer']) workers[role] = readsCandidate(repository.directory, options.reviewing);
+  }
 
   // As when the file of the workers names the same agent for several roles.
   if (options.oneWorker !== undefined && options.oneWorker !== false) {

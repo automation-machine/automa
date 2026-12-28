@@ -1,13 +1,15 @@
 // The reviews of the change flow: a policy names a plan review, a code review
 // or both, with simulated workers.
 import assert from 'node:assert/strict';
+import { copyFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { answerDecision, pendingDecision } from '../src/kernel/run.ts';
 import type { WorkerTask } from '../src/kernel/runner.ts';
 import { suggestionsIn } from '../src/runtime/suggestions.ts';
 import { ada, changeScene, faulty, fine, goodWork, plan, verdicts } from './helpers/change-scene.ts';
 import type { Edit } from './helpers/change-scene.ts';
-import { eventsIn, typesIn } from './helpers/scene.ts';
+import { eventsIn, feature, scene as prScene, typesIn } from './helpers/scene.ts';
 
 const planReview = { kind: 'plan', role: 'reviewer' };
 const codeReview = { kind: 'code', role: 'code-reviewer' };
@@ -59,13 +61,13 @@ test('CHANGE-024: a policy with one review gives one review task, and the result
   const clean = changeScene({ policy: { reviews: [codeReview] } });
   await approved(clean);
   await clean.steps({ implementer: [goodWork], 'code-reviewer': [fine] });
-  assert.equal(clean.run.snapshot().value, 'integrated');
+  assert.equal(clean.run.snapshot().value, 'accepting');
   assert.deepEqual(rolesOf(clean), ['planner', 'implementer', 'code-reviewer']);
 
   const back = changeScene({ policy: { reviews: [codeReview] } });
   await approved(back);
   await back.steps({ implementer: [goodWork, better], 'code-reviewer': [faulty, fine] });
-  assert.equal(back.run.snapshot().value, 'integrated');
+  assert.equal(back.run.snapshot().value, 'accepting');
   assert.deepEqual(rolesOf(back), ['planner', 'implementer', 'code-reviewer', 'implementer', 'code-reviewer']);
 
   const asked = changeScene({ policy: { reviews: [codeReview], attempts: 1 } });
@@ -239,6 +241,66 @@ test('CHANGE-034: each review by the worker of the implementer is a risk by its 
   await approved(all);
   await all.steps({ implementer: [goodWork], reviewer: [fine], 'code-reviewer': [fine] });
   assert.equal(pendingDecision(all.run)?.risks.length, 2);
+});
+
+test('CHANGE-037: a result without a plan review is a risk, so the policy does not accept on its own', async () => {
+  const unheld = changeScene({ policy: { reviews: [codeReview], acceptance: { mode: 'auto', judges: ['agent'] } } });
+  await approved(unheld);
+
+  assert.equal(await unheld.steps({ implementer: [goodWork], 'code-reviewer': [fine] }), 'waiting');
+
+  assert.equal(unheld.run.snapshot().value, 'accepting');
+  assert.deepEqual(pendingDecision(unheld.run)?.risks, ['No review held the result against the approved plan, because the policy names no plan review.']);
+  assert.deepEqual(pendingDecision(unheld.run)?.judges, ['agent']);
+  answerDecision(unheld.run, { ...ada('accept'), by: { kind: 'agent', name: 'Judge' } });
+  await unheld.steps();
+  assert.equal(unheld.run.snapshot().value, 'integrated');
+
+  const held = changeScene({ policy: both });
+  await approved(held);
+  await held.steps({ implementer: [goodWork], reviewer: [fine], 'code-reviewer': [fine] });
+  assert.equal(held.run.snapshot().value, 'integrated');
+});
+
+test('CHANGE-038: a review is not given the suggestions made in its own run, and cannot name one as repeated', async () => {
+  // A run of its own, whose log is put beside the log of the change.
+  const other = prScene(feature);
+  await other.steps((task: WorkerTask) => ({ candidate: task.inputs.candidate, summary: 'Fine.', findings: [], suggestions: [{ title: 'From another run', text: 'It was slow.', repeats: [] }] }));
+  const elsewhere = `${other.run.id.slice(0, 8)}:3.1`;
+
+  const prompts: string[] = [];
+  const answers: Record<string, unknown>[] = [];
+  const scene = changeScene({
+    policy: both,
+    reviewing: {
+      identity: { name: 'recording', harness: 'simulated', model: null },
+      run: async ({ prompt }) => {
+        prompts.push(prompt);
+        return answers.shift();
+      },
+    },
+  });
+  copyFileSync(other.file, join(scene.repository.directory, '.automa', 'runs', `${other.run.id}.jsonl`));
+  const own = `${scene.run.id.slice(0, 8)}:3.1`;
+  const made = (title: string, repeats: string[]) => [{ title, text: 'It was missing.', repeats }];
+  const answer = { summary: 'Fine.', findings: [] };
+  answers.push(
+    { ...answer, verdicts: [{ id: 'EXPORT-002', verdict: 'shown', reason: 'The test shows it.' }], suggestions: made('From the plan review', [elsewhere]) },
+    { ...answer, suggestions: made('A repeat of the planner', [own]) },
+    { ...answer, suggestions: [] },
+  );
+  await approved(scene, plan({ suggestions: made('From the planner', [elsewhere]) }));
+
+  await scene.steps({ implementer: [goodWork] });
+
+  const told = prompts.map((prompt) => JSON.parse(prompt.split('give their names under repeats:\n')[1]?.split('\n\nAnswer with one JSON object')[0] ?? 'null'));
+  const before = [{ name: elsewhere, title: 'From another run', text: 'It was slow.', made: 1, decided: 'not decided' }];
+  assert.deepEqual(told, [before, before, before]);
+  assert.deepEqual(
+    eventsIn(scene.file).find((event) => event.type === 'task.failed')?.issues,
+    [`The answer says that a suggestion repeats "${own}", which no earlier suggestion is named`],
+  );
+  assert.equal(scene.run.snapshot().value, 'integrated');
 });
 
 test('SUGGEST-004: a suggestion of a plan review and of a code review is listed with the role the policy names for it', async () => {

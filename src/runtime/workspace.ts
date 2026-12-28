@@ -77,7 +77,7 @@ export function readsCandidate(repository: string, harness: Harness): Worker {
 export function earlierSuggestions(repository: string, task: WorkerTask): { lines: string[]; check(result: unknown): void } {
   const properties = (task.form?.properties ?? {}) as Record<string, unknown>;
   if (!Object.hasOwn(properties, 'suggestions')) return { lines: [], check: () => {} };
-  const known = knownSuggestions(repository);
+  const known = knownSuggestions(repository, task.withoutOwnSuggestions === true ? task.run : undefined);
   return {
     lines: [
       '',

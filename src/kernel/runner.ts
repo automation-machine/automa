@@ -9,8 +9,8 @@ import type { FlowEvent } from './log.ts';
 import { answerDecision, EventRefused, pendingDecision } from './run.ts';
 import type { Run } from './run.ts';
 
-/** A task as a worker receives it, with the form its result must have as JSON Schema. */
-export type WorkerTask = Task & { form: Record<string, unknown> | null };
+/** A task as a worker receives it, with the form its result must have as JSON Schema and the run it belongs to. */
+export type WorkerTask = Task & { form: Record<string, unknown> | null; run?: string };
 
 /**
  * Whoever performs a task: a person, an agent in any harness, or a program.
@@ -24,9 +24,10 @@ export type Worker = ((task: WorkerTask, context: { signal: AbortSignal; report?
  * Trusted code of the runtime that performs one effect, such as running the
  * required checks, and returns what it found as an event. `key` identifies
  * this step of this run, so a performer that acts outside the repository can
- * find out whether an interrupted attempt already acted.
+ * find out whether an interrupted attempt already acted. `takes` says whether
+ * a worker takes a role, so a flow can ask before it hands out any task.
  */
-export type Performer = (params: unknown, context: { key: string }) => FlowEvent | Promise<FlowEvent>;
+export type Performer = (params: unknown, context: { key: string; takes: (role: string) => boolean }) => FlowEvent | Promise<FlowEvent>;
 
 export type RunnerOptions = {
   /** The worker that takes each role, or how to find them. They are looked for when a task is handed over, so a flow without tasks needs none. */
@@ -47,6 +48,8 @@ export class RunnerError extends Error {
  */
 export async function runSteps(run: Run, options: RunnerOptions): Promise<'done' | 'waiting'> {
   let workers: Record<string, Worker> | undefined;
+  const found = () => (workers ??= typeof options.workers === 'function' ? options.workers() : options.workers);
+  const takes = (role: string) => Object.hasOwn(found(), role);
   for (;;) {
     if (run.snapshot().status !== 'active') return 'done';
     const effects = run.effects();
@@ -70,7 +73,7 @@ export async function runSteps(run: Run, options: RunnerOptions): Promise<'done'
       const performers = options.performers ?? {};
       const performer = Object.hasOwn(performers, effect.type) ? performers[effect.type] : undefined;
       if (performer === undefined) throw new RunnerError(`State ${state} asks for "${effect.type}", which the runtime cannot perform`);
-      const event = await performer(effect.params, { key: run.key() });
+      const event = await performer(effect.params, { key: run.key(), takes });
       try {
         run.record(event);
       } catch (error) {
@@ -82,8 +85,7 @@ export async function runSteps(run: Run, options: RunnerOptions): Promise<'done'
 
     const read = readTask(run.flow, effect.params);
     if (!read.ok) throw new RunnerError(`State ${state} asks for a task that is not valid: ${read.issues.join('; ')}`);
-    workers ??= typeof options.workers === 'function' ? options.workers() : options.workers;
-    const worker = Object.hasOwn(workers, read.task.role) ? workers[read.task.role] : undefined;
+    const worker = takes(read.task.role) ? found()[read.task.role] : undefined;
     if (worker === undefined) throw new RunnerError(`No worker takes the role "${read.task.role}"`);
 
     await performTask(run, read.task, worker);
@@ -107,7 +109,7 @@ async function performTask(run: Run, task: Task, worker: Worker): Promise<void> 
         reject(new Error(`The worker did not answer within ${task.timeoutMs} ms`));
       });
     });
-    const given = { ...structuredClone(task), form: formOf(eventSchemas(run.flow)[task.result] ?? null, Object.keys(task.binding)) };
+    const given = { ...structuredClone(task), form: formOf(eventSchemas(run.flow)[task.result] ?? null, Object.keys(task.binding)), run: run.id };
     result = await Promise.race([Promise.resolve().then(() => worker(given, { signal: limit.signal, report: (reported) => (usage = reported) })), outOfTime]);
   } catch (error) {
     failed('worker-failed', [error instanceof Error ? error.message : String(error)]);

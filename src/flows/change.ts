@@ -12,7 +12,7 @@ import { defineFlow, effects, ownFields } from '../kernel/flow.ts';
 import type { EventOf, Task, WorkerIdentity } from '../kernel/flow.ts';
 import {
   baseEffect, baseMoved, baseRecorded, changeIntegrated, discardEffect, integrateEffect, planChecked, planEffect,
-  plannedCriterion, SETUP, specEffect, specWritten, verifyEffect, workDiscarded, workVerified,
+  plannedCriterion, rolesEffect, SETUP, specEffect, specWritten, verifyEffect, workDiscarded, workersFound, workVerified,
 } from '../runtime/change.ts';
 import { check, checksEffect, checksFinished } from '../runtime/checks.ts';
 import { suggestions } from '../runtime/suggestions.ts';
@@ -124,6 +124,7 @@ const planReview = review
 
 const events = {
   'base.recorded': baseRecorded(policy),
+  'workers.found': workersFound,
   'plan.proposed': plan,
   'plan.checked': planChecked,
   'spec.written': specWritten,
@@ -155,6 +156,8 @@ type Context = {
   checked: Omit<z.infer<typeof planChecked>, 'problems' | 'base'> | null;
   /** What the next attempt at a plan or at the work has to correct. */
   feedback: string[];
+  /** Why judges asked for another plan, oldest first. They are kept apart from what was wrong with an attempt. */
+  reasons: string[];
   /** The commit the next round of work starts from. */
   from: string;
   verified: z.infer<typeof workVerified> | null;
@@ -241,6 +244,8 @@ function reviewTask(context: Context): Task {
     binding,
     timeoutMs: context.policy.reviewTimeoutMs,
     result: REVIEWS[kind].result,
+    // A count that another review of this run raised would show that it spoke.
+    withoutOwnSuggestions: true,
   };
 }
 
@@ -309,6 +314,7 @@ function acceptanceRequest(context: Context): DecisionRequest {
   // What a plan review could not establish is not sent back, and nobody accepts it unseen.
   const unverified = (context.reviews.plan?.answer.verdicts ?? []).filter((each) => each.verdict === 'not verified');
   const risks = [
+    ...(context.policy.reviews.some(({ kind }) => kind === 'plan') ? [] : ['No review held the result against the approved plan, because the policy names no plan review.']),
     ...own.map(({ kind }) => `The ${REVIEWS[kind].name} was made by the same worker as the implementer, so it is no second pair of eyes.`),
     ...(faults.length > 0 ? [`${several ? 'The reviews report' : 'The review reports'} ${faults.length} ${faults.length === 1 ? 'fault' : 'faults'} that the rounds of work did not correct.`] : []),
     ...unverified.map(({ id }) => `The plan review could not verify ${id}, so it is not shown that the criterion holds.`),
@@ -409,7 +415,7 @@ const afterReview = (name: string) => [
 const machine = setup({
   types: {} as { context: Context; input: z.infer<typeof input>; events: Event },
   actions: {
-    ...effects, ...baseEffect, ...planEffect, ...specEffect, ...verifyEffect, ...checksEffect, ...integrateEffect, ...discardEffect,
+    ...effects, ...baseEffect, ...rolesEffect, ...planEffect, ...specEffect, ...verifyEffect, ...checksEffect, ...integrateEffect, ...discardEffect,
     // A worker that failed its task still has to correct what it was asked to, so that is kept.
     nextRound: assign(({ context, event }) => ({ rounds: context.rounds + 1, feedback: event.type === 'task.failed' ? [...context.feedback, ...feedbackOf(context, event)] : feedbackOf(context, event) })),
     keepReview: assign(({ context, event }) => ({ reviews: returnedWith(context, event), reviewFeedback: [] })),
@@ -434,11 +440,11 @@ const machine = setup({
   },
 }).createMachine({
   id: 'change',
-  version: '3',
+  version: '4',
   description: 'Takes a change from a request to an integrated result.',
   context: ({ input }) => ({
     input, base: '', branch: '', policy: unread, policyVersion: '', goals: [], vision: null, strategy: null, plan: null, checked: null,
-    feedback: [], from: '', verified: null, checks: null, reviews: {}, reviewFeedback: [], implementedBy: null, plans: 0, rounds: 0, outcome: 'stopped', reason: '',
+    feedback: [], reasons: [], from: '', verified: null, checks: null, reviews: {}, reviewFeedback: [], implementedBy: null, plans: 0, rounds: 0, outcome: 'stopped', reason: '',
   }),
   initial: 'recording',
   states: {
@@ -447,7 +453,7 @@ const machine = setup({
       entry: { type: 'base', params: ({ context }) => ({ base: context.input.base, policy: POLICY_PATH }) },
       on: {
         'base.recorded': {
-          target: 'planning',
+          target: 'staffing',
           description: 'recorded',
           actions: assign(({ event }) => {
             if (event.type !== 'base.recorded') return {};
@@ -457,14 +463,24 @@ const machine = setup({
         },
       },
     },
+    staffing: {
+      description: 'checks that the planner, the implementer and each review have a worker',
+      entry: { type: 'roles', params: ({ context }) => ({ roles: [...new Set(['planner', 'implementer', ...context.policy.reviews.map(({ role }) => role)])] }) },
+      on: {
+        'workers.found': { target: 'planning', description: 'every role has a worker' },
+      },
+    },
     planning: {
       description: 'reads the request and the documentation, and proposes a plan with acceptance criteria',
       entry: {
         type: 'task',
         params: ({ context }): Task => ({
           role: 'planner',
-          objective:
-            'Propose a plan for the change that is requested. Read the vision, the goals, the strategy, the decisions and the specs of the project first. Name the goal the change serves, or say that it serves none. State what the change shall do as acceptance criteria, each one behavior that can hold or fail on its own. Name the criteria and decision records you build on. When there was a real choice, give the alternatives with what speaks for and against each. Under suggestions, say what would have made this planning go better; a suggestion is about the process and not about the change.',
+          objective: [
+            'Propose a plan for the change that is requested. Read the vision, the goals, the strategy, the decisions and the specs of the project first. Name the goal the change serves, or say that it serves none. State what the change shall do as acceptance criteria, each one behavior that can hold or fail on its own. Name the criteria and decision records you build on. When there was a real choice, give the alternatives with what speaks for and against each.',
+            ...(context.reasons.length > 0 ? ['A judge asked for another plan. Under previous is the plan you proposed last, and under reasons is why judges asked for another, oldest first. Change what the reasons ask for and keep the rest.'] : []),
+            'Under suggestions, say what would have made this planning go better; a suggestion is about the process and not about the change.',
+          ].join(' '),
           inputs: {
             request: context.input.request,
             candidate: context.base,
@@ -473,6 +489,7 @@ const machine = setup({
             // The runtime hands over the texts a plan is held against, so the planner does not have to look them up.
             vision: context.vision,
             strategy: context.strategy,
+            ...(context.reasons.length > 0 ? { previous: context.plan, reasons: context.reasons } : {}),
             correct: context.feedback,
           },
           permissions: ['read'],
@@ -539,7 +556,7 @@ const machine = setup({
             target: 'planning',
             description: 'revise',
             // A judge who asks for another plan is not an attempt that failed, and the planner gets its attempts again.
-            actions: assign(({ event }) => ({ plans: 0, feedback: event.type === 'decision.answered' ? [`The judge asked for another plan: ${event.reason}`] : [] })),
+            actions: assign(({ context, event }) => ({ plans: 0, feedback: [], reasons: event.type === 'decision.answered' ? [...context.reasons, event.reason] : context.reasons })),
           },
           { target: 'discarding', description: 'reject', actions: assign({ outcome: 'rejected' as const, reason: 'A judge rejected the plan.' }) },
         ],

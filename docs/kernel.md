@@ -83,7 +83,9 @@ A result is data. The runner makes it an event only when it is valid:
 
 The flow decides what a failure leads to. It counts failures in its own state and moves to a final state when the attempts the policy allows are used up, so the limit is visible in the statechart and in the log.
 
-A role without a worker, a task that is not valid, an event definition without a field for what its task is bound to, and an effect the runtime cannot perform are faults in the flow or the configuration. The runner stops with an error and records nothing. When the event definition gives a JSON Schema, a missing field is found before a worker is asked.
+A role without a worker, a task that is not valid, an event definition without a field for what its task is bound to, and an effect the runtime cannot perform are faults in the flow or the configuration. The runner stops with an error and records nothing. When the event definition gives a JSON Schema, a missing field is found before a worker is asked. A flow can ask before any task whether a worker takes each role it needs, as [the change flow](change-flow.md) does.
+
+A worker is also told which run its task belongs to. A task can say that the worker is not to be told of the suggestions made in that run.
 
 ## The candidate
 
