@@ -27,6 +27,8 @@ A change that alters accepted behavior takes [the change flow](docs/change-flow.
 
 Who reviews depends on the size of the change. Collect small and ordinary changes and run Automa's own PR review flow on them together; its policy approves them when there is no risk. Before pushing a larger change that was made directly, such as a correction in the kernel or a change to a policy, run the `am-pr-review` skill where it is installed. A change that took the change flow has had its plan review and its code review there, by two different workers. Correct the faults a review finds. Ask the maintainer only about a real choice, or when you disagree with the reviewer.
 
+Review a correction once, and review only the correction. Name the last reviewed commit as the base, so that work a review has already approved is not reviewed again. After the change flow has integrated a change, the base is the integrated commit and not `origin/main`. Correct a fault. Leave a remark in the record of the review unless the maintainer asks for it to be corrected, and do not start another round of corrections and review for the remarks of a review of corrections. Every review finds something small, so without this rule the work goes around the same change for hours, and each round costs time and tokens.
+
 ## Writing
 
 Write all repository content in US English. Conversation may use the user's language; keep technical terms and identifiers in English.
