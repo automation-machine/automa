@@ -37,6 +37,8 @@ The diagram shows the design. [The generated page of the flow](flows/change.md) 
 
 **Before the planning**, the runtime checks that the planner, the implementer and the role of each review have a worker. When one is missing, the run stops with a fault that names all of them, and `resume` takes it up when the file of the workers names them. No task has been given out, no attempt is used and no branch exists. A role that is misspelled in the policy needs a new run, because the run has recorded its policy. The check does not try the harness or the model of a worker.
 
+**The planner is given a list of the existing specs**, as `specs`: for each one its file under `docs/specs/`, its title, its purpose, its prefix and its highest acceptance ID, retired criteria included. It chooses the spec, the prefix and the number of a new criterion from the list, and reads a spec whose behavior the change touches. A spec that cannot be read in full is in the list with what is wrong with it, and a prefix or an ID that could not be found is `null`. The runtime makes the list from the base commit when it records the base, so every attempt of a run is given the same one. The list holds no criteria, and it replaces no check: the plan is still checked against the specs.
+
 **When a judge asks for another plan**, the planner is given the plan it proposed last, as `previous`, and every reason the judges gave, oldest first, as `reasons`. It is asked to change what the reasons ask for and to keep the rest. What was wrong with the last attempt is given apart from them, as `correct`.
 
 ## The choices
@@ -262,4 +264,4 @@ What the run showed that is not solved:
 
 - The run of an integrated change is recorded in a log that the flow does not commit. A person committed it afterwards.
 - The two remarks of the reviewer were not acted on by anyone, because the flow sends only faults back to the implementer.
-- The planner had to search for the specs and their acceptance IDs, and for example runs, and said so in two suggestions.
+- The planner had to search for the specs and their acceptance IDs, and for example runs, and said so in two suggestions. It is now given [a list of the specs](#the-flow); example runs it still has to search for.

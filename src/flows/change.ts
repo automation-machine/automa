@@ -14,6 +14,7 @@ import {
   baseEffect, baseMoved, baseRecorded, changeIntegrated, discardEffect, integrateEffect, planChecked, planEffect,
   plannedCriterion, rolesEffect, SETUP, specEffect, specWritten, verifyEffect, workDiscarded, workersFound, workVerified,
 } from '../runtime/change.ts';
+import type { ListedSpec } from '../runtime/change.ts';
 import { check, checksEffect, checksFinished, fullOutputs, withoutOutputs } from '../runtime/checks.ts';
 import { suggestions } from '../runtime/suggestions.ts';
 import { review } from './pr-review.ts';
@@ -152,6 +153,7 @@ type Context = {
   goals: { id: string; title: string; text: string }[];
   vision: string | null;
   strategy: string | null;
+  specs: ListedSpec[];
   plan: Plan | null;
   checked: Omit<z.infer<typeof planChecked>, 'problems' | 'base'> | null;
   /** What the next attempt at a plan or at the work has to correct. */
@@ -441,16 +443,16 @@ const machine = setup({
   },
 }).createMachine({
   id: 'change',
-  version: '5',
+  version: '6',
   description: 'Takes a change from a request to an integrated result.',
   context: ({ input }) => ({
-    input, base: '', branch: '', policy: unread, policyVersion: '', goals: [], vision: null, strategy: null, plan: null, checked: null,
+    input, base: '', branch: '', policy: unread, policyVersion: '', goals: [], vision: null, strategy: null, specs: [], plan: null, checked: null,
     feedback: [], reasons: [], from: '', verified: null, checks: null, reviews: {}, reviewFeedback: [], implementedBy: null, plans: 0, rounds: 0, outcome: 'stopped', reason: '',
   }),
   initial: 'recording',
   states: {
     recording: {
-      description: 'records the base, the policy of the base, and the goals, the vision and the strategy the project has',
+      description: 'records the base, the policy of the base, the goals, the vision and the strategy the project has, and a list of its specs',
       entry: { type: 'base', params: ({ context }) => ({ base: context.input.base, policy: POLICY_PATH }) },
       on: {
         'base.recorded': {
@@ -458,8 +460,8 @@ const machine = setup({
           description: 'recorded',
           actions: assign(({ event }) => {
             if (event.type !== 'base.recorded') return {};
-            const { base, branch, policy, policyVersion, goals, vision, strategy } = event;
-            return { base, branch, policy, policyVersion, goals, vision, strategy };
+            const { base, branch, policy, policyVersion, goals, vision, strategy, specs } = event;
+            return { base, branch, policy, policyVersion, goals, vision, strategy, specs };
           }),
         },
       },
@@ -478,7 +480,7 @@ const machine = setup({
         params: ({ context }): Task => ({
           role: 'planner',
           objective: [
-            'Propose a plan for the change that is requested. Read the vision, the goals, the strategy, the decisions and the specs of the project first. Name the goal the change serves, or say that it serves none. State what the change shall do as acceptance criteria, each one behavior that can hold or fail on its own. Name the criteria and decision records you build on. When there was a real choice, give the alternatives with what speaks for and against each.',
+            'Propose a plan for the change that is requested. Read the vision, the goals, the strategy and the decisions of the project first. Under specs is a list of the existing specs, each with its file, title, purpose, prefix and highest acceptance ID, and what is wrong with it when it cannot be read in full. Choose the spec, the prefix and the number of each criterion from that list, and read a spec whose behavior the change touches. Name the goal the change serves, or say that it serves none. State what the change shall do as acceptance criteria, each one behavior that can hold or fail on its own. Name the criteria and decision records you build on. When there was a real choice, give the alternatives with what speaks for and against each.',
             ...(context.reasons.length > 0 ? ['A judge asked for another plan. Under previous is the plan you proposed last, and under reasons is why judges asked for another, oldest first. Change what the reasons ask for and keep the rest.'] : []),
             'Under suggestions, say what would have made this planning go better; a suggestion is about the process and not about the change.',
           ].join(' '),
@@ -490,6 +492,7 @@ const machine = setup({
             // The runtime hands over the texts a plan is held against, so the planner does not have to look them up.
             vision: context.vision,
             strategy: context.strategy,
+            specs: context.specs,
             ...(context.reasons.length > 0 ? { previous: context.plan, reasons: context.reasons } : {}),
             correct: context.feedback,
           },

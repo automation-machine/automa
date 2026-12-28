@@ -59,3 +59,5 @@ It reads the text of the test files. It does not know whether the test ran, or w
 ## Checking
 
 `src/runtime/specs.ts` reads specs, compares those of a candidate with those of its base, and checks the link to tests. A test runs it on the specs in this repository. There is no command for it yet.
+
+[The change flow](../change-flow.md) also reads the specs with it to give its planner a list of them: the file, title, purpose, prefix and highest acceptance ID of each, retired criteria included, and what is wrong with a spec that cannot be read in full.
