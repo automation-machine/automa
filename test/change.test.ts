@@ -171,9 +171,9 @@ test('CHANGE-008: the runtime writes the approved criteria, and a worker that ch
 
   assert.equal(scene.run.snapshot().value, 'integrated');
   const events = eventsIn(scene.file);
-  assert.deepEqual(events[5]?.files, ['docs/specs/export.md']);
-  assert.equal(events[6]?.type, 'task.failed');
-  assert.deepEqual(events[6]?.issues, ['The worker changed files it may not change: docs/specs/export.md']);
+  assert.deepEqual(events[6]?.files, ['docs/specs/export.md']);
+  assert.equal(events[7]?.type, 'task.failed');
+  assert.deepEqual(events[7]?.issues,['The worker changed files it may not change: docs/specs/export.md']);
   assert.deepEqual(scene.tasks[2]?.inputs.correct, ['The worker changed files it may not change: docs/specs/export.md']);
   assert.match(scene.repository.git('show', 'main:docs/specs/export.md'), /EXPORT-001: Every invoice of the month is in the file/);
 });
