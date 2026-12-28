@@ -183,3 +183,35 @@ Given a project whose base has no specs, when the planner is given its task, the
 ### CHANGE-045: A planner that is asked again is given the same list of the specs
 
 Given a planner that is asked for a plan again, because its attempt failed, its plan did not hold against the project or a judge asked for another, when it is given its task, then the inputs hold the same list of the specs as the first time. The list comes from what the run recorded with its base, so it is also the same when the run is taken up after the specs of the base branch changed.
+
+### CHANGE-046: The checks run again on every candidate that was brought up to date
+
+Given an accepted result whose base moved under an unchanged policy, when the change has been brought up to date, then the verification and every required check run on the updated candidate before anything is integrated, whether or not a review runs again. A result of a check on an earlier candidate is not used for the updated one.
+
+### CHANGE-047: A moved base that touches nothing the reviews rest on repeats no review
+
+Given an accepted result and a moved base, when none of the files that differ between the base the run had recorded and the new base is one that CHANGE-048 names, and the checks pass on the updated candidate, then no review task is given out. This is an exception to the repeated reviews of CHANGE-014 and CHANGE-031.
+
+### CHANGE-048: A moved base that touches what the reviews rest on repeats every review
+
+Given an accepted result and a moved base that changed, added, removed or renamed a file the reviews rest on, when Git could bring the two together and the checks have passed on the updated candidate, then every review the policy names runs again on that candidate, and a judge is asked to accept it before it is integrated. The reviews rest on two kinds of file: a file the change touches, and a file the reviews were made against, which is the file of the goal the plan names, of a spec that holds a criterion the plan refers to, or of a decision record the plan refers to. One file of either kind is enough.
+
+### CHANGE-049: A review that runs again is given the texts of the new base
+
+Given a moved base that changed the goal the plan names or a criterion or decision record it refers to, when the reviews run again, then the reviewers, and the judge who is asked afterwards, are given the title and text as the new base has them. One that the new base no longer has is given as missing, and its old text is not given as if it still held.
+
+### CHANGE-050: The record says which reviews were carried over and why
+
+Given a moved base after which no review runs again, when the log of the run is read, then it names each review that was carried over by its kind, the candidate it was made on, the updated candidate, the files that came in from the base, and the reason that none of them is a file of the change or one the reviews were made against. The recorded reviews still name the candidate they were made on, and nothing in the log says that they were made on the updated one.
+
+### CHANGE-051: A judge who accepted the change is not asked again when its reviews are carried over
+
+Given an accepted result whose reviews are carried over to the updated candidate, when the checks have passed on it, then it is integrated without another decision request, whether a person, an agent or the policy accepted it and whether or not that request listed a risk. The log says that the earlier acceptance was applied to the updated candidate, and records no new answer of a judge. This is an exception to the repeated acceptance of CHANGE-014.
+
+### CHANGE-052: A correction after a moved base ends the carry-over
+
+Given an updated candidate whose reviews would be carried over, when a new criterion lacks its test or a required check fails on it and the implementer makes a new candidate, then every review the policy names runs again on the new candidate and a judge is asked to accept it. Neither the earlier reviews nor the earlier acceptance count for it.
+
+### CHANGE-053: The integration check verifies a carry-over against the repository
+
+Given the log of a change whose reviews were carried over, when the integration check runs, then it computes from the repository which files came in from the base and whether any is a file of the change or one the reviews were made against. A log that leaves out such a file, names other incoming files, or names another candidate as the one the reviews were made on does not let the candidate be integrated. A log that agrees with the repository passes.
