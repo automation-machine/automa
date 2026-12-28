@@ -92,3 +92,50 @@ Given a policy that lets an agent judge, when a request lists a change to the se
 
 Given a project whose implementer and reviewer are the same worker, by name, harness and model, whatever effort each reasons with, when the result is to be accepted, then the request lists it as a risk without naming the worker, and the policy does not accept on its own.
 
+### CHANGE-023: The policy says which reviews run and which role does each
+
+Given a policy that names a plan review and a code review, each with a role, when the checks have passed on a candidate, then each review is given as a task of its own to the worker of the role the policy names for it. A policy that names no review, names a kind of review twice, or names a kind the flow does not have is not valid, and no run goes on under it.
+
+### CHANGE-024: A policy that names one review gives one review
+
+Given a policy that names one review, when the checks have passed on a candidate, then one review task is given out. Without a fault or a risk the result goes to acceptance, with a fault it goes back to the implementer while rounds are left, and with a fault and no rounds left a judge is asked.
+
+### CHANGE-025: A plan review gives a verdict for each criterion of the plan
+
+Given a plan review, when it is answered, then the answer holds exactly one verdict for each acceptance criterion the approved plan added: shown, not shown or not verified, each with a reason. An answer that lacks a criterion, has one twice or names one the plan did not add is not a valid review, and the reviewer is asked again with what was wrong with its answer, within the rounds the policy allows.
+
+### CHANGE-026: A criterion that is not shown is a fault
+
+Given a plan review whose verdict for a criterion is not shown, when the reviews are done and rounds are left, then the work goes back to the implementer with the acceptance ID and the reason, also when the review lists no other finding. When no rounds are left, it is counted among the faults a judge sees as a risk.
+
+### CHANGE-027: A criterion that is not verified is a risk
+
+Given a plan review whose verdict for a criterion is not verified, and no fault from any review, when the reviews are done, then the work does not go back to the implementer. The request to accept the result lists the criterion as a risk, and the policy does not accept on its own. The judges the policy names may answer it.
+
+### CHANGE-028: A code review looks for what is wrong in the code itself
+
+Given a policy that names a code review, when its task is given out, then the task asks for faults in correctness, in security and in how the changes fit the code around them. Its answer holds findings, each a fault or a remark, and no verdicts on the criteria.
+
+### CHANGE-029: A review is made without the findings of the others
+
+Given a policy that names several reviews, when a review task is given out after another review of the same candidate was returned, then it names the same candidate and base as that review, and its inputs hold none of the findings, verdicts or summary of the other review and do not say that it reported a fault.
+
+### CHANGE-030: The faults of all reviews go back together
+
+Given several reviews of which at least one reports a fault, when rounds are left, then the work goes back to the implementer only after every review has been returned, with the faults of all of them, and this uses one round. When a judge asks for a change, the faults that every review still reported go along in the same way.
+
+### CHANGE-031: Every review runs again on a new candidate
+
+Given a candidate that replaces one that was reviewed, after a correction or because the base moved, when the checks have passed on it, then every review the policy names runs again, also one that reported no fault before, and no earlier finding or verdict is given to the judge as one about the new candidate.
+
+### CHANGE-032: A review that fails is asked for again alone
+
+Given several reviews of which one gives no valid result, when rounds are left, then only that review is asked for again, this uses a round, and the reviews of the same candidate that were returned are kept. When no rounds are left, the run ends as stopped, and its reason says which review gave no valid result.
+
+### CHANGE-033: A judge is given every review and not who made it
+
+Given several reviews of a result, when a judge is asked to accept it, then the request holds the summary, the findings and the verdicts of every review, each under its kind. What the runtime writes about the reviews does not name the worker, the harness or the model of any of them.
+
+### CHANGE-034: Each review by the worker that did the work is a risk
+
+Given several reviews of which at least one was made by the same worker as the implementer, as CHANGE-022 compares them, when the result is to be accepted, then the request lists a risk for each such review by its kind, without naming the worker, and the policy does not accept on its own, also when another worker made the other reviews.
