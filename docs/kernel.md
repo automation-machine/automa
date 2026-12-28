@@ -62,6 +62,7 @@ A state that asks for nothing waits for an event from outside.
 | `role` | Who the task is for, such as `reviewer`. Configuration maps a role to a worker |
 | `objective` | What the worker is to achieve |
 | `inputs` | What the worker works from |
+| `checkOutputs` | For a review, the full output of each check, apart from the inputs. A worker that reads through a harness gets each as [a file](adapters.md#the-output-of-the-checks) |
 | `permissions` | What the worker may do: `read`, or `read` and `write` |
 | `binding` | The inputs the result is about, such as the candidate. The runtime writes them on the result |
 | `timeoutMs` | How long the worker may take, counted while the computer is awake. When the time is up, the runtime tells the worker to stop and records a failed task |
@@ -101,7 +102,11 @@ The checks run in the order the policy gives, so a project installs its dependen
 
 In the PR review flow, the checks run before the review. The reviewer gets their results, and no agent is asked about a candidate that fails them.
 
-The evidence is the event the checks return. It names the commit, and for each check the command line, the exit code as the command returned it, whether it ran out of time, and the end of its output. A check that fails, does not finish in time or was not run has not passed. What a worker says about a result is not evidence: a flow moves on only from the runtime's own event.
+The evidence is the event the checks return. It names the commit, and for each check the command line, the exit code as the command returned it, whether it ran out of time, and the end of its output: the last 4000 characters. Beside these results it holds, under `outputs`, everything each check wrote to its standard output and its standard error. Of an output above 1,000,000 characters the beginning and the end are kept, together that many, with a line between them that says how many characters were left out ([the output of the checks](specs/checks.md)).
+
+**What a check prints becomes part of the repository.** The log is committed with the branch, so a secret that a check prints anywhere in its recorded output is committed with it, and the logs grow with what the checks write. Keep secrets out of what a check prints.
+
+A check that fails, does not finish in time or was not run has not passed. What a worker says about a result is not evidence: a flow moves on only from the runtime's own event.
 
 The evidence also says whether the commands were isolated from the rest of the machine. They are not yet, and the record says so.
 
@@ -122,7 +127,7 @@ A control point is a state that asks for a decision. Its decision request is wha
 | `point` | The control point of the flow, such as `approval` |
 | `title`, `question` | What is asked, for a reader who knows no identifier |
 | `options` | The choices, each with what follows from it, what speaks for it (`for`) and what speaks against it (`against`). A request with an option that lacks either is refused |
-| `evidence` | What the run established: for a review, the commits with their titles, the files, the review, the results of the checks and the policy that was followed. The request names the exact commits, and the runtime reads the changes from Git for whoever decides |
+| `evidence` | What the run established: for a review, the commits with their titles, the files, the review, the results of the checks with the end of each output, and the policy that was followed. The request names the exact commits, and the runtime reads the changes from Git for whoever decides |
 | `risks` | What could be wrong with trusting the evidence, such as a fault the reviewer reports or a candidate that changes the test basis. A remark of the reviewer is evidence and not a risk |
 | `recommendation` | One of the options, with the reason, or nothing when the runtime has nothing to recommend from |
 | `binding` | What the answer is bound to: the content of the candidate and the policy |

@@ -8,7 +8,7 @@ import type { DecisionRequest } from '../kernel/decision.ts';
 import { defineFlow, effects, ownFields } from '../kernel/flow.ts';
 import type { EventOf, Task } from '../kernel/flow.ts';
 import { candidateEffect, candidateRecorded } from '../runtime/candidate.ts';
-import { check, checksEffect, checksFinished } from '../runtime/checks.ts';
+import { check, checksEffect, checksFinished, fullOutputs, withoutOutputs } from '../runtime/checks.ts';
 import { decisionPublished, publishEffect } from '../runtime/host.ts';
 import { matchesPath } from '../runtime/runs.ts';
 import { suggestions } from '../runtime/suggestions.ts';
@@ -156,7 +156,7 @@ function approvalRequest(context: Context): DecisionRequest {
       commits: context.commits,
       files: context.files,
       review: context.review,
-      checks: context.checks,
+      checks: withoutOutputs(context.checks),
       policy: context.policy,
     },
     risks: listed,
@@ -188,7 +188,7 @@ const machine = setup({
   },
 }).createMachine({
   id: 'pr-review',
-  version: '10',
+  version: '11',
   description: 'Reviews a candidate against its base without changing it.',
   context: ({ input }) => ({
     input,
@@ -242,6 +242,7 @@ const machine = setup({
           objective:
             'Review the changes of the candidate against the base and report what you find. Report a fault only for something that is wrong and should be corrected before the candidate is integrated. Report anything else worth saying as a remark. The required checks have already passed on this candidate; their results are among the inputs. Under suggestions, say what would have made this review go better: something you missed in the task or its inputs, or work that was wasted. A suggestion is about the process and not about the candidate, and it does not count against the candidate. When it says the same as a suggestion made before, name that one under repeats.',
           inputs: { candidate: context.candidate, base: context.base, commits: context.commits, files: context.files, checks: context.checks?.results ?? [] },
+          checkOutputs: fullOutputs(context.checks),
           permissions: ['read'],
           binding: { candidate: context.candidate },
           timeoutMs: context.policy.reviewTimeoutMs,

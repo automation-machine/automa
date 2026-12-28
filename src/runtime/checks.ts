@@ -11,7 +11,10 @@ import { limitAwake } from '../kernel/limit.ts';
 import type { Performer } from '../kernel/runner.ts';
 import { git } from './git.ts';
 
+/** How much of the end of an output a prompt, a decision request and the event's results hold. */
 const OUTPUT_LIMIT = 4000;
+/** How much of an output is recorded. Of a longer one, the first and the last half of this are kept. */
+const RECORDED_LIMIT = 1_000_000;
 
 /** One required check: a command line and how long it may run. */
 export const check = z.strictObject({
@@ -42,9 +45,27 @@ export const checksFinished = z.strictObject({
       output: z.string(),
     }),
   ),
+  /**
+   * Everything each command wrote, in the order of the results. It stands apart from the results, so that
+   * what holds the results, such as a prompt or a decision request, does not hold the full output.
+   */
+  outputs: z.array(z.string()),
 });
 
-type Result = z.infer<typeof checksFinished>['results'][number];
+type Finished = z.infer<typeof checksFinished>;
+type Result = Finished['results'][number];
+
+/** The full output of each check, as a task hands it to a reviewer. */
+export function fullOutputs(finished: Finished | null): { check: string; output: string }[] {
+  return finished?.results.map((result, index) => ({ check: result.name, output: finished.outputs[index] ?? result.output })) ?? [];
+}
+
+/** The evidence as a judge is given it: with the end of each output and not the full one. */
+export function withoutOutputs(finished: Finished | null): Omit<Finished, 'outputs'> | null {
+  if (finished === null) return null;
+  const { outputs: _, ...rest } = finished;
+  return rest;
+}
 
 /** The effect by which a state asks for the checks to be run. */
 export const checksEffect = {
@@ -62,16 +83,18 @@ export function runChecks(repository: string): Performer {
       // repository are not touched.
       git(repository, ['worktree', 'add', '--quiet', '--detach', directory, candidate]);
       const results: Result[] = [];
+      const outputs: string[] = [];
       for (const { name, run, timeoutMs } of checks) {
         // A check after one that failed proves nothing, so it is not run and does not pass.
         const earlier = results.find((result) => result.exitCode !== 0);
-        results.push(
+        const { exitCode, timedOut, output } =
           earlier === undefined
-            ? { name, run, ...(await runCommand(run, directory, timeoutMs)) }
-            : { name, run, exitCode: null, timedOut: false, output: `Not run, because the check "${earlier.name}" failed.` },
-        );
+            ? await runCommand(run, directory, timeoutMs)
+            : { exitCode: null, timedOut: false, output: `Not run, because the check "${earlier.name}" failed.` };
+        results.push({ name, run, exitCode, timedOut, output: output.slice(-OUTPUT_LIMIT) });
+        outputs.push(output);
       }
-      return { type: 'checks.finished', candidate, isolated: false, results };
+      return { type: 'checks.finished', candidate, isolated: false, results, outputs };
     } finally {
       try {
         git(repository, ['worktree', 'remove', '--force', directory]);
@@ -88,9 +111,9 @@ function runCommand(run: string, directory: string, timeoutMs: number): Promise<
   return new Promise((resolve) => {
     // On POSIX the shell leads a process group of its own, so everything it started can be stopped with it.
     const child = spawn(run, { cwd: directory, shell: true, windowsHide: true, detached: process.platform !== 'win32', stdio: ['ignore', 'pipe', 'pipe'] });
-    let output = '';
+    const output = collector();
     let timedOut = false;
-    const collect = (chunk: string) => (output = (output + chunk).slice(-OUTPUT_LIMIT));
+    const collect = (chunk: string) => output.add(chunk);
     child.stdout.setEncoding('utf8').on('data', collect);
     child.stderr.setEncoding('utf8').on('data', collect);
     const stopCounting = limitAwake(timeoutMs, () => {
@@ -99,7 +122,7 @@ function runCommand(run: string, directory: string, timeoutMs: number): Promise<
     });
     const finish = (exitCode: number | null) => {
       stopCounting();
-      resolve({ exitCode: timedOut ? null : exitCode, timedOut, output });
+      resolve({ exitCode: timedOut ? null : exitCode, timedOut, output: output.text() });
     };
     child.on('error', (error) => {
       collect(`${error.message}\n`);
@@ -107,6 +130,31 @@ function runCommand(run: string, directory: string, timeoutMs: number): Promise<
     });
     child.on('close', (code) => finish(code));
   });
+}
+
+/**
+ * Collects what a command writes, up to the recorded limit: the beginning and the end, with a line between
+ * them that says how much was left out. It never holds much more than the limit, however much is written.
+ */
+function collector(): { add(chunk: string): void; text(): string } {
+  const half = RECORDED_LIMIT / 2;
+  let head = '';
+  let tail = '';
+  let length = 0;
+  return {
+    add(chunk) {
+      length += chunk.length;
+      const room = half - head.length;
+      head += chunk.slice(0, room);
+      tail += chunk.slice(room);
+      // Cut only now and then, so that many small chunks do not copy the end each time.
+      if (tail.length > 2 * half) tail = tail.slice(-half);
+    },
+    text() {
+      if (length <= RECORDED_LIMIT) return head + tail;
+      return `${head}\n[${length - RECORDED_LIMIT} characters of the output were left out here.]\n${tail.slice(-half)}`;
+    },
+  };
 }
 
 /** Stops a command with everything it started. A shell that is stopped alone leaves its children running. */

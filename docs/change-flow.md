@@ -77,6 +77,8 @@ One reviewer can miss what another finds. The policy therefore lists the reviews
 | `plan` | Does the result do what the approved plan says? | A summary, findings, and one verdict for each criterion the plan added: `shown`, `not shown` or `not verified`, with a reason |
 | `code` | What is wrong in the code itself: in correctness, in security, and in how the changes fit the code around them? | A summary and findings, without verdicts |
 
+Every review also gets the result of each check with the end of its output, and can read [the full output as files](adapters.md#the-output-of-the-checks).
+
 A finding is a fault or a remark. A plan review that lacks a verdict, gives one twice or names a criterion the plan did not add is not a valid review, and the reviewer is asked again with what was wrong.
 
 **Chosen:**

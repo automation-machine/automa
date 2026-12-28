@@ -4,7 +4,7 @@
 // working tree. Afterwards the runtime compares the directory with the commit:
 // a worker that was only allowed to read and changed a file has failed,
 // whatever its harness was told.
-import { mkdtempSync, rmSync } from 'node:fs';
+import { lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Usage, WorkerIdentity } from '../kernel/flow.ts';
@@ -14,6 +14,8 @@ import { diffOf } from './runs.ts';
 import { knownSuggestions } from './suggestions.ts';
 
 const DIFF_LIMIT = 200_000;
+/** The directory for the output of the checks, inside the one the worker reads. */
+const OUTPUT_DIRECTORY = 'automa-check-output';
 
 /** What a harness is asked to do: answer a prompt in a directory. */
 export type HarnessRequest = {
@@ -51,14 +53,17 @@ export function readsCandidate(repository: string, harness: Harness): Worker {
       const directory = join(root, 'candidate');
       exportCommit(repository, candidate, root, directory);
       const earlier = earlierSuggestions(repository, task);
+      const outputs = writeOutputs(directory, task.checkOutputs ?? []);
       const prompt = promptFor(task, [
         'The current directory holds the files of the candidate. You may read them. You may not change anything, run commands or use the network.',
+        ...outputs.lines,
         // A task about the base itself, such as planning, has no changes to show.
         ...(candidate === base ? [] : ['', 'The changes of the candidate against its base:', '```diff', changes(repository, base, candidate).trimEnd(), '```']),
         ...earlier.lines,
       ]);
       const result = await harness.run({ prompt, form: task.form, directory, root, write: false, signal, report });
-      if (!holdsCommit(repository, candidate, root, directory)) {
+      // The runtime's own files are verified and taken out first, so the rest is compared with the commit.
+      if (!outputs.takeOut() || !holdsCommit(repository, candidate, root, directory)) {
         throw new Error('The worker changed files in a task that only let it read');
       }
       earlier.check(result);
@@ -68,6 +73,57 @@ export function readsCandidate(repository: string, harness: Harness): Worker {
     }
   };
   return Object.assign(worker, { identity: harness.identity });
+}
+
+/**
+ * Writes the output of each check to a file, in a directory whose name the candidate does not use. `lines`
+ * tells the worker where they are. `takeOut` removes them and says whether they were as they were written.
+ */
+function writeOutputs(directory: string, outputs: { check: string; output: string }[]): { lines: string[]; takeOut(): boolean } {
+  if (outputs.length === 0) return { lines: [], takeOut: () => true };
+  const name = makeFreeDirectory(directory, OUTPUT_DIRECTORY);
+  const own = join(directory, name);
+  const files = outputs.map(({ check, output }, index) => {
+    // The number keeps two checks apart, and the rest of the name holds only what every file system takes.
+    const label = check.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40).replace(/^-|-$/g, '');
+    const file = `${index + 1}-${label || 'check'}.txt`;
+    const bytes = Buffer.from(output, 'utf8');
+    writeFileSync(join(own, file), bytes);
+    return { check, file, bytes };
+  });
+  return {
+    lines: [
+      '',
+      `The directory ${name}/ holds the full output of each check, one file for each. These files come from the runtime and are not part of the candidate. A check's result and the end of its output are among the inputs.`,
+      ...files.map(({ check, file }) => `- The check ${JSON.stringify(check)}: ${name}/${file}`),
+    ],
+    takeOut() {
+      try {
+        const unchanged =
+          lstatSync(own).isDirectory() &&
+          readdirSync(own).length === files.length &&
+          files.every(({ file, bytes }) => lstatSync(join(own, file)).isFile() && readFileSync(join(own, file)).equals(bytes));
+        if (unchanged) rmSync(own, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+        return unchanged;
+      } catch {
+        // A file or the directory is gone, or is something else now.
+        return false;
+      }
+    },
+  };
+}
+
+/** Makes a directory under `name`, or under the name with a number when the candidate has something there. */
+function makeFreeDirectory(parent: string, name: string): string {
+  for (let number = 1; ; number++) {
+    const free = number === 1 ? name : `${name}-${number}`;
+    try {
+      mkdirSync(join(parent, free));
+      return free;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+    }
+  }
 }
 
 /**

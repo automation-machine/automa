@@ -57,7 +57,7 @@ test('the judge gets a decision request with the evidence, the options and a rec
   assert.deepEqual(request?.recommendation, { option: 'approve', reason: 'The review reports no faults, and every required check passed.' });
   assert.deepEqual(request?.risks, []);
   assert.deepEqual(request?.evidence.review, { candidate, summary: 'Looks fine.', findings: [], suggestions: [] });
-  const { type: _, ...checks } = eventsIn(file)[2]!;
+  const { type: _, outputs: __, ...checks } = eventsIn(file)[2]!;
   assert.deepEqual(request?.evidence.checks, checks);
   assert.deepEqual(request?.binding, { content: eventsIn(file)[1]?.content, policyVersion: eventsIn(file)[1]?.policyVersion });
   assert.deepEqual(request?.evidence.commits, [{ commit: candidate, title: 'Change' }]);
@@ -213,7 +213,7 @@ test('the judge cannot answer before the review and the checks are recorded', as
   await runSteps(run, { workers: {}, performers: onlyCandidate }).catch(() => {});
   assert.throws(() => answerDecision(run, person), /waits on no decision/);
   assert.throws(() => run.record({ type: 'review.returned', candidate, summary: 'Looks fine.', findings: [], suggestions: [] }), EventRefused);
-  run.record({ type: 'checks.finished', candidate, isolated: false, results: [] });
+  run.record({ type: 'checks.finished', candidate, isolated: false, results: [], outputs: [] });
   assert.throws(() => answerDecision(run, person), /waits on no decision/);
 
   assert.deepEqual(typesIn(file), ['run.started', 'candidate.recorded', 'checks.finished']);

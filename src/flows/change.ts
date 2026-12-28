@@ -14,7 +14,7 @@ import {
   baseEffect, baseMoved, baseRecorded, changeIntegrated, discardEffect, integrateEffect, planChecked, planEffect,
   plannedCriterion, rolesEffect, SETUP, specEffect, specWritten, verifyEffect, workDiscarded, workersFound, workVerified,
 } from '../runtime/change.ts';
-import { check, checksEffect, checksFinished } from '../runtime/checks.ts';
+import { check, checksEffect, checksFinished, fullOutputs, withoutOutputs } from '../runtime/checks.ts';
 import { suggestions } from '../runtime/suggestions.ts';
 import { review } from './pr-review.ts';
 
@@ -240,6 +240,7 @@ function reviewTask(context: Context): Task {
       // A review has nothing of the candidate to correct, but a plan review is told what was wrong with its answer.
       ...(kind === 'plan' && context.reviewFeedback.length > 0 ? { correct: context.reviewFeedback } : {}),
     },
+    checkOutputs: fullOutputs(context.checks),
     permissions: ['read'],
     binding,
     timeoutMs: context.policy.reviewTimeoutMs,
@@ -359,7 +360,7 @@ function acceptanceRequest(context: Context): DecisionRequest {
       files: verified?.files ?? [],
       // Each review under its kind, without who made it.
       reviews: Object.fromEntries(returned.map(({ kind, answer }) => [kind, answer])),
-      checks: context.checks,
+      checks: withoutOutputs(context.checks),
       policy: context.policy,
     },
     risks,
@@ -440,7 +441,7 @@ const machine = setup({
   },
 }).createMachine({
   id: 'change',
-  version: '4',
+  version: '5',
   description: 'Takes a change from a request to an integrated result.',
   context: ({ input }) => ({
     input, base: '', branch: '', policy: unread, policyVersion: '', goals: [], vision: null, strategy: null, plan: null, checked: null,
