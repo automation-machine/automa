@@ -27,6 +27,7 @@ npm run check
 | [The PR review flow](docs/flows/pr-review.md) | The first flow, as a diagram generated from its code |
 | [The change flow, step by step](docs/flows/change.md) | The flow that plans and makes a change, as a diagram generated from its code |
 | [The suggestion flow](docs/flows/suggestion.md) | The flow in which a judge decides a suggestion a worker made about the process |
+| [Making a change](guide/making-a-change.md) | The guide for a user: from a request to an integrated change, with what you are asked and how you answer |
 | [The commands](docs/commands.md) | What a person types to start a run, answer a decision request and check a candidate |
 | [The harness adapters](docs/adapters.md) | How an agent in Claude Code or OpenCode takes a worker role, and what the runtime does around it |
 | [The integration check](docs/integration-check.md) | The command a project runs before a candidate is integrated, with an example for GitHub Actions |

@@ -1,0 +1,198 @@
+# Making a change
+
+You say what you want in a sentence or two. An agent plans the change, you approve the plan, and other agents make it and review it. Automa runs the steps in between: it commits the work, runs your checks and integrates the result into your branch. You are asked at most twice.
+
+Automa is not published yet. In a clone of Automa, `automa` is `node src/cli.ts`.
+
+## The flow
+
+```mermaid
+flowchart TB
+  start["You: automa start change --request '...' --base main"]
+  plan["Agent: proposes a plan with acceptance criteria"]
+  checkPlan["Automa: checks the plan against the project"]
+  approve{{"You: approve the plan?"}}
+  work["Agent: implements the plan with its tests"]
+  checks["Automa: commits the work, runs the checks and looks at what was changed"]
+  review["Agents: review the result"]
+  risk{"Automa: does the result carry a risk?"}
+  accept{{"You: accept the result?"}}
+  integrate["Automa: integrates the change into the base and removes its branch"]
+  finish["You: commit the log of the run, and push"]
+  discard["Automa: removes the branch of the change"]
+  integrated(["integrated"])
+  rejected(["rejected"])
+  stopped(["stopped"])
+
+  start --> plan --> checkPlan --> approve
+  approve -- "approve" --> work
+  approve -- "revise, with your reason" --> plan
+  approve -- "reject" --> discard
+  work --> checks
+  checks -- "passed" --> review
+  checks -- "failed, rounds left" --> work
+  checks -- "failed, no rounds left" --> discard
+  review -- "faults, rounds left" --> work
+  review -- "no faults" --> risk
+  risk -- "no: the policy accepts" --> integrate
+  risk -- "yes" --> accept
+  accept -- "accept" --> integrate
+  accept -- "change, with your reason" --> work
+  accept -- "reject" --> discard
+  integrate --> integrated --> finish
+  discard -- "you rejected it" --> rejected
+  discard -- "the run could not go on" --> stopped
+
+  classDef runtime fill:#bfdbfe,color:#000
+  classDef worker fill:#fde68a,color:#000
+  classDef judge fill:#fecaca,color:#000
+  class checkPlan,checks,risk,integrate,discard runtime
+  class plan,work,review worker
+  class start,approve,accept,finish judge
+```
+
+Blue steps are Automa's, yellow steps are an agent's, and red steps are yours. The diagram leaves out steps you do not notice. [The change flow, step by step](../docs/flows/change.md) has all of them.
+
+## What you set up once
+
+Three things, all committed to the repository:
+
+- **The workers**, in `.automa/workers.json`: which agent and model takes each role. The change flow needs a `planner`, an `implementer` and one role for each review. A harness is `claude-code` or `opencode`, and it must be installed on the computer where you start the run.
+- **The policy**, in `.automa/policies/change.json`: the checks to run, how many rounds a change gets, how long each step may take, which reviews are made, and who decides.
+- **A vision and goals**, in `docs/`. Automa recommends them and does not require them. A plan is held against them, and without them you are told that it could not be.
+
+A workers file with two reviews, made by other models than the one that does the work:
+
+```json
+{
+  "format": 1,
+  "roles": {
+    "planner": { "harness": "claude-code", "model": "claude-opus-5-6", "name": "opus-planner" },
+    "implementer": { "harness": "claude-code", "model": "claude-sonnet-5-6", "name": "sonnet-implementer" },
+    "reviewer": { "harness": "claude-code", "model": "claude-opus-5-6", "name": "opus-reviewer" },
+    "code-reviewer": { "harness": "opencode", "model": "openrouter/deepseek/deepseek-v4.1-flash-1214", "name": "deepseek-code-reviewer" }
+  }
+}
+```
+
+A policy that runs two checks, asks you about every plan and accepts a result by itself when it carries no risk:
+
+```json
+{
+  "format": 1,
+  "attempts": 3,
+  "planTimeoutMs": 1200000,
+  "workTimeoutMs": 1800000,
+  "reviewTimeoutMs": 1200000,
+  "reviews": [
+    { "kind": "plan", "role": "reviewer" },
+    { "kind": "code", "role": "code-reviewer" }
+  ],
+  "checks": [
+    { "name": "install", "run": "npm ci", "timeoutMs": 300000 },
+    { "name": "check", "run": "npm run check", "timeoutMs": 900000 }
+  ],
+  "tests": ["test/**"],
+  "testBasis": ["package.json", "package-lock.json", "tsconfig.json", ".github/workflows/**"],
+  "setup": [],
+  "planApproval": { "mode": "ask", "judges": ["person"] },
+  "acceptance": { "mode": "auto", "judges": ["person"] }
+}
+```
+
+[The commands](../docs/commands.md#what-a-project-needs-first) says more about both files, and [the formats](../docs/formats/) have a schema for each.
+
+## 1. Start the change
+
+```sh
+automa start change --request "Let a user export the list of runs as CSV" --base main
+```
+
+`--request` is what you want, in your own words. `--base` is the branch the change is integrated into. The command runs until it has a question for you, which takes a few minutes while the planner works.
+
+## 2. Approve the plan
+
+The command prints a decision request. It holds what you need to decide, so you do not have to look anything up:
+
+- **The plan**: a title, a summary of what will be done, and what you should know before approving.
+- **The acceptance criteria**: each with an ID such as `EXPORT-001`, a title and a text of the form "Given ..., when ..., then ...". The result is measured against these, so read them closely.
+- **The alternatives** the planner considered, each with what speaks for it and against it.
+- **The goal** the plan serves, and the documents it refers to.
+- **The risks**, a recommendation, and the options.
+
+Answer with one of the three options and your reason:
+
+```sh
+automa answer --option approve --reason "The criteria say what I want"
+automa answer --option revise --reason "Leave out the header line, and name the columns in the spec"
+automa answer --option reject --reason "We do not need this"
+```
+
+With `revise`, the planner makes a new plan from your reason and you are asked again. With `approve`, Automa writes the criteria into the specs of the project and the work starts.
+
+## 3. Wait
+
+The implementer writes the code and its tests in a directory of its own, without access to your repository. Automa commits what it wrote on a branch named `automa/<run>`, runs your checks and has the reviews made. A failed check or a fault that a reviewer finds sends the work back to the implementer, up to the number of rounds in your policy.
+
+This can take from a few minutes to an hour. You do not have to keep watching:
+
+```sh
+automa runs      # where each run stands, and what its tasks cost
+automa show      # the decision request a run waits on
+automa resume    # take up a run that was interrupted
+```
+
+Automa does not tell you when a run waits for you. Look with `automa runs`.
+
+## 4. Accept the result, when you are asked
+
+A result without a risk is accepted by the policy and integrated, and you are not asked. You are asked when the result carries a risk, such as:
+
+- it changes what later changes are judged by: the files your policy lists as `setup`, the configuration of the checks, or the vision, a goal, the strategy or a decision record,
+- it alters or removes a test that the base already had,
+- a reviewer reported a fault that the rounds did not correct.
+
+The request then holds the plan, the verdict of the plan review for each criterion (`shown`, `not shown` or `not verified`, with a reason), the findings of each review, the results of the checks, the files that changed and the risks:
+
+```sh
+automa answer --option accept --reason "The reviews show every criterion"
+automa answer --option change --reason "CSV fields with a comma must be quoted"
+automa answer --option reject --reason "This went in the wrong direction"
+```
+
+With `change`, the implementer does another round from your reason, and the checks and the reviews run again.
+
+## 5. Commit the log and push
+
+When the run ends as integrated, the change is on your base branch on this computer, and the branch of the change is gone. Two things are left to you:
+
+```sh
+git add .automa/runs/<run>.jsonl
+git commit -m "Record the run that added the CSV export"
+git push
+```
+
+The log is the record of the run: the plan, who decided what and from which evidence, the reviews and the results of the checks. [The integration check](../docs/integration-check.md) reads it.
+
+## What a change leaves in your repository
+
+- The code and its tests.
+- The acceptance criteria, in the specs under `docs/specs/`.
+- The documentation and decision records that the change affected.
+- The log of the run, in `.automa/runs/`.
+
+## What Automa does not do yet
+
+- It is not installed as a package. You run it from a clone.
+- It does not commit the log of the run or push.
+- It does not notify you when a run waits for your answer.
+- It does not take up an implementation that was interrupted where it stopped. `automa resume` starts that step again.
+- It does not remove the temporary checkout of the checks when a run is interrupted during them. `git worktree prune` and removing the `automa-checks-*` directory in the temporary directory of the computer clears it.
+- It does not isolate the checks or the agents from the rest of the computer. A container around them is recommended as an extra safety.
+
+## Where to read more
+
+- [The commands](../docs/commands.md): every command and its options.
+- [The change flow](../docs/change-flow.md): the design and its reasons.
+- [The spec of the change flow](../docs/specs/change-flow.md): the accepted behavior, criterion by criterion.
+- [The glossary](../docs/glossary.md): the words Automa uses.
