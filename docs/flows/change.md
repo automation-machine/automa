@@ -1,11 +1,11 @@
 <!-- Generated from src/flows/change.ts by `npm run docs`. Do not edit. -->
 # The change flow
 
-Takes a change from a request to an integrated result. Flow `change`, version 5.
+Takes a change from a request to an integrated result. Flow `change`, version 6.
 
 ```mermaid
 flowchart TB
-  recording["Runtime: records the base, the policy of the base, and the goals, the vision and the strategy the project has"]
+  recording["Runtime: records the base, the policy of the base, the goals, the vision and the strategy the project has, and a list of its specs"]
   staffing["Runtime: checks that the planner, the implementer and each review have a worker"]
   planning["Worker: reads the request and the documentation, and proposes a plan with acceptance criteria"]
   checkingPlan["Runtime: checks the goal, the criteria and what the plan refers to against the project, and writes out what a judge needs"]

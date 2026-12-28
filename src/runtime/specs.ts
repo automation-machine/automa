@@ -81,6 +81,20 @@ export function parseSpec(path: string, text: string): { spec: Spec; problems: s
   return { spec, problems };
 }
 
+/**
+ * The prefix of a spec and its acceptance ID with the highest number, retired
+ * ones included, so that a new ID can be chosen. Both are null when no
+ * criterion could be read. The prefix is that of the first criterion, as
+ * `checkSpecs` takes it.
+ */
+export function highestId({ criteria }: Spec): { prefix: string | null; highest: string | null } {
+  const [first] = criteria;
+  if (first === undefined) return { prefix: null, highest: null };
+  const prefix = prefixOf(first.id);
+  const highest = criteria.filter(({ id }) => prefixOf(id) === prefix).reduce((top, { id }) => (numberOf(id) > numberOf(top) ? id : top), first.id);
+  return { prefix, highest };
+}
+
 /** What is wrong between the specs of a project: an ID or a prefix that is used twice. */
 export function checkSpecs(specs: readonly Spec[]): string[] {
   const problems: string[] = [];

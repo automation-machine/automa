@@ -12,7 +12,7 @@ import type { Performer } from '../kernel/runner.ts';
 import { readPolicy } from './candidate.ts';
 import { git, resolveCommit } from './git.ts';
 import { changedFiles, commitsOf, contentOf, matchesPath } from './runs.ts';
-import { checkSpecChange, checkSpecs, linkTests, parseSpec, SPECS_DIRECTORY } from './specs.ts';
+import { checkSpecChange, checkSpecs, highestId, linkTests, parseSpec, SPECS_DIRECTORY } from './specs.ts';
 import type { Spec } from './specs.ts';
 import { removeWork, WORK_BRANCHES, worktreeOf } from './writing.ts';
 
@@ -51,9 +51,39 @@ function textAt(repository: string, commit: string, path: string): string | null
   return has(repository, commit, path) ? git(repository, ['cat-file', 'blob', `${commit}:${path}`]) : null;
 }
 
+/** The specs a commit holds, each with what is wrong with it alone. */
+function parsedAt(repository: string, commit: string): ReturnType<typeof parseSpec>[] {
+  return files(repository, commit, SPECS_DIRECTORY).filter(({ path }) => path.endsWith('.md')).map(({ path, text }) => parseSpec(path, text));
+}
+
 function specsAt(repository: string, commit: string): { specs: Spec[]; problems: string[] } {
-  const parsed = files(repository, commit, SPECS_DIRECTORY).filter(({ path }) => path.endsWith('.md')).map(({ path, text }) => parseSpec(path, text));
+  const parsed = parsedAt(repository, commit);
   return { specs: parsed.map(({ spec }) => spec), problems: parsed.flatMap(({ problems }) => problems) };
+}
+
+/** One spec in the list a planner chooses from. */
+const listedSpec = z.strictObject({
+  /** The file under docs/specs/, as a plan names it. */
+  file: z.string(),
+  title: z.string(),
+  purpose: z.string(),
+  /** The prefix and the acceptance ID with the highest number, or null when no criterion could be read. */
+  prefix: z.string().nullable(),
+  highest: z.string().nullable(),
+  /** What keeps the spec from being read in full. Empty when nothing does. */
+  problems: z.array(z.string()),
+});
+
+export type ListedSpec = z.infer<typeof listedSpec>;
+
+function specListAt(repository: string, commit: string): ListedSpec[] {
+  return parsedAt(repository, commit).map(({ spec, problems }) => ({
+    file: spec.path.slice(SPECS_DIRECTORY.length + 1),
+    title: spec.title,
+    purpose: spec.purpose,
+    ...highestId(spec),
+    problems,
+  }));
 }
 
 const titleOf = (text: string) => /^# +(.+?)\s*$/m.exec(text)?.[1] ?? '';
@@ -83,6 +113,8 @@ export function baseRecorded<Policy extends z.ZodType>(policy: Policy) {
     /** The vision and the strategy of the project, as the base holds them, or null when it has none. A plan is held against them. */
     vision: z.string().nullable(),
     strategy: z.string().nullable(),
+    /** The specs the base holds, so that a planner can choose a spec, a prefix and a number. Empty when it has none. */
+    specs: z.array(listedSpec),
   });
 }
 
@@ -112,6 +144,7 @@ export function recordBase(repository: string): Performer {
       goals,
       vision: textAt(repository, base, 'docs/vision.md'),
       strategy: textAt(repository, base, 'docs/strategy.md'),
+      specs: specListAt(repository, base),
     };
   };
 }
