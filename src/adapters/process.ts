@@ -32,6 +32,9 @@ export function runProgram(command: string[], options: Options): Promise<Finishe
       ...(record === null ? { signal: options.signal } : {}),
       env: { ...process.env, ...options.env, ...record?.env },
     });
+    child.stdin.on('error', () => {});
+    // The input goes first: recording the process takes a moment on Windows, and a harness may not wait for its input.
+    child.stdin.end(options.input);
     if (record !== null) {
       record.started(child.pid);
       const abort = () => {
@@ -56,8 +59,6 @@ export function runProgram(command: string[], options: Options): Promise<Finishe
     child.stderr.setEncoding('utf8').on('data', (chunk: string) => (stderr += chunk));
     child.on('error', (error) => reject(new Error(`${program} could not be run: ${error.message}`)));
     child.on('close', (code) => resolve({ code, stdout, stderr }));
-    child.stdin.on('error', () => {});
-    child.stdin.end(options.input);
   });
 }
 

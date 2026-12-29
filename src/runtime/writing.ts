@@ -280,15 +280,21 @@ function takeAway(attempt: string): string {
 
 type Contents = { files: Set<string>; links: Set<string>; directories: Set<string>; repositories: Set<string> };
 
-/** What a directory holds, by path from it. A link is named and never followed. */
+/** Says whether a name is the one that makes a directory a repository. Git reads it in any capitals. */
+const isGit = (name: string): boolean => name.toLowerCase() === '.git';
+
+/**
+ * What a directory holds, by path from it. A link is named and never followed. A directory with a `.git` in it is a
+ * repository, whatever that is and leads to. In the directory itself, the `.git` alone is named as the repository.
+ */
 function contentsOf(directory: string, prefix = '', found: Contents = { files: new Set(), links: new Set(), directories: new Set(), repositories: new Set() }): Contents {
   for (const entry of readdirSync(join(directory, prefix), { withFileTypes: true })) {
-    if (entry.name === '.git') continue;
     const path = prefix === '' ? entry.name : `${prefix}/${entry.name}`;
-    if (entry.isSymbolicLink()) found.links.add(path);
+    if (isGit(entry.name)) found.repositories.add(path);
+    else if (entry.isSymbolicLink()) found.links.add(path);
     else if (entry.isFile()) found.files.add(path);
     else if (entry.isDirectory()) {
-      if (existsSync(join(directory, path, '.git'))) found.repositories.add(path);
+      if (readdirSync(join(directory, path)).some(isGit)) found.repositories.add(path);
       else {
         found.directories.add(path);
         contentsOf(directory, path, found);

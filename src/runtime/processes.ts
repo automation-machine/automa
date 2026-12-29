@@ -16,25 +16,22 @@ const FILE = 'process.json';
 const MARK = 'AUTOMA_ATTEMPT';
 /** How long the processes of an earlier attempt may take to end, and to be looked for. */
 const LIMIT_MS = 15_000;
-/** How far the clock of a process may be from the clock of the runtime, on Windows. */
-const SLACK_MS = 100;
 
 /**
  * The system a process belongs to. A process does not outlive the start of the computer, and one in another
  * container cannot be seen.
  */
 const system = z.strictObject({ boot: z.string().min(1), space: z.string() });
+type System = z.infer<typeof system>;
 
-/** A process as it was started: between which two times and, except on Windows, what the system says of its start. */
+/** A process as it was started. Its number can be given to another process later, and `start` tells the two apart. */
 const recordedProcess = z.strictObject({
   mark: z.string().min(1),
-  before: z.number(),
-  after: z.number(),
   pid: z.int().min(2),
   start: z.string().nullable(),
-  system: system.nullable(),
+  system,
 });
-type RecordedProcess = z.infer<typeof recordedProcess>;
+export type RecordedProcess = z.infer<typeof recordedProcess>;
 
 /**
  * Records that a process is about to be started for the attempt in `root`. The process is given `env`, and
@@ -43,17 +40,25 @@ type RecordedProcess = z.infer<typeof recordedProcess>;
  */
 export function recordProcess(root: string): { env: Record<string, string>; started(pid: number | undefined): void } {
   const mark = randomUUID();
-  const before = Date.now();
   writeRecord(root, { mark });
   return {
     env: { [MARK]: mark },
     started(pid) {
       if (pid === undefined) return;
-      const after = Date.now();
       try {
-        const windows = process.platform === 'win32';
-        const start = windows ? null : (running(mark).find((each) => each.pid === pid)?.start ?? null);
-        writeRecord(root, { mark, before, after, pid, start, system: windows ? null : systemNow() });
+        let start: string | null;
+        let now: System;
+        if (process.platform === 'win32') {
+          const { all } = onWindows();
+          const created = all.find((each) => each.pid === pid)?.created;
+          if (created === undefined) return;
+          start = String(created);
+          now = systemOnWindows(all);
+        } else {
+          start = running(mark).find((each) => each.pid === pid)?.start ?? null;
+          now = systemNow();
+        }
+        writeRecord(root, { mark, pid, start, system: now } satisfies RecordedProcess);
       } catch {
         // The worker can do its work all the same. If it is interrupted, its work is not continued.
       }
@@ -109,26 +114,35 @@ function kill(pid: number): void {
 
 // --- Linux and macOS ---
 
-type Running = { pid: number; group: number; start: string; marked: boolean };
+export type Running = { pid: number; group: number; start: string; marked: boolean };
 
-async function endOnPosix(record: RecordedProcess): Promise<boolean> {
-  const now = systemNow();
-  if (record.system === null) return false;
+/** What ending processes needs of Linux or macOS. */
+export type PosixHost = { system(): System; list(mark: string): Running[]; stop(pid: number): void };
+
+export async function endOnPosix(record: RecordedProcess, host: PosixHost = { system: systemNow, list: running, stop: kill }, limitMs = LIMIT_MS): Promise<boolean> {
+  const now = host.system();
   if (record.system.boot !== now.boot) return true;
   if (record.system.space !== now.space) return false;
 
-  const until = performance.now() + LIMIT_MS;
-  // The group is known by a process in it that has the mark, or by its leader. Its number may belong to others by now.
-  let own = false;
+  const until = performance.now() + limitMs;
+  // The processes that were seen in the group of the attempt. The number of a group is not given to another while one
+  // of them is in it, but it can be when they have all ended. Each look therefore settles anew whose the group is.
+  const members = new Set<string>();
+  const key = ({ pid, start }: Running) => `${pid} ${start}`;
   for (let quiet = 0; ; ) {
-    const all = running(record.mark);
+    const all = host.list(record.mark);
     const inGroup = all.filter(({ group }) => group === record.pid);
-    own ||= inGroup.some(({ pid, start, marked }) => marked || (pid === record.pid && start === record.start));
+    const holder = all.find(({ pid }) => pid === record.pid);
+    // The number of the leader is given to another process only when the whole group has ended.
+    const others = holder !== undefined && !holder.marked && record.start !== null && holder.start !== record.start;
+    const own = !others && inGroup.some((each) => each.marked || members.has(key(each)) || (each.pid === record.pid && each.start === record.start));
+    if (own) for (const each of inGroup) members.add(key(each));
+    const unknown = !own && !others && inGroup.length > 0;
     const found = all.filter(({ marked, group }) => marked || (own && group === record.pid));
     // Seen twice, because a process can start another while the list is made.
-    quiet = found.length === 0 && inGroup.length === 0 ? quiet + 1 : 0;
+    quiet = found.length === 0 && !unknown ? quiet + 1 : 0;
     if (quiet === 2) return true;
-    for (const { pid } of found) kill(pid);
+    for (const { pid } of found) host.stop(pid);
     if (performance.now() >= until) return false;
     await sleep(50);
   }
@@ -188,7 +202,7 @@ function fromPs(mark: string): Running[] {
   return found.filter(({ ended }) => !ended);
 }
 
-function systemNow(): z.infer<typeof system> {
+function systemNow(): System {
   if (process.platform === 'linux') {
     return { boot: readFileSync('/proc/sys/kernel/random/boot_id', 'utf8').trim(), space: readlinkSync('/proc/self/ns/pid') };
   }
@@ -197,46 +211,107 @@ function systemNow(): z.infer<typeof system> {
 
 // --- Windows ---
 
-type OnWindows = { pid: number; parent: number; created: number };
+/** A process, with the time it was created in milliseconds. Its number and that time together name it. */
+export type OnWindows = { pid: number; parent: number; created: number };
+/** The processes that run, and a time shortly before they were looked up. */
+export type Listed = { at: number; all: OnWindows[] };
 
-async function endOnWindows(record: RecordedProcess): Promise<boolean> {
-  const until = performance.now() + LIMIT_MS;
-  // The processes of the attempt, with the time each was created. Those that have ended stay, to find their children.
-  const own = new Map<number, number>();
+/** What ending processes needs of Windows. `stop` returns those it stopped, with the time each ended. */
+export type WindowsHost = { list(): Listed; stop(found: OnWindows[]): { pid: number; created: number; ended: number }[] };
+
+/** The process of the system itself. It is created when Windows starts, and lives as long as Windows runs. */
+const SYSTEM_PID = 4;
+
+function systemOnWindows(all: OnWindows[]): System {
+  const created = all.find(({ pid }) => pid === SYSTEM_PID)?.created;
+  if (created === undefined) throw new Error('It cannot be told when this system was started');
+  return { boot: String(created), space: '' };
+}
+
+export async function endOnWindows(record: RecordedProcess, host: WindowsHost = { list: onWindows, stop: stopOnWindows }, limitMs = LIMIT_MS): Promise<boolean> {
+  if (record.start === null) return false;
+  const until = performance.now() + limitMs;
+  const key = ({ pid, created }: { pid: number; created: number }) => `${pid} ${created}`;
+  // The processes of the attempt. Those that have ended stay, to find their children. A child names its parent by
+  // number only, and the number can be another's when the parent has ended. `last` is the latest time the parent is
+  // known to have run, and `ended` says that it ended then.
+  const start = Number(record.start);
+  const first = { pid: record.pid, created: start, last: start, ended: false };
+  const own = new Map([[key(first), first]]);
   for (;;) {
-    const all = onWindows();
-    const holder = all.find(({ pid }) => pid === record.pid);
-    if (holder !== undefined && holder.created >= record.before - SLACK_MS && holder.created <= record.after + SLACK_MS) own.set(holder.pid, holder.created);
-    // A child of a process that ended before it was seen here. It names a parent whose number others may have had since,
-    // so it is not known whose it is.
-    const unknown =
-      !own.has(record.pid) &&
-      all.some(({ parent, created }) => parent === record.pid && created >= record.before - SLACK_MS && created < (holder?.created ?? Infinity));
+    const { at, all } = host.list();
+    if (systemOnWindows(all).boot !== record.system.boot) return true;
+    const holders = new Map(all.map((each) => [each.pid, each]));
+    const runs = (each: { pid: number; created: number }) => holders.get(each.pid)?.created === each.created;
+    for (const each of own.values()) if (runs(each)) each.last = Math.max(each.last, at);
+
     for (let size = -1; size !== own.size; ) {
       size = own.size;
-      for (const { pid, parent, created } of all) {
-        const since = own.get(parent);
-        if (since !== undefined && created >= since && !own.has(pid)) own.set(pid, created);
+      for (const each of all) {
+        if (own.has(key(each))) continue;
+        const known = [...own.values()].some((parent) => parent.pid === each.parent && each.created >= parent.created && (runs(parent) || each.created <= parent.last));
+        if (known) own.set(key(each), { pid: each.pid, created: each.created, last: Math.max(each.created, at), ended: false });
       }
     }
-    const found = all.filter(({ pid, created }) => own.get(pid) === created);
+    // A process that was created after its parent was last seen, and before the number of the parent is known to be
+    // another's. It may be a child of the attempt or of a process that had the number since.
+    const unknown = all.some(
+      (each) =>
+        !own.has(key(each)) &&
+        [...own.values()].some((parent) => parent.pid === each.parent && !parent.ended && !runs(parent) && each.created > parent.last && each.created < (holders.get(parent.pid)?.created ?? Infinity)),
+    );
+    const found = all.filter((each) => own.has(key(each)));
     if (found.length === 0 && !unknown) return true;
-    for (const { pid } of found) kill(pid);
+    if (found.length > 0) {
+      for (const stopped of host.stop(found)) {
+        const each = own.get(key(stopped));
+        if (each !== undefined) Object.assign(each, { last: stopped.ended, ended: true });
+      }
+    }
     if (performance.now() >= until) return false;
     await sleep(50);
   }
 }
 
-function onWindows(): OnWindows[] {
-  const list = "Get-CimInstance Win32_Process | Where-Object { $_.CreationDate } | ForEach-Object { '{0} {1} {2}' -f $_.ProcessId, $_.ParentProcessId, ([DateTimeOffset]$_.CreationDate).ToUnixTimeMilliseconds() }";
-  const out = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', list], {
+/** Runs a script of Windows PowerShell and returns what it wrote. */
+function powershell(script: string): string {
+  return execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], {
     encoding: 'utf8',
     maxBuffer: 64 * 1024 * 1024,
     stdio: ['ignore', 'pipe', 'ignore'],
     timeout: LIMIT_MS,
     windowsHide: true,
   });
-  const found = [...out.matchAll(/^(\d+) (\d+) (\d+)\r?$/gm)].map(([, pid, parent, created]) => ({ pid: Number(pid), parent: Number(parent), created: Number(created) }));
-  if (!found.some(({ pid }) => pid === process.pid)) throw new Error('The processes of this system cannot be listed');
-  return found;
+}
+
+/**
+ * Stops processes. Each is opened first, which keeps its number from being given to another, and is stopped only
+ * when it is the one that was created at that time. Two ways of asking may round that time differently.
+ */
+function stopOnWindows(found: OnWindows[]): { pid: number; created: number; ended: number }[] {
+  const script = [
+    `foreach ($each in '${found.map(({ pid, created }) => `${pid}:${created}`).join(' ')}'.Split(' ')) {`,
+    "  $number, $created = $each.Split(':')",
+    '  try {',
+    '    $process = [System.Diagnostics.Process]::GetProcessById([int]$number)',
+    '    $null = $process.Handle',
+    '    $since = ([DateTimeOffset]$process.StartTime).ToUnixTimeMilliseconds()',
+    '    if ([Math]::Abs($since - [long]$created) -le 1) {',
+    '      $process.Kill()',
+    "      if ($process.WaitForExit(2000)) { '{0} {1} {2}' -f $number, $created, ([DateTimeOffset]$process.ExitTime).ToUnixTimeMilliseconds() }",
+    '    }',
+    '  } catch { }',
+    '}',
+    // A process that could not be stopped is seen in the next look, and is no fault of the script.
+    'exit 0',
+  ].join('\n');
+  return [...powershell(script).matchAll(/^(\d+) (\d+) (\d+)\r?$/gm)].map(([, pid, created, ended]) => ({ pid: Number(pid), created: Number(created), ended: Number(ended) }));
+}
+
+function onWindows(): Listed {
+  const at = Date.now();
+  const list = "Get-CimInstance Win32_Process | Where-Object { $_.CreationDate } | ForEach-Object { '{0} {1} {2}' -f $_.ProcessId, $_.ParentProcessId, ([DateTimeOffset]$_.CreationDate).ToUnixTimeMilliseconds() }";
+  const all = [...powershell(list).matchAll(/^(\d+) (\d+) (\d+)\r?$/gm)].map(([, pid, parent, created]) => ({ pid: Number(pid), parent: Number(parent), created: Number(created) }));
+  if (!all.some(({ pid }) => pid === process.pid)) throw new Error('The processes of this system cannot be listed');
+  return { at, all };
 }

@@ -492,6 +492,35 @@ test('WRITE-013: links and inner repositories in unfinished work are left out, a
   assert.equal(read(outside.directory, 'value.txt'), 'ok\n');
 });
 
+test('WRITE-013: a repository is left out and named also at the top, and when its .git is a link that leads nowhere', async () => {
+  const { repository, from, perform } = setting();
+  const nowhere = join(repository.directory, 'missing');
+  for (const make of [
+    (directory: string) => put(directory, '.git/HEAD', 'ref: refs/heads/main\n'),
+    (directory: string) => put(directory, '.git', 'gitdir: elsewhere\n'),
+    (directory: string) => symlinkSync(nowhere, join(directory, '.git'), 'junction'),
+  ]) {
+    const task = ofRun(taskFor(from));
+    interrupted(perform, task, ({ directory }) => {
+      put(directory, 'value.txt', 'fixed\n');
+      make(directory);
+      put(directory, 'inner/file.txt', 'inside\n');
+      symlinkSync(nowhere, join(directory, 'inner/.git'), 'junction');
+    });
+
+    const again = agent(({ directory }) => {
+      assert.equal(read(directory, 'value.txt'), 'fixed\n');
+      assert.equal(fs.readdirSync(directory).includes('.git'), false);
+      assert.equal(existsSync(join(directory, 'inner')), false);
+    });
+    const result = await perform(again, task);
+
+    assert.deepEqual(result.files, ['value.txt']);
+    const prompt = again.requests[0]?.prompt ?? '';
+    for (const path of ['.git', 'inner']) assert.ok(prompt.includes(`"${path}"`), path);
+  }
+});
+
 test('WRITE-013: a worker is told only of the paths left out of the work it is given', async () => {
   const { from, perform } = setting();
   const task = ofRun(taskFor(from));
