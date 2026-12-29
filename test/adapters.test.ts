@@ -21,7 +21,7 @@ const fake = [process.execPath, fileURLToPath(new URL('./helpers/fake-harness.mj
 const claude = (options = {}) => claudeCode({ command: [...fake, 'claude'], ...options });
 const opencode = (options = {}) => openCode({ command: [...fake, 'opencode'], model: 'openrouter/z-ai/glm-5.3', ...options });
 
-type Recorded = { kind: string; args: string[]; prompt: string; files: string[]; value: string | null; environment: { disable: string | null; config: string | null }; configuration: { agents: Record<string, { permissions: unknown[] }> } | null };
+type Recorded = { kind: string; args: string[]; prompt: string; files: string[]; value: string | null; recorded: boolean; environment: { disable: string | null; config: string | null }; configuration: { agents: Record<string, { permissions: unknown[] }> } | null };
 
 /** Makes the stand-in behave in a way, and returns how to read what it recorded. */
 function behave(behavior: string): () => Recorded {
@@ -266,7 +266,9 @@ for (const [name, harness] of [['Claude Code', claude()], ['OpenCode', opencode(
     assert.equal(repository.git('show', `${result.commit}:value.txt`), 'fixed');
     assert.equal(repository.git('rev-parse', 'automa/trial'), result.commit);
     assert.notEqual(used, null);
-    const { args, configuration, prompt } = record();
+    const { args, configuration, prompt, recorded } = record();
+    // The process is recorded when it starts, so a later attempt can end it before it reads the files.
+    assert.equal(recorded, true);
     assert.match(prompt, /You may read and change them, and add and remove files\. You may not run commands or use the network\./);
     if (name === 'Claude Code') {
       const after = (flag: string) => args[args.indexOf(flag) + 1];

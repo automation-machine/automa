@@ -24,7 +24,11 @@ export type HarnessRequest = {
   form: Record<string, unknown> | null;
   /** The directory that holds the candidate. The harness runs there. */
   directory: string;
-  /** A directory beside it for what the harness needs, such as a configuration file. */
+  /**
+   * The directory around it, for what the harness needs, such as a configuration file. A harness that starts a
+   * process for a task that lets it write records the process here with `recordProcess`, before it starts it. A
+   * process that is not recorded cannot be ended before its files are given to a later attempt.
+   */
   root: string;
   /** Whether the agent may change the files of the directory. It may always read them, and never do more. */
   write: boolean;

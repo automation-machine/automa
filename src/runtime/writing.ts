@@ -8,6 +8,7 @@
 // The directories of a run's workers are kept in a place of the run's own. An
 // attempt that was interrupted or ran out of its time leaves its directory
 // there, and the next attempt is given a new one with those unfinished changes.
+// The processes of the earlier attempt are ended before its files are read.
 import { chmodSync, closeSync, constants, existsSync, fstatSync, fsyncSync,lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readlinkSync, renameSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join } from 'node:path';
@@ -15,6 +16,7 @@ import type { Usage } from '../kernel/flow.ts';
 import type { Worker, WorkerTask } from '../kernel/runner.ts';
 import { execFileSync } from 'node:child_process';
 import { exportCommit, git, resolveCommit } from './git.ts';
+import { endProcesses, startedProcess } from './processes.ts';
 import { matchesPath, RUNS_DIRECTORY } from './runs.ts';
 import { earlierSuggestions, promptFor } from './workspace.ts';
 import type { Harness } from './workspace.ts';
@@ -51,10 +53,18 @@ export function writesChange(repository: string, harness: Harness): Worker {
     // A task that belongs to no run has no later attempt that could be given its work.
     const place = workPlace(task.run);
     if (place !== null) persistWayTo(place, mkdirSync(place, { recursive: true, mode: 0o700 }));
+    let last = place === null ? null : recorded(place);
+    if (place !== null && last !== null && startedProcess(join(place, last.attempt))) {
+      // The files of an attempt are read only when its process, and what that started, can no longer change them.
+      const ended = await endProcesses(join(place, last.attempt));
+      // A later attempt may have begun in the meantime, and the files are then for that one.
+      if (signal.aborted) throw new Error('The worker was stopped before it was started');
+      if (!ended) last = null;
+    }
     const root = mkdtempSync(place === null ? join(tmpdir(), 'automa-worker-') : join(place, ATTEMPT));
     try {
       const directory = join(root, 'work');
-      const unfinished = prepare(repository, start, place, root, directory, mayNot);
+      const unfinished = prepare(repository, start, place, last, root, directory, mayNot);
       const rules = [
         'The current directory holds the files to work on. You may read and change them, and add and remove files. You may not run commands or use the network.',
         ...(unfinished.given ? ['The files hold your own unfinished work from an earlier attempt at this task. Go on from there. A file may have been left half written.'] : []),
@@ -219,13 +229,13 @@ function persist(directory: string): void {
  * Writes out the directory of an attempt: the files of the commit, with the unfinished changes of the attempt
  * before it. The record names the new directory only when it is complete and on the disk, and the old one is
  * removed only when the record is on the disk too, so an interruption at any point, also when the computer stops,
- * leaves one complete directory. `left` names the paths left out of what is given now, and not of earlier hand-overs.
+ * leaves one complete directory. `last` is the attempt whose work may be read, if there is one: its processes have
+ * ended. `left` names the paths left out of what is given now, and not of earlier hand-overs.
  */
-function prepare(repository: string, start: string, place: string | null, root: string, directory: string, mayNot: (file: string) => boolean): { given: boolean; left: string[] } {
+function prepare(repository: string, start: string, place: string | null, last: Attempt | null, root: string, directory: string, mayNot: (file: string) => boolean): { given: boolean; left: string[] } {
   exportCommit(repository, start, root, directory);
   let unfinished = { given: false, left: [] as string[] };
   if (place === null) return unfinished;
-  const last = recorded(place);
   if (last !== null && last.start === start) {
     try {
       unfinished = giveBack(repository, start, takeAway(join(place, last.attempt)), directory, mayNot);
@@ -246,19 +256,23 @@ function prepare(repository: string, start: string, place: string | null, root: 
 }
 
 /**
- * Gives the files of an earlier attempt another name before they are read. A process of that attempt that still
- * runs was told the old name, and what it writes there now is not read. An interruption after this loses nothing,
- * because the next hand-over looks for the new name first. Returns where the files are: they keep the old name
- * when another program holds them so they cannot be renamed, and each is then checked as it is read.
+ * Gives the files of an earlier attempt another name before they are read, when its processes have ended. Windows
+ * refuses it while a program has the directory or a file in it open, so files that cannot be renamed may still be
+ * changed: this then fails, and they are not read. An interruption after this loses nothing, because the next
+ * hand-over looks for the new name first. Returns where the files are.
  */
 function takeAway(attempt: string): string {
   const taken = join(attempt, 'taken');
   if (lstatSync(taken, { throwIfNoEntry: false }) !== undefined) return taken;
-  const work = join(attempt, 'work');
-  try {
-    renameSync(work, taken);
-  } catch {
-    return work;
+  for (let tries = 1; ; tries++) {
+    try {
+      renameSync(join(attempt, 'work'), taken);
+      break;
+    } catch (error) {
+      // A virus scanner or an indexer can hold a file for a moment.
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT' || tries === 10) throw error;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
+    }
   }
   persistNames(attempt);
   return taken;
@@ -364,8 +378,9 @@ function giveBack(repository: string, start: string, old: string, directory: str
 type FileRead = { bytes: Buffer; mode: number };
 
 /**
- * Reads a file of unfinished work. A process of the earlier attempt may still change the directory, so no link is
- * followed: after the file is opened, the way to it must be directories and the path must still lead to it.
+ * Reads a file of unfinished work without following a link: after the file is opened, the way to it must be
+ * directories and the path must still lead to it. This does not show whether the file was written to while it was
+ * read. That the processes of the attempt have ended does.
  */
 function readOwn(directory: string, path: string): FileRead {
   const at = join(directory, path);

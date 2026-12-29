@@ -3,10 +3,14 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import fs, { existsSync, mkdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import fs, { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { mock, test } from 'node:test';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
+import { runProgram } from '../src/adapters/process.ts';
 import type { WorkerTask } from '../src/kernel/runner.ts';
 import type { Harness, HarnessRequest } from '../src/runtime/workspace.ts';
 import { removeKept, removeWork, workPlace, writesChange } from '../src/runtime/writing.ts';
@@ -767,6 +771,113 @@ test('WRITE-017: an earlier attempt that still runs cannot write into the one th
   const result = await perform(again, task);
 
   assert.deepEqual(result.files, ['value.txt']);
+});
+
+/** An agent that is a process, as the adapters start it. `beats` are the files its processes count in while they run. */
+function agentProcess(role: 'parent' | 'alone') {
+  const beat = join(mkdtempSync(join(tmpdir(), 'automa-beat-')), 'beat');
+  const beats = role === 'parent' ? [beat, `${beat}-child`] : [beat];
+  const act = ({ directory, root, signal }: HarnessRequest) =>
+    runProgram([process.execPath, fileURLToPath(new URL('./helpers/old-agent.mjs', import.meta.url)), beat, role], { cwd: directory, input: '', signal, attempt: root });
+  const counts = () => beats.map((file) => (existsSync(file) ? readFileSync(file, 'utf8') : ''));
+  const runs = async () => {
+    for (let tries = 0; counts().includes(''); tries++) {
+      assert.ok(tries < 1_000, 'the agent process did not start');
+      await sleep(20);
+    }
+  };
+  return { act, counts, runs };
+}
+
+test('WRITE-017: the process of an earlier attempt and what it started have ended before the work is given back', async () => {
+  for (const how of ['interrupted', 'out of time']) {
+    const { from, perform } = setting();
+    const task = ofRun(taskFor(from));
+    const old = agentProcess('parent');
+    if (how === 'interrupted') {
+      // The runtime that started the process does nothing more, so only the next attempt can end it.
+      interrupted(perform, task, (request) => void old.act(request).catch(() => {}));
+      await old.runs();
+    } else {
+      const timeUp = new AbortController();
+      const late = assert.rejects(perform(agent(old.act), task, timeUp.signal), /was stopped/);
+      await old.runs();
+      timeUp.abort();
+      await late;
+    }
+
+    const again = agent(async ({ directory }) => {
+      const names = ['value.txt', 'parent-open.txt', 'parent-relative.txt', 'child-open.txt', 'child-relative.txt'];
+      const given = names.map((name) => read(directory, name));
+      assert.equal(given[0], 'half\n');
+      const counted = old.counts();
+      await sleep(300);
+      assert.deepEqual(old.counts(), counted, `${how}: a process of the earlier attempt still runs`);
+      assert.deepEqual(names.map((name) => read(directory, name)), given);
+      for (const name of names.slice(1)) rmSync(join(directory, name));
+    });
+    const result = await perform(again, task);
+
+    assert.match(again.requests[0]?.prompt ?? '', /your own unfinished work/);
+    assert.deepEqual(result.files, ['value.txt']);
+  }
+});
+
+test('WRITE-017: work is not continued when it cannot be established that the earlier process has ended', async () => {
+  const { from, perform } = setting();
+  const task = ofRun(taskFor(from));
+  const old = agentProcess('alone');
+  const first = interrupted(perform, task, (request) => void old.act(request).catch(() => {}));
+  await old.runs();
+  const file = join(first.requests[0]?.root ?? '', 'process.json');
+  const { pid } = JSON.parse(readFileSync(file, 'utf8')) as { pid: number };
+  // As when the runtime stopped after it had started the process and before it had recorded which one it was.
+  writeFileSync(file, JSON.stringify({ mark: 'unknown' }));
+
+  try {
+    const again = agent(async ({ directory }) => {
+      const counted = old.counts();
+      await sleep(300);
+      assert.notDeepEqual(old.counts(), counted);
+      assert.equal(read(directory, 'value.txt'), 'ok\n');
+      for (const name of ['alone-open.txt', 'alone-relative.txt']) assert.equal(existsSync(join(directory, name)), false);
+      put(directory, 'value.txt', 'fixed\n');
+    });
+    const result = await perform(again, task);
+
+    assert.doesNotMatch(again.requests[0]?.prompt ?? '', /unfinished work/);
+    assert.deepEqual(result.files, ['value.txt']);
+  } finally {
+    process.kill(pid, 'SIGKILL');
+  }
+});
+
+test('WRITE-017: work that cannot be renamed, because a program still holds it, is not continued', async () => {
+  const { from, perform } = setting();
+  const task = ofRun(taskFor(from));
+  interrupted(perform, task, ({ directory }) => put(directory, 'value.txt', 'half\n'));
+
+  const { renameSync: rename } = fs;
+  let refused = 0;
+  mock.method(fs, 'renameSync', (...args: Parameters<typeof rename>) => {
+    if (!String(args[1]).endsWith('taken')) return rename(...args);
+    refused += 1;
+    throw Object.assign(new Error('EPERM: operation not permitted, rename'), { code: 'EPERM' });
+  });
+  syncBuiltinESMExports();
+  const again = agent(({ directory }) => {
+    assert.equal(read(directory, 'value.txt'), 'ok\n');
+    put(directory, 'value.txt', 'fixed\n');
+  });
+  try {
+    assert.deepEqual((await perform(again, task)).files, ['value.txt']);
+  } finally {
+    mock.restoreAll();
+    syncBuiltinESMExports();
+  }
+
+  assert.ok(refused > 1);
+  assert.doesNotMatch(again.requests[0]?.prompt ?? '', /unfinished work/);
 });
 
 test('WRITE-003: a protected directory protects a hidden file in it too', async () => {

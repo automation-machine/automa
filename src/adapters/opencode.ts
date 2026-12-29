@@ -56,7 +56,7 @@ export function openCode(options: OpenCodeOptions): Harness {
       // the last rule decides. A candidate or a worker could so give the agent a tool that runs commands. The
       // configuration of the project is therefore not read at all, and the agents come from the file the runtime wrote.
       const env = { OPENCODE_DISABLE_PROJECT_CONFIG: '1', OPENCODE_CONFIG: file };
-      const { code, stdout, stderr } = await runProgram([...command, ...args], { cwd: directory, input: prompt, signal, env });
+      const { code, stdout, stderr } = await runProgram([...command, ...args], { cwd: directory, input: prompt, signal, env, ...(write ? { attempt: root } : {}) });
 
       // The output is one JSON object on each line. The answer is the last text.
       let answer: string | null = null;

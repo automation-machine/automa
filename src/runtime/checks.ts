@@ -2,7 +2,7 @@
 // in a directory of its own and runs each command line there, so the result
 // says something about the candidate and nothing about the files a worker
 // left in the working tree. The result is recorded as the command returned it.
-import { spawn, spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -10,6 +10,7 @@ import { z } from 'zod';
 import { limitAwake } from '../kernel/limit.ts';
 import type { Performer } from '../kernel/runner.ts';
 import { git } from './git.ts';
+import { stopTree } from './processes.ts';
 
 /** How much of the end of an output a prompt, a decision request and the event's results hold. */
 const OUTPUT_LIMIT = 4000;
@@ -170,18 +171,4 @@ function withoutHalves(text: string): string {
   const start = /^[\uDC00-\uDFFF]/.test(text) ? 1 : 0;
   const end = /[\uD800-\uDBFF]$/.test(text) ? text.length - 1 : text.length;
   return text.slice(start, end);
-}
-
-/** Stops a command with everything it started. A shell that is stopped alone leaves its children running. */
-function stopTree(pid: number | undefined): void {
-  if (pid === undefined) return;
-  if (process.platform === 'win32') {
-    spawnSync('taskkill', ['/pid', String(pid), '/t', '/f'], { windowsHide: true });
-    return;
-  }
-  try {
-    process.kill(-pid, 'SIGKILL');
-  } catch {
-    // The command ended in the meantime.
-  }
 }
