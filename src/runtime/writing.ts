@@ -8,7 +8,7 @@
 // The directories of a run's workers are kept in a place of the run's own. An
 // attempt that was interrupted or ran out of its time leaves its directory
 // there, and the next attempt is given a new one with those unfinished changes.
-import { closeSync, copyFileSync, existsSync, fsyncSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readlinkSync, renameSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, closeSync, constants, existsSync, fstatSync, fsyncSync,lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readlinkSync, renameSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join } from 'node:path';
 import type { Usage } from '../kernel/flow.ts';
@@ -50,7 +50,7 @@ export function writesChange(repository: string, harness: Harness): Worker {
 
     // A task that belongs to no run has no later attempt that could be given its work.
     const place = workPlace(task.run);
-    if (place !== null) mkdirSync(place, { recursive: true, mode: 0o700 });
+    if (place !== null) persistWayTo(place, mkdirSync(place, { recursive: true, mode: 0o700 }));
     const root = mkdtempSync(place === null ? join(tmpdir(), 'automa-worker-') : join(place, ATTEMPT));
     try {
       const directory = join(root, 'work');
@@ -142,7 +142,23 @@ function dataDirectory(): string {
 /** Removes what was kept for a run. It fails while another program holds the files, and can then be done again. */
 export function removeKept(run: string): void {
   const place = workPlace(run);
-  if (place !== null) rmSync(place, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  if (place === null) return;
+  rmSync(place, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  // The removal is on the disk before the run is recorded as ended.
+  if (existsSync(dirname(place))) persistNames(dirname(place));
+}
+
+/**
+ * Writes through to the disk the names that lead to the place of a run, so a power loss does not take the place
+ * with all it holds. `made` is the highest directory that had to be made for it.
+ */
+function persistWayTo(place: string, made: string | undefined): void {
+  const data = dirname(dirname(dirname(place)));
+  const top = made !== undefined && made.length <= data.length ? dirname(made) : data;
+  for (let at = dirname(place); ; at = dirname(at)) {
+    persistNames(at);
+    if (at === top || at === dirname(at)) return;
+  }
 }
 
 /** Removes the directory of an attempt if it can. What another program holds is removed when the run ends. */
@@ -212,7 +228,7 @@ function prepare(repository: string, start: string, place: string | null, root: 
   const last = recorded(place);
   if (last !== null && last.start === start) {
     try {
-      unfinished = giveBack(repository, start, join(place, last.attempt, 'work'), directory, mayNot);
+      unfinished = giveBack(repository, start, takeAway(join(place, last.attempt)), directory, mayNot);
     } catch {
       // Work that cannot be read is not continued, and nothing of it stays in the new directory.
       rmSync(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
@@ -227,6 +243,25 @@ function prepare(repository: string, start: string, place: string | null, root: 
   persistNames(place);
   for (const name of readdirSync(place)) if (name.startsWith(ATTEMPT) && name !== record.attempt) discard(join(place, name));
   return unfinished;
+}
+
+/**
+ * Gives the files of an earlier attempt another name before they are read. A process of that attempt that still
+ * runs was told the old name, and what it writes there now is not read. An interruption after this loses nothing,
+ * because the next hand-over looks for the new name first. Returns where the files are: they keep the old name
+ * when another program holds them so they cannot be renamed, and each is then checked as it is read.
+ */
+function takeAway(attempt: string): string {
+  const taken = join(attempt, 'taken');
+  if (lstatSync(taken, { throwIfNoEntry: false }) !== undefined) return taken;
+  const work = join(attempt, 'work');
+  try {
+    renameSync(work, taken);
+  } catch {
+    return work;
+  }
+  persistNames(attempt);
+  return taken;
 }
 
 type Contents = { files: Set<string>; links: Set<string>; directories: Set<string>; repositories: Set<string> };
@@ -277,23 +312,30 @@ function giveBack(repository: string, start: string, old: string, directory: str
       same = found.links.has(path) && readlinkSync(join(old, path)) === readlinkSync(join(directory, path));
     } else {
       // A system without symbolic links has a file that names the target.
-      same = found.files.has(path) && sameFile(join(old, path), join(directory, path));
+      same = found.files.has(path) && holds(readOwn(old, path), join(directory, path));
     }
     if (!same) left.add(path);
   }
 
-  // What the commit has at and under these paths stays.
-  const stays = new Set(held.keys());
+  // What the commit has at and under these paths stays. Some file systems read other capitals and small letters as
+  // the same path, so a new link, a new repository and an altered one are looked for in any of them.
+  const anyCapitals = new Set([...left, ...[...held].filter(([, mode]) => mode === GITLINK).map(([path]) => path)].map((path) => path.toLowerCase()));
   for (const path of [...found.links, ...found.repositories]) {
     if (within(path, held)) continue;
-    stays.add(path);
+    anyCapitals.add(path.toLowerCase());
     left.add(path);
   }
+  const stays = (path: string): boolean => {
+    if (within(path, held)) return true;
+    if (!within(path.toLowerCase(), anyCapitals)) return false;
+    left.add(path);
+    return true;
+  };
 
   // Removals come first: a file may have made way for a directory, or have a new name in other capitals.
   const tracked = git(repository, ['ls-tree', '-r', '-z', '--name-only', start]).split('\0').filter(Boolean);
   for (const path of tracked) {
-    if (found.files.has(path) || within(path, stays)) continue;
+    if (found.files.has(path) || stays(path)) continue;
     if (mayNot(path)) {
       left.add(path);
       continue;
@@ -304,26 +346,50 @@ function giveBack(repository: string, start: string, old: string, directory: str
   }
 
   for (const path of found.files) {
-    if (within(path, stays) || sameFile(join(old, path), join(directory, path))) continue;
+    if (stays(path)) continue;
+    // Read once: what is compared is what is written.
+    const file = readOwn(old, path);
+    if (holds(file, join(directory, path))) continue;
     if (mayNot(path) || !makeRoom(directory, path)) {
       left.add(path);
       continue;
     }
-    copyFileSync(join(old, path), join(directory, path));
+    writeFileSync(join(directory, path), file.bytes);
+    chmodSync(join(directory, path), file.mode & 0o777);
     given = true;
   }
   return { given, left: [...left].sort() };
 }
 
-/** Says whether two paths are files with the same bytes that may be run alike. The second may be something else, or missing. */
-function sameFile(one: string, other: string): boolean {
-  let found;
+type FileRead = { bytes: Buffer; mode: number };
+
+/**
+ * Reads a file of unfinished work. A process of the earlier attempt may still change the directory, so no link is
+ * followed: after the file is opened, the way to it must be directories and the path must still lead to it.
+ */
+function readOwn(directory: string, path: string): FileRead {
+  const at = join(directory, path);
+  // A system that lacks one of the flags has no constant for it. A pipe put in the place of a file must not block.
+  const file = openSync(at, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
   try {
-    found = lstatSync(other);
-  } catch {
-    return false;
+    const opened = fstatSync(file, { bigint: true });
+    let way = directory;
+    for (const part of ['', ...path.split('/').slice(0, -1)]) {
+      way = join(way, part);
+      if (!lstatSync(way).isDirectory()) throw new Error(`The way to ${path} is not made of directories`);
+    }
+    const found = lstatSync(at, { bigint: true });
+    if (!found.isFile() || found.ino !== opened.ino) throw new Error(`${path} changed while it was read`);
+    return { bytes: readFileSync(file), mode: Number(opened.mode) };
+  } finally {
+    closeSync(file);
   }
-  return found.isFile() && (found.mode & 0o111) === (lstatSync(one).mode & 0o111) && readFileSync(one).equals(readFileSync(other));
+}
+
+/** Says whether a path is a file with these bytes that may be run alike. It may be something else, or missing. */
+function holds(file: FileRead, path: string): boolean {
+  const found = lstatSync(path, { throwIfNoEntry: false });
+  return found?.isFile() === true && (found.mode & 0o111) === (file.mode & 0o111) && file.bytes.equals(readFileSync(path));
 }
 
 /** Makes the directories a file needs, without going through a link. False when something else is in the way. */

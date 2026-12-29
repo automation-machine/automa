@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import fs, { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import fs, { existsSync, mkdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import { dirname, join } from 'node:path';
 import { mock, test } from 'node:test';
@@ -544,12 +544,135 @@ test('WRITE-016: an attempt is on the disk before it is recorded, and recorded t
   const removedAt = events.indexOf(`remove ${first.requests[0]?.root}`);
   assert.ok(recordedAt >= 0 && removedAt > recordedAt);
   // Windows cannot write out a directory by itself.
-  const directories = process.platform === 'win32' ? [] : [directory, join(directory, 'src'), dirname(directory), place];
+  // The names that lead to the place of the run are written out too.
+  const way = [dirname(place), dirname(dirname(place)), dirname(dirname(dirname(place)))];
+  const directories = process.platform === 'win32' ? [] : [directory, join(directory, 'src'), dirname(directory), place, ...way];
   for (const path of [join(directory, 'value.txt'), join(directory, 'check.mjs'), join(directory, 'src/new.txt'), ...directories]) {
     const syncedAt = events.indexOf(`sync ${path}`);
     assert.ok(syncedAt >= 0 && syncedAt < recordedAt, path);
   }
   if (process.platform !== 'win32') assert.ok(events.slice(recordedAt, removedAt).includes(`sync ${place}`));
+});
+
+test('WRITE-013: a link or a repository in other capitals does not take the files of the commit with it', async () => {
+  const { repository, perform } = setting();
+  repository.write('dir/a.txt', 'a\n');
+  const from = repository.commit('Add a directory');
+  const outside = newRepository();
+  for (const make of [
+    (directory: string) => symlinkSync(outside.directory, join(directory, 'DIR'), 'junction'),
+    (directory: string) => put(directory, 'DIR/.git/HEAD', 'ref: refs/heads/main\n'),
+  ]) {
+    const task = ofRun(taskFor(from));
+    interrupted(perform, task, ({ directory }) => {
+      put(directory, 'value.txt', 'fixed\n');
+      rmSync(join(directory, 'dir'), { recursive: true });
+      make(directory);
+    });
+
+    const again = agent(({ directory }) => assert.equal(read(directory, 'dir/a.txt'), 'a\n'));
+    const result = await perform(again, task);
+
+    assert.deepEqual(result.files, ['value.txt']);
+    const prompt = again.requests[0]?.prompt ?? '';
+    for (const path of ['DIR', 'dir/a.txt']) assert.ok(prompt.includes(`"${path}"`), path);
+  }
+});
+
+/** Does something just before the runtime first opens a file, as a process that runs beside it could. */
+async function beforeOpening<T>(path: string, act: () => void, run: () => Promise<T>): Promise<T> {
+  const { openSync } = fs;
+  let done = false;
+  mock.method(fs, 'openSync', (...args: Parameters<typeof openSync>) => {
+    if (!done && String(args[0]) === path) {
+      done = true;
+      act();
+    }
+    return openSync(...args);
+  });
+  syncBuiltinESMExports();
+  try {
+    const result = await run();
+    assert.equal(done, true, path);
+    return result;
+  } finally {
+    mock.restoreAll();
+    syncBuiltinESMExports();
+  }
+}
+
+test('WRITE-013: a directory that becomes a link while the work is given back is not read through', async () => {
+  const { from, perform } = setting();
+  const task = ofRun(taskFor(from));
+  const first = interrupted(perform, task, ({ directory }) => put(directory, 'src/new.txt', 'new\n'));
+  const taken = join(first.requests[0]?.root ?? '', 'taken');
+  const outside = newRepository();
+  outside.write('new.txt', 'outside the directory\n');
+
+  const again = agent(({ directory }) => {
+    assert.equal(existsSync(join(directory, 'src/new.txt')), false);
+    put(directory, 'value.txt', 'fixed\n');
+  });
+  const swap = () => {
+    renameSync(join(taken, 'src'), join(taken, 'moved'));
+    symlinkSync(outside.directory, join(taken, 'src'), 'junction');
+  };
+  const result = await beforeOpening(join(taken, 'src', 'new.txt'), swap, () => perform(again, task));
+
+  assert.deepEqual(result.files, ['value.txt']);
+  assert.equal(read(outside.directory, 'new.txt'), 'outside the directory\n');
+});
+
+test('WRITE-017: what an earlier attempt writes while its work is handed over does not reach the new one', async () => {
+  const { from, perform } = setting();
+  const task = ofRun(taskFor(from));
+  const first = interrupted(perform, task, ({ directory }) => put(directory, 'value.txt', 'half\n'));
+  const old = first.requests[0]?.directory ?? '';
+  const taken = join(first.requests[0]?.root ?? '', 'taken');
+
+  const again = agent(({ directory }) => {
+    assert.equal(read(directory, 'value.txt'), 'half\n');
+    assert.equal(existsSync(join(directory, 'late.txt')), false);
+  });
+  const write = () => {
+    put(old, 'value.txt', 'written by the old process\n');
+    put(old, 'late.txt', 'late\n');
+  };
+  const result = await beforeOpening(join(taken, 'value.txt'), write, () => perform(again, task));
+
+  assert.deepEqual(result.files, ['value.txt']);
+});
+
+test('WRITE-011: work is continued when the process stopped during an earlier hand-over', async () => {
+  const { from, perform } = setting();
+  const task = ofRun(taskFor(from));
+  const first = interrupted(perform, task, ({ directory }) => put(directory, 'value.txt', 'half\n'));
+  // The hand-over had renamed the files and had not yet recorded a new attempt.
+  const root = first.requests[0]?.root ?? '';
+  renameSync(join(root, 'work'), join(root, 'taken'));
+
+  const again = agent(({ directory }) => assert.equal(read(directory, 'value.txt'), 'half\n'));
+
+  assert.deepEqual((await perform(again, task)).files, ['value.txt']);
+});
+
+test('WRITE-015: the removal of what was kept is written through to the disk', async (context) => {
+  if (process.platform === 'win32') return context.skip('Windows cannot write out a directory by itself');
+  const { from, perform } = setting();
+  const task = ofRun(taskFor(from));
+  interrupted(perform, task, () => {});
+  const parent = dirname(workPlace(task.run) ?? '');
+
+  const opened = mock.method(fs, 'openSync');
+  syncBuiltinESMExports();
+  try {
+    removeKept(task.run ?? '');
+  } finally {
+    const paths = opened.mock.calls.map((call) => String(call.arguments[0]));
+    mock.restoreAll();
+    syncBuiltinESMExports();
+    assert.ok(paths.includes(parent));
+  }
 });
 
 test('WRITE-014: unfinished work is not on the branch of the change', async () => {
