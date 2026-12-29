@@ -459,6 +459,43 @@ test('WRITE-013: a protected file in unfinished work is given back as the commit
   for (const path of ['docs/specs/export.md', 'docs/specs/new.md', '.automa/runs/made-up.jsonl', POLICY_FILE]) assert.ok(prompt.includes(`"${path}"`), path);
 });
 
+test('WRITE-013: a directory in the place of a protected file is left out, and the other changes are kept', async () => {
+  const { from, perform } = setting();
+  const task = ofRun(taskFor(from));
+  interrupted(perform, task, ({ directory }) => {
+    put(directory, 'value.txt', 'fixed\n');
+    rmSync(join(directory, 'docs/specs/export.md'));
+    put(directory, 'docs/specs/export.md/inside.txt', 'inside\n');
+  });
+
+  // Linux and macOS refuse to look for a path under a file. Windows says that it is missing, so it is made to refuse too.
+  const { lstatSync } = fs;
+  mock.method(fs, 'lstatSync', (...args: Parameters<typeof lstatSync>) => {
+    const found = lstatSync(...args);
+    if (found !== undefined) return found;
+    let at = dirname(String(args[0]));
+    while (!existsSync(at) && at !== dirname(at)) at = dirname(at);
+    if (fs.statSync(at).isFile()) throw Object.assign(new Error(`ENOTDIR: not a directory, lstat '${String(args[0])}'`), { code: 'ENOTDIR' });
+    return found;
+  });
+  syncBuiltinESMExports();
+  const again = agent(({ directory }) => {
+    assert.equal(read(directory, 'value.txt'), 'fixed\n');
+    assert.equal(read(directory, 'docs/specs/export.md'), '# Export\n');
+  });
+  let result: { files: string[] };
+  try {
+    result = await perform(again, task);
+  } finally {
+    mock.restoreAll();
+    syncBuiltinESMExports();
+  }
+
+  assert.deepEqual(result.files, ['value.txt']);
+  const prompt = again.requests[0]?.prompt ?? '';
+  for (const path of ['docs/specs/export.md', 'docs/specs/export.md/inside.txt']) assert.ok(prompt.includes(`"${path}"`), path);
+});
+
 test('WRITE-013: links and inner repositories in unfinished work are left out, and nothing is reached through them', async () => {
   const { repository, perform } = setting();
   const target = execFileSync('git', ['hash-object', '-w', '--stdin'], { cwd: repository.directory, input: 'value.txt', encoding: 'utf8' }).trim();

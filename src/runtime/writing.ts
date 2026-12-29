@@ -9,7 +9,8 @@
 // attempt that was interrupted or ran out of its time leaves its directory
 // there, and the next attempt is given a new one with those unfinished changes.
 // The processes of the earlier attempt are ended before its files are read.
-import { chmodSync, closeSync, constants, existsSync, fstatSync, fsyncSync,lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readlinkSync, renameSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, closeSync, constants, existsSync, fstatSync, fsyncSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readlinkSync, renameSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
+import type { Stats } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join } from 'node:path';
 import type { Usage } from '../kernel/flow.ts';
@@ -409,7 +410,13 @@ function readOwn(directory: string, path: string): FileRead {
 
 /** Says whether a path is a file with these bytes that may be run alike. It may be something else, or missing. */
 function holds(file: FileRead, path: string): boolean {
-  const found = lstatSync(path, { throwIfNoEntry: false });
+  let found: Stats | undefined;
+  try {
+    found = lstatSync(path, { throwIfNoEntry: false });
+  } catch (error) {
+    // Linux and macOS say this, and not that the path is missing, when a directory it would lie in is a file.
+    if ((error as NodeJS.ErrnoException).code !== 'ENOTDIR') throw error;
+  }
   return found?.isFile() === true && (found.mode & 0o111) === (file.mode & 0o111) && file.bytes.equals(readFileSync(path));
 }
 

@@ -208,7 +208,8 @@ The log is the record of the run: the plan, who decided what and from which evid
 - It is not installed as a package. You run it from a clone.
 - It does not commit the log of the run or push.
 - It does not notify you when a run waits for your answer.
-- It does not take up an implementation that was interrupted where it stopped. `automa resume` starts that step again.
+- It does not continue the conversation of an agent that was interrupted. The implementer gets its unfinished files back with `automa resume`, or in the next round after a time-out, and goes on from them.
+- It does not remove the unfinished files of a run that is never taken up again. They stay among your application data, outside the repository. [Unfinished work](../docs/change-flow.md#unfinished-work) says where.
 - It does not remove the temporary checkout of the checks when a run is interrupted during them. Remove the `automa-checks-*` directory in the temporary directory of the computer, and then run `git worktree prune`.
 - It does not isolate the checks or the agents from the rest of the computer. A container around them is recommended as an extra safety.
 
