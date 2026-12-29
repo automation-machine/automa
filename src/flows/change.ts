@@ -409,7 +409,7 @@ function acceptanceRequest(context: Context): DecisionRequest {
     recommendation:
       faults.length > 0
         ? { option: 'change', reason: `${several ? 'The reviews report' : 'The review reports'} faults that are not corrected.` }
-        : { option: 'accept', reason: `Every check passed, every new and reworded criterion has a test, and${several ? 'the reviews report' : 'the review reports'} no fault.` },
+        : { option: 'accept', reason: `Every check passed, every new and reworded criterion has a test, and ${several ? 'the reviews report' : 'the review reports'} no fault.` },
     binding: { content: verified?.content ?? '', policyVersion: context.policyVersion, plan: hashOf(context.plan) },
     mode: context.policy.acceptance.mode,
     judges: judgesOf(context.policy.acceptance.judges, reserved),

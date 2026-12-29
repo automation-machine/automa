@@ -1240,3 +1240,14 @@ test('CHANGE-019: a log whose change was brought up to date from another commit 
 
   assert.equal(problems.some((each) => each.endsWith('the candidate that was brought up to date does not come from the candidate that was verified before')), true, problems.join('; '));
 });
+
+test('the reason to accept a result without faults is a whole sentence', async () => {
+  const scene = changeScene({ policy: { acceptance: { mode: 'ask', judges: ['person'] } } });
+  await approved(scene);
+  await scene.steps({ implementer: [goodWork], reviewer: [fine] });
+
+  assert.deepEqual(pendingDecision(scene.run)?.recommendation, {
+    option: 'accept',
+    reason: 'Every check passed, every new and reworded criterion has a test, and the review reports no fault.',
+  });
+});

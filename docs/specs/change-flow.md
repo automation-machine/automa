@@ -34,7 +34,7 @@ Given a judge who asked for another plan, when the new plan is proposed, then th
 
 ### CHANGE-008: Only the runtime writes a spec
 
-Given an approved plan, when the work starts, then the runtime has written the new criteria into the specs on the branch of the change. A worker that changes a spec has failed its task, is told why, and nothing of that attempt is committed.
+Given an approved plan, when the work starts, then the runtime has written the criteria the plan adds into the specs on the branch of the change, together with what the plan rewords and retires there (CHANGE-055). A worker that changes a spec has failed its task, is told why, and nothing of that attempt is committed.
 
 ### CHANGE-009: The setup changes only when the plan says so, and a person then accepts
 
@@ -102,7 +102,7 @@ Given a policy that names one review, when the checks have passed on a candidate
 
 ### CHANGE-025: A plan review gives a verdict for each criterion of the plan
 
-Given a plan review, when it is answered, then the answer holds exactly one verdict for each acceptance criterion the approved plan added: shown, not shown or not verified, each with a reason. An answer that lacks a criterion, has one twice or names one the plan did not add is not a valid review, and the reviewer is asked again with what was wrong with its answer, within the rounds the policy allows.
+Given a plan review, when it is answered, then the answer holds exactly one verdict for each acceptance criterion the approved plan added: shown, not shown or not verified, each with a reason. An answer that lacks a criterion, has one twice or names one the plan neither added nor reworded (CHANGE-059) is not a valid review, and the reviewer is asked again with what was wrong with its answer, within the rounds the policy allows.
 
 ### CHANGE-026: A criterion that is not shown is a fault
 
