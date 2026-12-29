@@ -1,7 +1,7 @@
 // The change flow with simulated workers: the hard cases of docs/change-flow.md.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -16,6 +16,7 @@ import { runSteps } from '../src/kernel/runner.ts';
 import { performers } from '../src/runtime/performers.ts';
 import { newRunLog } from '../src/runtime/runs.ts';
 import { checkIntegration } from '../src/runtime/integration.ts';
+import { workPlace } from '../src/runtime/writing.ts';
 import { ada, changePolicy, changeScene, faulty, fine, goodWork, plan } from './helpers/change-scene.ts';
 import type { Edit } from './helpers/change-scene.ts';
 import { eventsIn, typesIn } from './helpers/scene.ts';
@@ -249,6 +250,66 @@ test('CHANGE-011: a failing check sends the work back with its output, and the r
   assert.deepEqual(scene.tasks.map((task) => task.role), ['planner', 'implementer', 'implementer']);
   assert.equal(scene.has(`refs/heads/${scene.branch}`), false);
   assert.equal(scene.repository.git('rev-parse', 'main'), scene.base);
+});
+
+test('WRITE-011: in its next round an implementer that ran out of time goes on from its work, which is not on the branch before', async () => {
+  const scene = changeScene({ policy: { workTimeoutMs: 500 } });
+  await approved(scene);
+  const hangs: Edit = (put) => {
+    put('export.mjs', 'export const lines = [];\n');
+    return new Promise<void>(() => {});
+  };
+  const goesOn: Edit = (put, directory) => {
+    assert.equal(readFileSync(join(directory, 'export.mjs'), 'utf8'), 'export const lines = [];\n');
+    // WRITE-014: the branch holds the specs and nothing of the unfinished work.
+    assert.equal(scene.repository.git('log', '-1', '--format=%s', scene.branch), 'Specify: Export an empty month');
+    put('test/empty-month.test.mjs', '// EXPORT-002\n');
+  };
+
+  await scene.steps({ implementer: [hangs, goesOn], reviewer: [fine] });
+
+  assert.equal(scene.run.snapshot().value, 'integrated');
+  assert.deepEqual(scene.repository.git('log', '--format=%s', `${scene.base}..main`).split('\n'), ['Export an empty month', 'Specify: Export an empty month']);
+  assert.equal(scene.repository.git('show', 'main:export.mjs'), 'export const lines = [];');
+  assert.equal(existsSync(workPlace(scene.run.id) ?? ''), false);
+});
+
+test('WRITE-015: nothing that was kept for a run is left when it is integrated, rejected or stopped, also after it was taken up', async () => {
+  /** Puts something among what is kept for a run, as a directory that could not be removed would be. */
+  const keep = (run: string) => {
+    const directory = join(workPlace(run) ?? '', 'attempt-left', 'work');
+    mkdirSync(directory, { recursive: true });
+    writeFileSync(join(directory, 'file.txt'), 'kept\n');
+    return workPlace(run) ?? '';
+  };
+  const other = keep('another-run');
+
+  const integrated = changeScene({ policy: { acceptance: { mode: 'ask', judges: ['person'] } } });
+  await approved(integrated);
+  await integrated.steps({ implementer: [goodWork], reviewer: [fine] });
+  const first = keep(integrated.run.id);
+  answerDecision(integrated.run, ada('accept'));
+  // Taken up by another process before the end of the run, with part of what was kept already removed.
+  rmSync(join(first, 'attempt-left', 'work', 'file.txt'));
+  integrated.restart();
+  await integrated.steps();
+  assert.equal(integrated.run.snapshot().value, 'integrated');
+
+  const rejected = changeScene();
+  await rejected.steps({ planner: [plan()] });
+  const second = keep(rejected.run.id);
+  answerDecision(rejected.run, ada('reject'));
+  await rejected.steps();
+  assert.equal(rejected.run.snapshot().value, 'rejected');
+
+  const stopped = changeScene({ policy: { attempts: 1 } });
+  await approved(stopped);
+  const third = keep(stopped.run.id);
+  await stopped.steps({ implementer: [() => {}] });
+  assert.equal(stopped.run.snapshot().value, 'stopped');
+
+  for (const place of [first, second, third]) assert.equal(existsSync(place), false);
+  assert.equal(existsSync(other), true);
 });
 
 test('CHANGE-012: the workers correct faults between themselves, and a judge sees the result when the reviewer has none left', async () => {

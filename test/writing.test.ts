@@ -2,12 +2,13 @@
 // what reaches the repository and what does not; they need no model.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import type { WorkerTask } from '../src/kernel/runner.ts';
 import type { Harness, HarnessRequest } from '../src/runtime/workspace.ts';
-import { removeWork, writesChange } from '../src/runtime/writing.ts';
+import { removeKept, removeWork, workPlace, writesChange } from '../src/runtime/writing.ts';
 import { newRepository, POLICY_FILE } from './helpers/repository.ts';
 
 const BRANCH = 'automa/change-1';
@@ -42,6 +43,25 @@ function taskFor(from: string, inputs: Record<string, unknown> = {}, permissions
     form: { type: 'object' },
   };
 }
+
+/** The task as a run gives it, so its unfinished work can be kept. */
+const ofRun = (task: WorkerTask, run: string = randomUUID()): WorkerTask => ({ ...task, run });
+
+/**
+ * Gives a task to an agent that does some work and never answers, as when the process that runs it stops. Nothing
+ * of the runtime runs after that, so its directory is left as it is.
+ */
+function interrupted(perform: (harness: Harness, task: WorkerTask) => Promise<unknown>, task: WorkerTask, act: (request: HarnessRequest) => void) {
+  const harness = agent((request) => {
+    act(request);
+    return new Promise(() => {});
+  });
+  void perform(harness, task);
+  assert.equal(harness.requests.length, 1);
+  return harness;
+}
+
+const read = (directory: string, path: string) => readFileSync(join(directory, path), 'utf8');
 
 function setting() {
   const repository = newRepository();
@@ -161,28 +181,37 @@ test('WRITE-005: a worker that changes nothing has failed, whatever it answers',
   assert.equal(branch(), null);
 });
 
-test('WRITE-006: work that was not finished is discarded, and the next attempt starts from the same commit', async () => {
+test('WRITE-006: the work of an attempt that failed is discarded, and the next attempt starts from the same commit', async () => {
   const { repository, from, perform, branch } = setting();
-  const stopped = new AbortController();
-  const crashing = agent(({ directory }) => {
-    put(directory, 'value.txt', 'half\n');
-    throw new Error('The harness could not reach its model');
-  });
-  const late = agent(({ directory }) => {
-    put(directory, 'value.txt', 'too late\n');
-    stopped.abort();
-  });
+  const task = ofRun(taskFor(from));
+  const failing = [
+    agent(({ directory }) => {
+      put(directory, 'value.txt', 'half\n');
+      throw new Error('The harness could not reach its model');
+    }),
+    agent(({ directory }) => {
+      put(directory, 'value.txt', 'half\n');
+      return 'not an object';
+    }),
+    agent(({ directory }) => {
+      put(directory, 'value.txt', 'half\n');
+      put(directory, 'docs/specs/export.md', 'loosened\n');
+    }),
+  ];
 
-  await assert.rejects(perform(crashing), /could not reach its model/);
-  await assert.rejects(perform(late, taskFor(from), stopped.signal), /was stopped before it was done/);
+  for (const harness of failing) {
+    await assert.rejects(perform(harness, task));
+    assert.doesNotMatch(harness.requests[0]?.prompt ?? '', /unfinished work/);
+  }
   assert.equal(branch(), null);
 
   const again = agent(({ directory }) => {
     assert.equal(readFileSync(join(directory, 'value.txt'), 'utf8'), 'ok\n');
     put(directory, 'value.txt', 'fixed\n');
   });
-  const result = await perform(again);
+  const result = await perform(again, task);
   assert.equal(repository.git('rev-parse', `${result.commit}^`), from);
+  assert.deepEqual(result.files, ['value.txt']);
 });
 
 test('WRITE-006: a commit of an attempt that was never recorded is replaced by the next attempt', async () => {
@@ -331,6 +360,225 @@ test('SUGGEST-012: a worker that writes is given the suggestions made before, an
 
   await assert.rejects(perform(harness, asked), /says that a suggestion repeats "abcdef12:3\.1", which no earlier suggestion is named/);
   assert.match(harness.requests[0]?.prompt ?? '', /The suggestions made before, with how often each was made and what was decided\./);
+});
+
+test('WRITE-001: a worker that continues has the unfinished work outside the repository, and the working tree of the user is left as it is', async () => {
+  const { repository, from, perform } = setting();
+  repository.write('value.txt', 'my own unfinished work\n');
+  const task = ofRun(taskFor(from));
+  interrupted(perform, task, ({ directory }) => put(directory, 'value.txt', 'half\n'));
+
+  const again = agent(({ directory }) => {
+    assert.equal(read(directory, 'value.txt'), 'half\n');
+    assert.equal(existsSync(join(directory, '.git')), false);
+    put(directory, 'value.txt', 'fixed\n');
+  });
+  await perform(again, task);
+
+  assert.equal(again.requests[0]?.directory.startsWith(repository.directory), false);
+  assert.equal(read(repository.directory, 'value.txt'), 'my own unfinished work\n');
+  assert.equal(repository.git('rev-parse', 'HEAD'), from);
+  assert.equal(repository.git('status', '--porcelain'), 'M value.txt');
+});
+
+test('WRITE-005: a worker that continues and finds nothing left to change has not failed', async () => {
+  const { from, perform } = setting();
+  const task = ofRun(taskFor(from));
+  interrupted(perform, task, ({ directory }) => put(directory, 'value.txt', 'fixed\n'));
+
+  const result = await perform(agent(() => {}), task);
+
+  assert.deepEqual(result.files, ['value.txt']);
+});
+
+test('WRITE-011: work that was interrupted or ran out of time is continued, more than once, and becomes one commit', async () => {
+  const { repository, from, perform } = setting();
+  const task = ofRun(taskFor(from));
+  interrupted(perform, task, ({ directory }) => {
+    put(directory, 'value.txt', 'half\n');
+    rmSync(join(directory, 'check.mjs'));
+  });
+  const timeUp = new AbortController();
+  const late = agent(({ directory }) => {
+    put(directory, 'src/new.txt', 'new\n');
+    timeUp.abort();
+  });
+  await assert.rejects(perform(late, task, timeUp.signal), /was stopped before it was done/);
+
+  const last = agent(({ directory }) => {
+    assert.equal(read(directory, 'value.txt'), 'half\n');
+    assert.equal(read(directory, 'src/new.txt'), 'new\n');
+    assert.equal(existsSync(join(directory, 'check.mjs')), false);
+    put(directory, 'value.txt', 'fixed\n');
+  });
+  const result = await perform(last, task);
+
+  assert.deepEqual(result.files, ['check.mjs', 'src/new.txt', 'value.txt']);
+  assert.equal(repository.git('rev-parse', `${result.commit}^`), from);
+});
+
+test('WRITE-012: a worker is told that it continues its own work only when it is given some', async () => {
+  const { from, perform } = setting();
+  const task = ofRun(taskFor(from));
+  const first = interrupted(perform, task, () => {});
+  const second = interrupted(perform, task, ({ directory }) => put(directory, 'value.txt', 'half\n'));
+  const third = agent(() => {});
+  await perform(third, task);
+
+  for (const harness of [first, second]) assert.doesNotMatch(harness.requests[0]?.prompt ?? '', /unfinished work/);
+  assert.match(third.requests[0]?.prompt ?? '', /your own unfinished work from an earlier attempt at this task\. Go on from there\. A file may have been left half written\./);
+});
+
+test('WRITE-013: a protected file in unfinished work is given back as the commit has it, and the worker is told', async () => {
+  const { repository, from, perform } = setting();
+  const task = ofRun(taskFor(from));
+  interrupted(perform, task, ({ directory }) => {
+    put(directory, 'value.txt', 'fixed\n');
+    put(directory, 'docs/specs/export.md', 'loosened\n');
+    put(directory, 'docs/specs/new.md', 'added\n');
+    put(directory, '.automa/runs/made-up.jsonl', '{}\n');
+    rmSync(join(directory, POLICY_FILE));
+  });
+
+  const again = agent(({ directory }) => {
+    assert.equal(read(directory, 'value.txt'), 'fixed\n');
+    assert.equal(read(directory, 'docs/specs/export.md'), '# Export\n');
+    assert.equal(existsSync(join(directory, 'docs/specs/new.md')), false);
+    assert.equal(existsSync(join(directory, '.automa/runs/made-up.jsonl')), false);
+    assert.equal(read(directory, POLICY_FILE), read(repository.directory, POLICY_FILE));
+  });
+  const result = await perform(again, task);
+
+  assert.deepEqual(result.files, ['value.txt']);
+  const prompt = again.requests[0]?.prompt ?? '';
+  for (const path of ['docs/specs/export.md', 'docs/specs/new.md', '.automa/runs/made-up.jsonl', POLICY_FILE]) assert.ok(prompt.includes(`"${path}"`), path);
+});
+
+test('WRITE-013: links and inner repositories in unfinished work are left out, and nothing is reached through them', async () => {
+  const { repository, perform } = setting();
+  const target = execFileSync('git', ['hash-object', '-w', '--stdin'], { cwd: repository.directory, input: 'value.txt', encoding: 'utf8' }).trim();
+  repository.git('update-index', '--add', '--cacheinfo', `160000,1234567890123456789012345678901234567890,vendor/lib`);
+  repository.git('update-index', '--add', '--cacheinfo', `120000,${target},link.txt`);
+  repository.git('commit', '--quiet', '--message', 'Add a submodule and a link');
+  const from = repository.git('rev-parse', 'HEAD');
+  const outside = newRepository();
+  const task = ofRun(taskFor(from));
+  interrupted(perform, task, ({ directory }) => {
+    put(directory, 'value.txt', 'fixed\n');
+    rmSync(join(directory, 'link.txt'));
+    put(directory, 'vendor/lib/file.txt', 'inside\n');
+    put(directory, 'inner/.git/HEAD', 'ref: refs/heads/main\n');
+    put(directory, 'inner/file.txt', 'inside\n');
+    // A junction on Windows, and a symbolic link elsewhere.
+    symlinkSync(outside.directory, join(directory, 'linked'), 'junction');
+  });
+
+  const again = agent(({ directory }) => {
+    assert.equal(existsSync(join(directory, 'link.txt')), true);
+    assert.equal(existsSync(join(directory, 'vendor/lib/file.txt')), false);
+    assert.equal(existsSync(join(directory, 'inner')), false);
+    assert.equal(existsSync(join(directory, 'linked')), false);
+  });
+  const result = await perform(again, task);
+
+  assert.deepEqual(result.files, ['value.txt']);
+  const prompt = again.requests[0]?.prompt ?? '';
+  for (const path of ['link.txt', 'vendor/lib', 'inner', 'linked']) assert.ok(prompt.includes(`"${path}"`), path);
+  assert.equal(read(outside.directory, 'value.txt'), 'ok\n');
+});
+
+test('WRITE-014: unfinished work is not on the branch of the change', async () => {
+  const { from, perform, branch } = setting();
+  const task = ofRun(taskFor(from));
+  interrupted(perform, task, ({ directory }) => put(directory, 'value.txt', 'half\n'));
+  assert.equal(branch(), null);
+
+  const timeUp = new AbortController();
+  await assert.rejects(perform(agent(() => timeUp.abort()), task, timeUp.signal));
+  assert.equal(branch(), null);
+});
+
+test('WRITE-007: the directory of an interrupted attempt is gone when a later attempt has ended', async () => {
+  for (const fails of [false, true]) {
+    const { from, perform } = setting();
+    const task = ofRun(taskFor(from));
+    const first = interrupted(perform, task, ({ directory }) => put(directory, 'value.txt', 'half\n'));
+    assert.equal(existsSync(first.requests[0]?.directory ?? ''), true);
+
+    const later = agent(() => {
+      if (fails) throw new Error('It failed');
+    });
+    await perform(later, task).catch(() => {});
+
+    for (const harness of [first, later]) assert.equal(existsSync(harness.requests[0]?.root ?? ''), false);
+  }
+});
+
+test('WRITE-015: what was kept for a run is removed, and what was kept for another run is left', async () => {
+  const { from, perform } = setting();
+  const [one, other] = [ofRun(taskFor(from)), ofRun(taskFor(from))];
+  for (const task of [one, other]) interrupted(perform, task, ({ directory }) => put(directory, 'value.txt', 'half\n'));
+
+  removeKept(one.run ?? '');
+  removeKept(one.run ?? '');
+
+  assert.equal(existsSync(workPlace(one.run) ?? ''), false);
+  assert.equal(existsSync(workPlace(other.run) ?? ''), true);
+});
+
+test('WRITE-016: work that is gone, cannot be read, has another start or was not written out is not continued', async () => {
+  const spoils: ((place: string, directory: string) => void)[] = [
+    (_, directory) => rmSync(directory, { recursive: true }),
+    (place) => writeFileSync(join(place, 'current.json'), 'not a record'),
+    // As when the process stopped while the files were written out: the directory was never recorded.
+    (place) => rmSync(join(place, 'current.json')),
+  ];
+  for (const spoil of spoils) {
+    const { from, perform } = setting();
+    const task = ofRun(taskFor(from));
+    const first = interrupted(perform, task, ({ directory }) => {
+      put(directory, 'value.txt', 'half\n');
+      rmSync(join(directory, 'check.mjs'));
+    });
+    spoil(workPlace(task.run) ?? '', first.requests[0]?.directory ?? '');
+
+    const again = agent(({ directory }) => {
+      assert.equal(read(directory, 'value.txt'), 'ok\n');
+      assert.equal(existsSync(join(directory, 'check.mjs')), true);
+      put(directory, 'value.txt', 'fixed\n');
+    });
+    assert.deepEqual((await perform(again, task)).files, ['value.txt']);
+    assert.doesNotMatch(again.requests[0]?.prompt ?? '', /unfinished work/);
+  }
+
+  const { repository, from, perform } = setting();
+  const run = randomUUID();
+  interrupted(perform, ofRun(taskFor(from), run), ({ directory }) => put(directory, 'value.txt', 'half\n'));
+  repository.write('more.txt', 'more\n');
+  const later = repository.commit('More');
+  const again = agent(({ directory }) => {
+    assert.equal(read(directory, 'value.txt'), 'ok\n');
+    put(directory, 'value.txt', 'fixed\n');
+  });
+  assert.deepEqual((await perform(again, ofRun(taskFor(later), run))).files, ['value.txt']);
+});
+
+test('WRITE-017: an earlier attempt that still runs cannot write into the one that continues it', async () => {
+  const { from, perform } = setting();
+  const task = ofRun(taskFor(from));
+  const first = interrupted(perform, task, ({ directory }) => put(directory, 'value.txt', 'half\n'));
+  const old = first.requests[0]?.directory ?? '';
+
+  const again = agent(({ directory }) => {
+    assert.notEqual(directory, old);
+    put(old, 'value.txt', 'written by the old process\n');
+    put(old, 'late.txt', 'late\n');
+    assert.equal(read(directory, 'value.txt'), 'half\n');
+    assert.equal(existsSync(join(directory, 'late.txt')), false);
+  });
+  const result = await perform(again, task);
+
+  assert.deepEqual(result.files, ['value.txt']);
 });
 
 test('WRITE-003: a protected directory protects a hidden file in it too', async () => {

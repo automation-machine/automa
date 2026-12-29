@@ -166,7 +166,7 @@ The behavior is taken over and written again ([DR-0006: Start from scratch and c
 
 - **The implementer cannot change what it is measured by.** The runtime writes the approved criteria, rewordings and retirements itself. A result that edits a spec or a log is refused, and so is one that edits the setup when the plan did not say so.
 - **The implementer works in a directory of its own.** The runtime commits the result. The user's working tree is not touched until the accepted change is integrated.
-- **What the runtime makes, it removes.** The directory of a worker is gone when its task ends. The branch of a change is removed when the change is integrated, rejected or stopped.
+- **What the runtime makes, it removes.** The directory of a worker is gone when its task ends, except after a time-out or an interruption, when [its work is kept](#unfinished-work) until a later attempt has ended or the run ends. The branch of a change is removed when the change is integrated, rejected or stopped.
 - **Every new and every reworded criterion has a test that names it, and no test names a retired one.** The runtime checks the link. Whether the test shows the behavior is a question for the plan review, which gives a verdict for each.
 - **A judge gets the whole basis for a decision.** The runtime writes out the goal, the criteria and the decisions that a plan refers to, with their titles and text. A plan that had alternatives gives the arguments for and against each ([DR-0007: A judge decides from a decision request](decisions/DR-0007-a-judge-decides-from-a-decision-request.md)).
 - **A reviewer that is the implementer is a risk.** A project chooses its workers, and the same agent can be named for both roles. The runtime compares who did the work with who made each review, lists each match as a risk by the kind of the review, and the policy then does not accept on its own. A review gets the plan together with the changes.
@@ -177,7 +177,9 @@ The runtime sets up where an agent works, so that the rules do not rest on the a
 
 ```mermaid
 flowchart TB
-  E["Runtime: writes the files of the commit to a new directory outside the repository"] --> W["Worker: reads and changes files there, with no repository and no commands"]
+  E["Runtime: writes the files of the commit, with any unfinished work, to a new directory outside the repository"] --> W["Worker: reads and changes files there, with no repository and no commands"]
+  W -- "interrupted or out of time" --> K["Runtime: keeps the directory for the next attempt"]
+  K --> E
   W --> V["Runtime: reads what was changed"]
   V -- "nothing changed, a protected file changed, or a link or an inner repository added or changed" --> F["Runtime: records task.failed, and commits nothing"]
   V -- "in order" --> C["Runtime: commits the changes on the branch automa/..."]
@@ -185,14 +187,28 @@ flowchart TB
   F --> D
   classDef runtime fill:#bfdbfe,color:#000
   classDef worker fill:#fde68a,color:#000
-  class E,V,F,C,D runtime
+  class E,V,F,C,D,K runtime
   class W worker
 ```
 
 - **The task names what is protected.** The flow gives the patterns of the files the worker may not change, such as the specs and the policies. The logs of runs are protected in every task.
 - **The worker has no repository.** It cannot commit, switch branch or read the history. The runtime states the commit and the changed files on the result, whatever the worker answered.
 - **The runtime writes only to branches under `automa/`.** A task cannot make it move `main` or a branch of the user.
-- **An interrupted attempt leaves nothing in the repository.** Today the next attempt starts over from the same commit. Work that was interrupted may have cost much time and many tokens, so the aim is to keep the directory and let the agent go on from it when the run is taken up, and to remove the directory only when the task has ended. Whether the conversation of the agent can be taken up too depends on the harness. It has not been tried: both adapters start a session that is not kept.
+- **An interrupted attempt leaves nothing in the repository**, and its work is not lost. [Unfinished work](#unfinished-work) says how it is continued.
+
+### Unfinished work
+
+Work that was interrupted may have cost much time and many tokens. When the process or the computer stops, or the worker runs out of its time, the next attempt of the same run goes on from the files the earlier one left, when the run is taken up or in its next round.
+
+- **Where it is kept.** Each run has a place for its workers' directories, among the user's own application data and outside the repository: `%LOCALAPPDATA%\automa\work\<run>` on Windows, `~/Library/Application Support/automa/work/<run>` on macOS and `~/.local/share/automa/work/<run>` elsewhere. `XDG_DATA_HOME`, when set, replaces the last two. The temporary files are not used, because some systems empty them at a restart. The place follows from the identifier of the run, so the log records nothing about it.
+- **A new directory for every attempt.** It gets the files of the commit and then the unfinished changes, and the worker is told that it continues its own work. An agent process can outlive the run that started it, and must not write into the new attempt. The old directory is removed only when the new one is complete, so an interruption during the hand-over loses nothing.
+- **The rules apply before the hand-over.** A protected file, a log of a run, a link or an inner repository is left as the commit has it, and the worker is told which paths were left out. The finished result is verified as any other.
+- **Only finished work is committed.** A time-out still uses a round, and the continued attempt has the full time limit.
+- **Other failures discard the work:** an error of the harness, an answer that is not valid and a refused result. If a stopping session ends the harness first and the runtime has time to record that, it counts as one of these. Work whose commit was made just before an interruption, and not yet recorded, is done again.
+- **Work that cannot be continued**, because it is gone, cannot be read, started from another commit or was not completely written out, starts again from the commit.
+- **What is kept is removed when the run is integrated, rejected or stopped.** While another program holds the files, the run stops with a fault, and they are removed when it is taken up. A run that is never taken up has not ended, so its files stay on the computer.
+
+The files the project ignores are part of no result. The conversation of the agent is not continued: the agent reads its files and goes on from them. The log does not say that an attempt continued earlier work, and the cost of an interrupted attempt is not known.
 
 The agent runs no commands, so it cannot run the tests. The runtime runs the checks on the commit and gives a failure back as a new task. This costs rounds, and the logs show how many.
 
@@ -241,7 +257,7 @@ Each is a test with simulated workers, in `test/change.test.ts`, `test/moved-bas
 | The base moves and touches what the reviews rest on | The checks and every review run again, and a judge is asked |
 | A check fails on an updated candidate whose reviews would be carried over | The correction is reviewed and accepted anew |
 | The base moves, and its policy of the flow changed | The run stops: it does not go on under a policy the base no longer has |
-| The process stops while an agent writes | Nothing reaches the repository. The aim is that the agent goes on from the work it had done; today the task is given again from the start |
+| The process stops while an agent writes, or the agent runs out of time | Nothing reaches the repository, and the next attempt goes on from the work that was done |
 | A change edits the vision, a goal, the strategy or a decision record under an `auto` policy | A person is asked |
 | The policy lets an agent judge, and the request lists a change to the setup, the checks or the documents that frame the work | Only a person may answer |
 | The policy lets an agent judge, and the request lists another risk, such as a fault that was not corrected | The agent may answer |

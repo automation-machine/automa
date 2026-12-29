@@ -4,9 +4,13 @@
 // reads what it changed, refuses a change to a file the task protects, and
 // makes the commit on the branch of the change itself. Nothing reaches the
 // repository when the task fails or is interrupted.
-import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+//
+// The directories of a run's workers are kept in a place of the run's own. An
+// attempt that was interrupted or ran out of its time leaves its directory
+// there, and the next attempt is given a new one with those unfinished changes.
+import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, renameSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
+import { basename, dirname, isAbsolute, join } from 'node:path';
 import type { Usage } from '../kernel/flow.ts';
 import type { Worker, WorkerTask } from '../kernel/runner.ts';
 import { execFileSync } from 'node:child_process';
@@ -41,17 +45,23 @@ export function writesChange(repository: string, harness: Harness): Worker {
     }
     const ref = workBranch(repository, branch);
     const start = resolveCommit(repository, from);
+    const mayNot = refusedBy(kept);
+    const earlier = earlierSuggestions(repository, task);
 
-    const root = mkdtempSync(join(tmpdir(), 'automa-worker-'));
+    // A task that belongs to no run has no later attempt that could be given its work.
+    const place = workPlace(task.run);
+    if (place !== null) mkdirSync(place, { recursive: true, mode: 0o700 });
+    const root = mkdtempSync(place === null ? join(tmpdir(), 'automa-worker-') : join(place, ATTEMPT));
     try {
       const directory = join(root, 'work');
-      exportCommit(repository, start, root, directory);
+      const unfinished = prepare(repository, start, place, root, directory, mayNot);
       const rules = [
         'The current directory holds the files to work on. You may read and change them, and add and remove files. You may not run commands or use the network.',
+        ...(unfinished.given ? ['The files hold your own unfinished work from an earlier attempt at this task. Go on from there. A file may have been left half written.'] : []),
+        ...(unfinished.left.length > 0 ? [`These paths of your unfinished work were left out and are as the commit has them, because a result may not change them: ${JSON.stringify(unfinished.left)}.`] : []),
         ...(kept.length > 0 ? [`You may not change these files: ${kept.join(', ')}. A result that changes one is refused.`] : []),
         'The runtime commits your changes and runs the checks when you are done.',
       ];
-      const earlier = earlierSuggestions(repository, task);
       rules.push(...earlier.lines);
       // The runtime states the commit and the files itself, so the worker is not asked for them.
       const asked = { ...task, form: withoutFields(task.form, ['commit', 'files']) };
@@ -73,10 +83,7 @@ export function writesChange(repository: string, harness: Harness): Worker {
       if (links.length > 0) throw new Error(`The worker added or changed what a worker may not: ${links.sort().join(', ')}`);
       if (tree === null || changed.length === 0) throw new Error('The worker changed nothing, or only files that the project ignores');
       const files = changed.map(({ path }) => path);
-      // A file where the directory of the logs belongs would keep every later run from being recorded.
-      const always = [`${RUNS_DIRECTORY}/**`, RUNS_DIRECTORY, RUNS_DIRECTORY.slice(0, RUNS_DIRECTORY.indexOf('/'))];
-      // On a file system that does not tell capitals from small letters, `.automa/Runs` is the directory of the logs.
-      const refused = files.filter((file) => always.some((pattern) => matchesPath(file.toLowerCase(), pattern)) || kept.some((pattern) => matchesPath(file, pattern)));
+      const refused = files.filter(mayNot);
       if (refused.length > 0) throw new Error(`The worker changed files it may not change: ${refused.join(', ')}`);
 
       const commit = git(repository, ['commit-tree', tree, '-p', start, '-m', title.trim()]).trim();
@@ -84,10 +91,232 @@ export function writesChange(repository: string, harness: Harness): Worker {
       // The runtime states what was committed. What the worker says about it does not count.
       return { ...answer, commit, files };
     } finally {
-      rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+      if (place === null) rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+      // A task that ran out of its time is aborted. Its directory stays, for the next attempt to go on from.
+      else if (!signal.aborted) {
+        // The record goes first, so a directory that is partly removed is never taken for unfinished work.
+        forget(place, basename(root));
+        discard(root);
+      }
     }
   };
   return Object.assign(worker, { identity: harness.identity });
+}
+
+/** Says of a path whether a worker may not change it. */
+function refusedBy(kept: string[]): (file: string) => boolean {
+  // A file where the directory of the logs belongs would keep every later run from being recorded.
+  const always = [`${RUNS_DIRECTORY}/**`, RUNS_DIRECTORY, RUNS_DIRECTORY.slice(0, RUNS_DIRECTORY.indexOf('/'))];
+  // On a file system that does not tell capitals from small letters, `.automa/Runs` is the directory of the logs.
+  return (file) => always.some((pattern) => matchesPath(file.toLowerCase(), pattern)) || kept.some((pattern) => matchesPath(file, pattern));
+}
+
+// --- What is kept for a run ---
+
+/** How the name of the directory of an attempt starts, in the place of a run. */
+const ATTEMPT = 'attempt-';
+/** The file in the place of a run that names the attempt whose directory holds the work. */
+const RECORD = 'current.json';
+
+/** Which attempt holds the work, the commit it started from, and the paths that were left out of it on the way. */
+type Attempt = { attempt: string; start: string; left: string[] };
+
+/**
+ * The directory of a run's workers, or null for a task without a run. It follows from the identifier of the run,
+ * so a run that is taken up finds it. It is among the user's application data and not among the temporary files,
+ * which some systems empty at a restart.
+ */
+export function workPlace(run: string | undefined): string | null {
+  // The identifier is read from a log, and it must not lead anywhere else.
+  if (run === undefined || !/^[A-Za-z0-9_-]+$/.test(run)) return null;
+  return join(dataDirectory(), 'automa', 'work', run);
+}
+
+function dataDirectory(): string {
+  const set = process.platform === 'win32' ? process.env.LOCALAPPDATA : process.env.XDG_DATA_HOME;
+  if (set !== undefined && isAbsolute(set)) return set;
+  if (process.platform === 'win32') return join(homedir(), 'AppData', 'Local');
+  return process.platform === 'darwin' ? join(homedir(), 'Library', 'Application Support') : join(homedir(), '.local', 'share');
+}
+
+/** Removes what was kept for a run. It fails while another program holds the files, and can then be done again. */
+export function removeKept(run: string): void {
+  const place = workPlace(run);
+  if (place !== null) rmSync(place, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+}
+
+/** Removes the directory of an attempt if it can. What another program holds is removed when the run ends. */
+function discard(directory: string): void {
+  try {
+    rmSync(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  } catch {
+    // The run does not fail for it here.
+  }
+}
+
+/** The attempt that holds the work of a run, or null when there is none that can be read. */
+function recorded(place: string): Attempt | null {
+  try {
+    const { attempt, start, left } = JSON.parse(readFileSync(join(place, RECORD), 'utf8')) as Record<string, unknown>;
+    if (typeof attempt !== 'string' || !attempt.startsWith(ATTEMPT) || basename(attempt) !== attempt) return null;
+    if (typeof start !== 'string' || !Array.isArray(left) || !left.every((path) => typeof path === 'string')) return null;
+    return { attempt, start, left };
+  } catch {
+    return null;
+  }
+}
+
+function forget(place: string, attempt: string): void {
+  if (recorded(place)?.attempt === attempt) rmSync(join(place, RECORD), { force: true });
+}
+
+/**
+ * Writes out the directory of an attempt: the files of the commit, with the unfinished changes of the attempt
+ * before it. The record names the new directory only when it is complete, and the old one is removed after that,
+ * so an interruption at any point leaves one complete directory.
+ */
+function prepare(repository: string, start: string, place: string | null, root: string, directory: string, mayNot: (file: string) => boolean): { given: boolean; left: string[] } {
+  exportCommit(repository, start, root, directory);
+  let unfinished = { given: false, left: [] as string[] };
+  if (place === null) return unfinished;
+  const last = recorded(place);
+  if (last !== null && last.start === start) {
+    try {
+      const found = giveBack(repository, start, join(place, last.attempt, 'work'), directory, mayNot);
+      unfinished = { given: found.given, left: [...new Set([...last.left, ...found.left])].sort() };
+    } catch {
+      // Work that cannot be read is not continued, and nothing of it stays in the new directory.
+      rmSync(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+      exportCommit(repository, start, root, directory);
+    }
+  }
+  const record: Attempt = { attempt: basename(root), start, left: unfinished.left };
+  writeFileSync(join(place, `${RECORD}.new`), JSON.stringify(record), { flush: true });
+  renameSync(join(place, `${RECORD}.new`), join(place, RECORD));
+  for (const name of readdirSync(place)) if (name.startsWith(ATTEMPT) && name !== record.attempt) discard(join(place, name));
+  return unfinished;
+}
+
+type Contents = { files: Set<string>; links: Set<string>; directories: Set<string>; repositories: Set<string> };
+
+/** What a directory holds, by path from it. A link is named and never followed. */
+function contentsOf(directory: string, prefix = '', found: Contents = { files: new Set(), links: new Set(), directories: new Set(), repositories: new Set() }): Contents {
+  for (const entry of readdirSync(join(directory, prefix), { withFileTypes: true })) {
+    if (entry.name === '.git') continue;
+    const path = prefix === '' ? entry.name : `${prefix}/${entry.name}`;
+    if (entry.isSymbolicLink()) found.links.add(path);
+    else if (entry.isFile()) found.files.add(path);
+    else if (entry.isDirectory()) {
+      if (existsSync(join(directory, path, '.git'))) found.repositories.add(path);
+      else {
+        found.directories.add(path);
+        contentsOf(directory, path, found);
+      }
+    }
+  }
+  return found;
+}
+
+/** Says whether a path, or a directory it lies in, is among some paths. */
+function within(path: string, paths: { has(path: string): boolean }): boolean {
+  const parts = path.split('/');
+  return parts.some((_, index) => paths.has(parts.slice(0, index + 1).join('/')));
+}
+
+/**
+ * Gives the unfinished changes in `old` to `directory`, which holds the files of the commit. What a worker may
+ * not change stays as the commit has it and is named under `left`. `given` says whether anything was changed.
+ */
+function giveBack(repository: string, start: string, old: string, directory: string, mayNot: (file: string) => boolean): { given: boolean; left: string[] } {
+  if (!lstatSync(old).isDirectory()) throw new Error('The unfinished work is not a directory');
+  const found = contentsOf(old);
+  const held = linksAt(repository, start);
+  const left = new Set<string>();
+  let given = false;
+
+  // The links and the repositories of the commit are never touched. One the worker altered is named.
+  for (const [path, mode] of held) {
+    const now = lstatSync(join(directory, path), { throwIfNoEntry: false });
+    let same: boolean;
+    if (mode === GITLINK) {
+      const empty = found.directories.has(path) && readdirSync(join(old, path)).length === 0;
+      same = empty || (now === undefined && !found.files.has(path) && !found.links.has(path) && !found.directories.has(path) && !found.repositories.has(path));
+    } else if (now?.isSymbolicLink() === true) {
+      same = found.links.has(path) && readlinkSync(join(old, path)) === readlinkSync(join(directory, path));
+    } else {
+      // A system without symbolic links has a file that names the target.
+      same = found.files.has(path) && sameFile(join(old, path), join(directory, path));
+    }
+    if (!same) left.add(path);
+  }
+
+  // What the commit has at and under these paths stays.
+  const stays = new Set(held.keys());
+  for (const path of [...found.links, ...found.repositories]) {
+    if (within(path, held)) continue;
+    stays.add(path);
+    left.add(path);
+  }
+
+  // Removals come first: a file may have made way for a directory, or have a new name in other capitals.
+  const tracked = git(repository, ['ls-tree', '-r', '-z', '--name-only', start]).split('\0').filter(Boolean);
+  for (const path of tracked) {
+    if (found.files.has(path) || within(path, stays)) continue;
+    if (mayNot(path)) {
+      left.add(path);
+      continue;
+    }
+    rmSync(join(directory, path), { force: true });
+    removeEmpty(directory, dirname(path));
+    given = true;
+  }
+
+  for (const path of found.files) {
+    if (within(path, stays) || sameFile(join(old, path), join(directory, path))) continue;
+    if (mayNot(path) || !makeRoom(directory, path)) {
+      left.add(path);
+      continue;
+    }
+    copyFileSync(join(old, path), join(directory, path));
+    given = true;
+  }
+  return { given, left: [...left].sort() };
+}
+
+/** Says whether two paths are files with the same bytes that may be run alike. The second may be something else, or missing. */
+function sameFile(one: string, other: string): boolean {
+  let found;
+  try {
+    found = lstatSync(other);
+  } catch {
+    return false;
+  }
+  return found.isFile() && (found.mode & 0o111) === (lstatSync(one).mode & 0o111) && readFileSync(one).equals(readFileSync(other));
+}
+
+/** Makes the directories a file needs, without going through a link. False when something else is in the way. */
+function makeRoom(directory: string, path: string): boolean {
+  let at = directory;
+  const parts = path.split('/');
+  for (const part of parts.slice(0, -1)) {
+    at = join(at, part);
+    const found = lstatSync(at, { throwIfNoEntry: false });
+    if (found === undefined) mkdirSync(at);
+    else if (!found.isDirectory()) return false;
+  }
+  const found = lstatSync(join(at, parts.at(-1) ?? ''), { throwIfNoEntry: false });
+  return found === undefined || found.isFile();
+}
+
+/** Removes a directory and those above it, as far as they are empty. */
+function removeEmpty(directory: string, path: string): void {
+  for (let at = path; at !== '.'; at = dirname(at)) {
+    try {
+      rmdirSync(join(directory, at));
+    } catch {
+      return;
+    }
+  }
 }
 
 /** The form of an answer without the fields the runtime fills in. */

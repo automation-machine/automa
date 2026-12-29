@@ -14,7 +14,7 @@ import { git, resolveCommit } from './git.ts';
 import { changedFiles, commitsOf, contentOf, matchesPath } from './runs.ts';
 import { checkSpecChange, checkSpecs, highestId, linkTests, parseSpec, SPECS_DIRECTORY } from './specs.ts';
 import type { Spec } from './specs.ts';
-import { removeWork, WORK_BRANCHES, worktreeOf } from './writing.ts';
+import { removeKept, removeWork, WORK_BRANCHES, worktreeOf } from './writing.ts';
 
 /**
  * Where a project keeps the documents that frame its work (DR-0011): the vision, the goals, the strategy and the
@@ -163,8 +163,8 @@ export function recordBase(repository: string): Performer {
       type: 'base.recorded',
       baseName: names.base,
       base,
-      // The key starts with the identifier of the run, so each run has a branch of its own.
-      branch: `${WORK_BRANCHES}${key.slice(0, key.lastIndexOf(':'))}`,
+      // Each run has a branch of its own.
+      branch: `${WORK_BRANCHES}${runOf(key)}`,
       ...readPolicy(repository, base, names.policy),
       goals,
       vision: textAt(repository, base, 'docs/vision.md'),
@@ -173,6 +173,9 @@ export function recordBase(repository: string): Performer {
     };
   };
 }
+
+/** The identifier of the run a step belongs to: the key of the step starts with it. */
+const runOf = (key: string) => key.slice(0, key.lastIndexOf(':'));
 
 // --- The workers ---
 
@@ -606,7 +609,7 @@ export function carryOver(): Performer {
 export const integrateEffect = { integrate: (_: unknown, _params: z.infer<typeof IntegrateParams>): void => {} };
 
 export function integrateChange(repository: string): Performer {
-  return (params) => {
+  return (params, { key }) => {
     const { baseName, base, candidate, branch, policy, goal, refers } = IntegrateParams.parse(params);
     const ref = `refs/heads/${baseName}`;
     const current = resolveCommit(repository, ref);
@@ -643,6 +646,7 @@ export function integrateChange(repository: string): Performer {
       }
     }
     removeWork(repository, branch);
+    removeKept(runOf(key));
     return { type: 'change.integrated', baseName, commit: candidate };
   };
 }
@@ -707,10 +711,11 @@ export const workDiscarded = z.strictObject({ branch: z.string(), reason: z.stri
 export const discardEffect = { discard: (_: unknown, _params: z.infer<typeof DiscardParams>): void => {} };
 
 export function discardWork(repository: string): Performer {
-  return (params) => {
+  return (params, { key }) => {
     const { branch, reason } = DiscardParams.parse(params);
     // A run that ends before it recorded its base has made no branch.
     if (branch !== '') removeWork(repository, branch);
+    removeKept(runOf(key));
     return { type: 'work.discarded', branch, reason };
   };
 }

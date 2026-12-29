@@ -16,6 +16,10 @@ const identity = {
 // the tests may be set up for nobody, so every test that makes a repository commits as the same test identity.
 Object.assign(process.env, identity);
 
+// The runtime keeps unfinished work among the user's application data. A test keeps it in a directory of its own.
+const data = mkdtempSync(join(tmpdir(), 'automa-data-'));
+Object.assign(process.env, { LOCALAPPDATA: data, XDG_DATA_HOME: data });
+
 /** The check of the test repository: it passes when value.txt says "ok". */
 const checkScript = `import { readFileSync } from 'node:fs';
 const value = readFileSync('value.txt', 'utf8').trim();
