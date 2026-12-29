@@ -8,7 +8,7 @@
 // The directories of a run's workers are kept in a place of the run's own. An
 // attempt that was interrupted or ran out of its time leaves its directory
 // there, and the next attempt is given a new one with those unfinished changes.
-import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, renameSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, copyFileSync, existsSync, fsyncSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readlinkSync, renameSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join } from 'node:path';
 import type { Usage } from '../kernel/flow.ts';
@@ -118,8 +118,8 @@ const ATTEMPT = 'attempt-';
 /** The file in the place of a run that names the attempt whose directory holds the work. */
 const RECORD = 'current.json';
 
-/** Which attempt holds the work, the commit it started from, and the paths that were left out of it on the way. */
-type Attempt = { attempt: string; start: string; left: string[] };
+/** Which attempt holds the work, and the commit it started from. */
+type Attempt = { attempt: string; start: string };
 
 /**
  * The directory of a run's workers, or null for a task without a run. It follows from the identifier of the run,
@@ -157,23 +157,53 @@ function discard(directory: string): void {
 /** The attempt that holds the work of a run, or null when there is none that can be read. */
 function recorded(place: string): Attempt | null {
   try {
-    const { attempt, start, left } = JSON.parse(readFileSync(join(place, RECORD), 'utf8')) as Record<string, unknown>;
+    const { attempt, start } = JSON.parse(readFileSync(join(place, RECORD), 'utf8')) as Record<string, unknown>;
     if (typeof attempt !== 'string' || !attempt.startsWith(ATTEMPT) || basename(attempt) !== attempt) return null;
-    if (typeof start !== 'string' || !Array.isArray(left) || !left.every((path) => typeof path === 'string')) return null;
-    return { attempt, start, left };
+    if (typeof start !== 'string') return null;
+    return { attempt, start };
   } catch {
     return null;
   }
 }
 
 function forget(place: string, attempt: string): void {
-  if (recorded(place)?.attempt === attempt) rmSync(join(place, RECORD), { force: true });
+  if (recorded(place)?.attempt !== attempt) return;
+  rmSync(join(place, RECORD), { force: true });
+  persistNames(place);
+}
+
+/** Writes a file, or the names a directory holds, through to the disk. */
+function persistPath(path: string, flags: 'r' | 'r+'): void {
+  const file = openSync(path, flags);
+  try {
+    fsyncSync(file);
+  } finally {
+    closeSync(file);
+  }
+}
+
+/** Writes the names a directory holds through to the disk. */
+function persistNames(directory: string): void {
+  // Windows cannot be asked this of a directory. NTFS keeps the names in a journal, which it writes in order.
+  if (process.platform !== 'win32') persistPath(directory, 'r');
+}
+
+/** Writes a directory and all it holds through to the disk, so it is still there after the computer stops. */
+function persist(directory: string): void {
+  for (const entry of readdirSync(directory, { withFileTypes: true })) {
+    const path = join(directory, entry.name);
+    if (entry.isDirectory()) persist(path);
+    // Windows writes a file out only for someone who may write to it.
+    else if (entry.isFile()) persistPath(path, process.platform === 'win32' ? 'r+' : 'r');
+  }
+  persistNames(directory);
 }
 
 /**
  * Writes out the directory of an attempt: the files of the commit, with the unfinished changes of the attempt
- * before it. The record names the new directory only when it is complete, and the old one is removed after that,
- * so an interruption at any point leaves one complete directory.
+ * before it. The record names the new directory only when it is complete and on the disk, and the old one is
+ * removed only when the record is on the disk too, so an interruption at any point, also when the computer stops,
+ * leaves one complete directory. `left` names the paths left out of what is given now, and not of earlier hand-overs.
  */
 function prepare(repository: string, start: string, place: string | null, root: string, directory: string, mayNot: (file: string) => boolean): { given: boolean; left: string[] } {
   exportCommit(repository, start, root, directory);
@@ -182,17 +212,19 @@ function prepare(repository: string, start: string, place: string | null, root: 
   const last = recorded(place);
   if (last !== null && last.start === start) {
     try {
-      const found = giveBack(repository, start, join(place, last.attempt, 'work'), directory, mayNot);
-      unfinished = { given: found.given, left: [...new Set([...last.left, ...found.left])].sort() };
+      unfinished = giveBack(repository, start, join(place, last.attempt, 'work'), directory, mayNot);
     } catch {
       // Work that cannot be read is not continued, and nothing of it stays in the new directory.
       rmSync(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
       exportCommit(repository, start, root, directory);
     }
   }
-  const record: Attempt = { attempt: basename(root), start, left: unfinished.left };
+  const record: Attempt = { attempt: basename(root), start };
+  persist(root);
+  persistNames(place);
   writeFileSync(join(place, `${RECORD}.new`), JSON.stringify(record), { flush: true });
   renameSync(join(place, `${RECORD}.new`), join(place, RECORD));
+  persistNames(place);
   for (const name of readdirSync(place)) if (name.startsWith(ATTEMPT) && name !== record.attempt) discard(join(place, name));
   return unfinished;
 }

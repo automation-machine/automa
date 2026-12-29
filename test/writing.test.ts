@@ -3,9 +3,10 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import fs, { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { dirname, join } from 'node:path';
-import { test } from 'node:test';
+import { mock, test } from 'node:test';
 import type { WorkerTask } from '../src/kernel/runner.ts';
 import type { Harness, HarnessRequest } from '../src/runtime/workspace.ts';
 import { removeKept, removeWork, workPlace, writesChange } from '../src/runtime/writing.ts';
@@ -485,6 +486,70 @@ test('WRITE-013: links and inner repositories in unfinished work are left out, a
   const prompt = again.requests[0]?.prompt ?? '';
   for (const path of ['link.txt', 'vendor/lib', 'inner', 'linked']) assert.ok(prompt.includes(`"${path}"`), path);
   assert.equal(read(outside.directory, 'value.txt'), 'ok\n');
+});
+
+test('WRITE-013: a worker is told only of the paths left out of the work it is given', async () => {
+  const { from, perform } = setting();
+  const task = ofRun(taskFor(from));
+  interrupted(perform, task, ({ directory }) => {
+    put(directory, 'inner/.git/HEAD', 'ref: refs/heads/main\n');
+    put(directory, 'docs/specs/export.md', 'loosened\n');
+  });
+  const second = interrupted(perform, task, ({ directory }) => put(directory, 'inner', 'an ordinary file now\n'));
+  const third = agent(({ directory }) => assert.equal(read(directory, 'inner'), 'an ordinary file now\n'));
+  await perform(third, task);
+
+  assert.match(second.requests[0]?.prompt ?? '', /were left out/);
+  assert.match(third.requests[0]?.prompt ?? '', /your own unfinished work/);
+  assert.doesNotMatch(third.requests[0]?.prompt ?? '', /were left out/);
+});
+
+test('WRITE-016: an attempt is on the disk before it is recorded, and recorded there before the earlier one is removed', async () => {
+  const { from, perform } = setting();
+  const task = ofRun(taskFor(from));
+  const first = interrupted(perform, task, ({ directory }) => put(directory, 'src/new.txt', 'new\n'));
+  const place = workPlace(task.run) ?? '';
+
+  const events: string[] = [];
+  const names = new Map<number, string>();
+  const { openSync, fsyncSync, renameSync, rmSync: remove } = fs;
+  mock.method(fs, 'openSync', (...args: Parameters<typeof openSync>) => {
+    const file = openSync(...args);
+    names.set(file, String(args[0]));
+    return file;
+  });
+  mock.method(fs, 'fsyncSync', (file: number) => {
+    fsyncSync(file);
+    events.push(`sync ${names.get(file)}`);
+  });
+  mock.method(fs, 'renameSync', (...args: Parameters<typeof renameSync>) => {
+    renameSync(...args);
+    events.push(`rename ${String(args[1])}`);
+  });
+  mock.method(fs, 'rmSync', (...args: Parameters<typeof remove>) => {
+    events.push(`remove ${String(args[0])}`);
+    remove(...args);
+  });
+  syncBuiltinESMExports();
+  const again = agent(() => {});
+  try {
+    await perform(again, task);
+  } finally {
+    mock.restoreAll();
+    syncBuiltinESMExports();
+  }
+
+  const directory = again.requests[0]?.directory ?? '';
+  const recordedAt = events.indexOf(`rename ${join(place, 'current.json')}`);
+  const removedAt = events.indexOf(`remove ${first.requests[0]?.root}`);
+  assert.ok(recordedAt >= 0 && removedAt > recordedAt);
+  // Windows cannot write out a directory by itself.
+  const directories = process.platform === 'win32' ? [] : [directory, join(directory, 'src'), dirname(directory), place];
+  for (const path of [join(directory, 'value.txt'), join(directory, 'check.mjs'), join(directory, 'src/new.txt'), ...directories]) {
+    const syncedAt = events.indexOf(`sync ${path}`);
+    assert.ok(syncedAt >= 0 && syncedAt < recordedAt, path);
+  }
+  if (process.platform !== 'win32') assert.ok(events.slice(recordedAt, removedAt).includes(`sync ${place}`));
 });
 
 test('WRITE-014: unfinished work is not on the branch of the change', async () => {
