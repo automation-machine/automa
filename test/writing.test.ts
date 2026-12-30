@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import fs, { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { mock, test } from 'node:test';
 import type { WorkerTask } from '../src/kernel/runner.ts';
 import type { Harness, HarnessRequest } from '../src/runtime/workspace.ts';
@@ -813,7 +813,81 @@ test('WRITE-011: a read-only file is given back as one the worker can go on with
   assert.deepEqual((await perform(again, task)).files, ['value.txt']);
 });
 
-test('WRITE-015: the removal of what was kept is written through to the disk', async (context) => {
+/** Removes what was kept for a run, with a system that refuses the first time. `again` is called before the second. */
+function removeRefusedOnce(run: string, again: () => void): void {
+  const { rmSync: remove } = fs;
+  let calls = 0;
+  mock.method(fs, 'rmSync', (...args: Parameters<typeof remove>) => {
+    calls += 1;
+    if (calls === 1) throw Object.assign(new Error('EPERM: operation not permitted, rm'), { code: 'EPERM' });
+    again();
+    remove(...args);
+  });
+  syncBuiltinESMExports();
+  try {
+    removeKept(run);
+    assert.equal(calls, 2);
+  } finally {
+    mock.restoreAll();
+    syncBuiltinESMExports();
+  }
+}
+
+test('WRITE-015: what is read-only or closed to its owner is given access and removed', async () => {
+  const { from, perform } = setting();
+  const task = ofRun(taskFor(from));
+  const first = interrupted(perform, task, ({ directory }) => put(directory, 'src/new.txt', 'new\n'));
+  // Windows refuses to remove a read-only file, and the others what lies in a directory that is closed.
+  const closed = join(first.requests[0]?.directory ?? '', process.platform === 'win32' ? 'src/new.txt' : 'src');
+  // Only Linux can open a directory that its owner may not even read.
+  chmodSync(closed, process.platform === 'linux' ? 0o000 : 0o500);
+
+  removeRefusedOnce(task.run ?? '', () => assert.notEqual(fs.statSync(closed).mode & 0o200, 0));
+
+  assert.equal(existsSync(workPlace(task.run) ?? ''), false);
+});
+
+test('WRITE-013: a directory that becomes a link while its files are given access gives none outside', async () => {
+  // Linux gives access to directories only, so it opens no file.
+  for (const opened of process.platform === 'linux' ? ['src'] : ['src', 'new.txt']) {
+    const { from, perform } = setting();
+    const task = ofRun(taskFor(from));
+    const first = interrupted(perform, task, ({ directory }) => {
+      put(directory, 'src/new.txt', 'new\n');
+      put(directory, 'src/deep/more.txt', 'more\n');
+    });
+    const old = first.requests[0]?.directory ?? '';
+    const outside = newRepository();
+    outside.write('new.txt', 'outside the directory\n');
+    outside.write('deep/more.txt', 'outside the directory\n');
+    const paths = ['new.txt', 'deep/more.txt', 'deep'].map((path) => join(outside.directory, path));
+    for (const path of paths) chmodSync(path, path.endsWith('.txt') ? 0o444 : 0o500);
+    const modes = () => paths.map((path) => fs.statSync(path).mode);
+    const before = modes();
+
+    const { openSync } = fs;
+    let swapped = false;
+    mock.method(fs, 'openSync', (...args: Parameters<typeof openSync>) => {
+      if (!swapped && basename(String(args[0])) === opened) {
+        swapped = true;
+        renameSync(join(old, 'src'), join(old, 'moved'));
+        symlinkSync(outside.directory, join(old, 'src'), 'junction');
+      }
+      return openSync(...args);
+    });
+    try {
+      removeRefusedOnce(task.run ?? '', () => {});
+
+      assert.equal(swapped, true, opened);
+      assert.deepEqual(modes(), before);
+      assert.equal(existsSync(workPlace(task.run) ?? ''), false);
+    } finally {
+      for (const path of [...paths].reverse()) chmodSync(path, 0o700);
+    }
+  }
+});
+
+test('WRITE-015: the removal of what was kept is written through to the disk',async (context) => {
   if (process.platform === 'win32') return context.skip('Windows cannot write out a directory by itself');
   const { from, perform } = setting();
   const task = ofRun(taskFor(from));

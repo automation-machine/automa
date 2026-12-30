@@ -9,7 +9,7 @@
 // attempt that was interrupted or ran out of its time leaves its directory
 // there, and the next attempt is given a new one with those unfinished changes.
 // A process of the earlier attempt that still runs has only the old directory.
-import { chmodSync, closeSync, constants, existsSync, fstatSync, fsyncSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readlinkSync, renameSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, closeSync, constants, existsSync, fchmodSync, fstatSync, fsyncSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readlinkSync, renameSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
 import type { Stats } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join } from 'node:path';
@@ -174,17 +174,65 @@ function remove(path: string): void {
   }
 }
 
-/** Gives the owner access to a directory and all it holds, as far as that can be done. A link is not followed. */
-function giveAccess(top: string, path = ''): void {
+/**
+ * Gives the owner the access to a directory and all it holds that removing it needs, as far as that can be done.
+ * A process that still runs may put a link in the place of anything at any time, so nothing is changed by its path:
+ * a file or directory is opened first, and only what was opened is changed.
+ */
+function giveAccess(path: string): void {
+  if (process.platform === 'linux') giveAccessFrom(path);
+  else giveAccessIn(path, '');
+}
+
+/** Linux: opens something without needing access to it. Node has no constant for it. */
+const O_PATH = 0o10000000;
+
+/**
+ * Linux only: each directory is reached from the open one above it, so no link can lead the way elsewhere. Only
+ * directories need access here, because Linux removes a file whatever its own permissions are.
+ */
+function giveAccessFrom(path: string): void {
+  try {
+    const file = openSync(path, O_PATH | constants.O_DIRECTORY | constants.O_NOFOLLOW);
+    try {
+      const opened = `/proc/self/fd/${file}`;
+      chmodSync(opened, 0o700);
+      for (const entry of readdirSync(opened, { withFileTypes: true })) if (entry.isDirectory()) giveAccessFrom(`${opened}/${entry.name}`);
+    } finally {
+      closeSync(file);
+    }
+  } catch {
+    // Removing it then says what is wrong.
+  }
+}
+
+/**
+ * Windows and macOS cannot reach a path from an open directory in Node. What was opened is changed only when the way
+ * to it is made of directories, the same before and after, and the path leads to it. A directory that macOS does not
+ * let its owner read cannot be opened. It is left as it is, and removing it then fails.
+ */
+function giveAccessIn(top: string, path: string): void {
   try {
     const at = join(top, path);
-    // A process that still runs may have put a link in the place of a directory above it.
-    if (path !== '') wayTo(top, dirname(path));
-    const found = lstatSync(at);
-    if (found.isSymbolicLink()) return;
-    chmodSync(at, 0o700);
-    if (!found.isDirectory()) return;
-    for (const name of readInside(top, path, () => readdirSync(at))) giveAccess(top, path === '' ? name : `${path}/${name}`);
+    const way = path === '' ? '' : wayTo(top, dirname(path));
+    const file = openSync(at, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
+    let isDirectory: boolean;
+    try {
+      const opened = fstatSync(file, { bigint: true });
+      const found = lstatSync(at, { bigint: true });
+      if (found.isSymbolicLink() || found.ino !== opened.ino) return;
+      if (path !== '' && wayTo(top, dirname(path)) !== way) return;
+      isDirectory = opened.isDirectory();
+      try {
+        fchmodSync(file, 0o700);
+      } catch {
+        // Windows may not allow this for a directory. What it holds is still looked at.
+      }
+    } finally {
+      closeSync(file);
+    }
+    if (!isDirectory) return;
+    for (const name of readInside(top, path, () => readdirSync(at))) giveAccessIn(top, path === '' ? name : `${path}/${name}`);
   } catch {
     // Removing it then says what is wrong.
   }

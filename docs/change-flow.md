@@ -207,7 +207,7 @@ Work that was interrupted may have cost much time and many tokens. When the proc
 - **Only finished work is committed.** A time-out still uses a round, and the continued attempt has the full time limit.
 - **Other failures discard the work:** an error of the harness, an answer that is not valid and a refused result. If a stopping session ends the harness first and the runtime has time to record that, it counts as one of these. Work whose commit was made just before an interruption, and not yet recorded, is done again.
 - **Work that cannot be continued**, because it is gone, cannot be read, started from another commit or was not completely written out, starts again from the commit.
-- **What is kept is removed when the run is integrated, rejected or stopped.** While another program holds the files, the run stops with a fault, and they are removed when it is taken up. A run that is never taken up has not ended, so its files stay on the computer.
+- **What is kept is removed when the run is integrated, rejected or stopped.** While another program holds the files, the run stops with a fault, and they are removed when it is taken up. Files that are read-only or closed to their owner are given access first, without following a link. On macOS, a directory its owner may not read cannot be given access in this way, and the run stops with a fault until someone has done so. A run that is never taken up has not ended, so its files stay on the computer.
 
 The files the project ignores are part of no result. The conversation of the agent is not continued: the agent reads its files and goes on from them. The log does not say that an attempt continued earlier work, and the cost of an interrupted attempt is not known.
 
