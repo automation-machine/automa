@@ -59,6 +59,7 @@ Example: in a team of three, an agent implements a change (worker), a colleague 
 | Test basis | The test commands, the tests and their configuration that a result was produced with. A candidate that changes it is a risk a judge sees; a test the candidate adds is not such a change. The change flow tells the two apart, and the PR review flow does not yet. |
 | Acceptance criterion | One checkable behavior stated in a spec. Its acceptance ID links it to tests and evidence. |
 | Acceptance ID | The lasting name of an acceptance criterion, such as `EXPORT-003`. It is never reused. |
+| Controlled fault | A small fault that the runtime puts into a copy of the code, to see whether a test fails on an assertion because of it. A test that was seen to do so is shown; one that no fault could make fail has survived; any other is not decided. |
 | Bookkeeping | What Automa writes about a run: its log, with the evidence and the decisions in it. Bookkeeping is kept on the branch the run is about and is not part of the candidate. |
 | Content | The files of a candidate without the bookkeeping. An approval is bound to the content, so recording a run does not change what was approved. |
 

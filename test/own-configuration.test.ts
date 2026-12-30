@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { POLICY_PATH as CHANGE_POLICY_PATH, policy as changePolicy } from '../src/flows/change.ts';
 import { POLICY_PATH, policy } from '../src/flows/pr-review.ts';
+import { matchesPath } from '../src/runtime/runs.ts';
 import { workers, WORKERS_PATH } from '../src/runtime/workers.ts';
 
 const read = (path: string) => JSON.parse(readFileSync(new URL(`../${path}`, import.meta.url), 'utf8'));
@@ -31,6 +32,16 @@ test("Automa's own policy of the change flow is valid, and a person approves the
   assert.match(text('.gitignore'), /^test-report\.xml$/m);
   // The flows of Automa are its own setup: a change to one says so in its plan and is accepted by a person.
   assert.deepEqual(own.setup, ['src/flows/**']);
+});
+
+test("Automa's own change flow tries faults only where they can do no harm outside a test", () => {
+  const { faults } = changePolicy.parse(read(CHANGE_POLICY_PATH));
+
+  assert.equal(faults?.run, 'node scripts/test.ts --one');
+  for (const path of ['writing.ts', 'workspace.ts', 'checks.ts', 'change.ts', 'runs.ts', 'git.ts', 'mutation.ts'].map((name) => `src/runtime/${name}`).concat('src/adapters/process.ts')) {
+    assert.equal(faults?.files.some((pattern) => matchesPath(path, pattern)), false, path);
+  }
+  assert.match(readFileSync(new URL('../scripts/test.ts', import.meta.url), 'utf8'), /AUTOMA_TEST_FILE: file, AUTOMA_TEST_NAME: name/);
 });
 
 test("Automa's own workers file names a planner, an implementer and a reviewer, and the last two are not the same worker", () => {

@@ -15,7 +15,9 @@ flowchart TB
   S --> I["Worker: implements the plan with its tests"]
   I --> C["Runtime: verifies what the worker changed, commits it and runs the checks"]
   C -- "not in order, failed rounds left" --> I
-  C -- "in order" --> R["Workers: the reviews the policy names are made of the result, one after the other"]
+  C -- "in order" --> M["Runtime: tries controlled faults on the new and altered tests, when the policy turns them on"]
+  M -- "a test that cannot fail, failed rounds left" --> I
+  M -- "no test is sent back" --> R["Workers: the reviews the policy names are made of the result, one after the other"]
   R -- "new faults, rounds with faults left" --> I
   R -- "no faults, only repeated faults, or no rounds with faults left" --> J{{"Judge: accepts the result"}}
   C -- "limit of failed rounds reached" --> T(["stopped"])
@@ -28,7 +30,7 @@ flowchart TB
   classDef runtime fill:#bfdbfe,color:#000
   classDef worker fill:#fde68a,color:#000
   classDef judge fill:#fecaca,color:#000
-  class F,S,C,G runtime
+  class F,S,C,M,G runtime
   class P,I,R worker
   class A,J judge
 ```
@@ -132,6 +134,53 @@ Keep the file out of Git, so that a worker's copy of it is not committed.
 - The report of Node has no result of its own for a group that holds tests. A failure of the group itself shows only in the exit code, which the check still needs to be 0. A group without any test looks in that report like a test. A test in a group that is marked as still to be done is reported with that mark, so it has not passed.
 - A group that is marked as skipped is reported as one skipped test under the name of the group, and the tests inside it are not in the report. A test in it whose own name holds the ID is then not seen as missing when another test of the same criterion ran and passed.
 - The checks are not isolated and run code that the implementer wrote, so a candidate can write a report of its own making. The integration check runs no test and cannot tell whether a recorded outcome is what happened.
+
+## Controlled faults
+
+A test that ran and passed can still assert nothing. When the policy has the setting `faults`, the runtime therefore puts small faults into the code the change touched and records, for each test the change creates or alters, whether a fault made it fail on an assertion. It does so in a step of its own, after the checks have passed and before the reviews ([DR-0028: Controlled faults show that a new test can fail](decisions/DR-0028-controlled-faults-show-that-a-new-test-can-fail.md)). No agent takes part, and the rest of the tests are not run for it. [The spec](specs/controlled-faults.md) states the behavior.
+
+```json
+"faults": {
+  "run": "node scripts/test.ts --one",
+  "prepare": "npm ci",
+  "files": ["src/**"],
+  "runTimeoutMs": 60000,
+  "timeoutMs": 900000,
+  "faultsPerTest": 15
+}
+```
+
+- `run` runs one test and writes the test report that a check of the policy names, so a check has to name one. `AUTOMA_TEST_FILE` holds the file of the test, and `AUTOMA_TEST_NAME` its name with the names of the groups around it before it, with a space between them. Neither is put into the command line. With the runner of Node, a script passes the name to `--test-name-pattern`, with the characters of a pattern escaped, as `scripts/test.ts` of Automa does.
+- `prepare`, which may be left out, prepares the checkout, such as by installing the dependencies.
+- `files` names the files that may be given faults. Tests and the test basis never are.
+- The three numbers limit one run, the whole step and the faults tried on one test.
+
+**The tests** are found in the two commits: each call of `test` or `it` in a JavaScript or TypeScript file of tests, with the groups around it. A test is new or altered when no test file of the base holds one with the same text under the same groups, so a test that was only moved is left alone. A test inside another belongs to the outer one.
+
+**The faults** are of five kinds, on lines the change added or altered and inside a function: a comparison becomes its opposite, `&&` and `||` change places, `true` and `false` change places, the condition of an `if` is negated, and a `return` with a value returns nothing.
+
+**Each test is run alone**, first without a fault, while the coverage of Node records which functions ran. Faults in those functions are then tried one at a time, until one makes an assertion of the test fail. Each test ends in one of three ways:
+
+| Outcome | When | What follows |
+|---|---|---|
+| Shown | A fault made it fail on an assertion | Nothing |
+| Survived | Every fault it exercises was tried, none made an assertion fail, and at least one left it passing | A failing check: the work goes back with each such test and the faults that left it passing, in one failed round |
+| Not decided | It exercises no place that can be given a fault, a limit was reached, no fault left it passing and none made an assertion fail, it does not pass alone, its name is computed, or the checkout could not be prepared | A risk with the reason, which the judges of the policy may answer. The policy does not accept on its own |
+
+**Only a failed assertion counts.** A run in which the code does not load, that runs out of time, that leaves no result or in which the test fails on another error is recorded as such. A test that only calls the code would otherwise be credited when a fault makes the code throw.
+
+The record names the candidate the faults were made in. The log holds it in the event `faults.finished`, the reviews and the judge are given it under `controlledFaults`, and it is carried over with the reviews after [a moved base](#a-moved-base). The integration check computes the tests and the possible faults from the commits and the policy and holds the record to them. It runs no test. A change that creates or alters no test makes no checkout. Without the setting the reviews follow the checks, and the request to accept the result says that it was not tried whether the tests can fail.
+
+**What is not built:**
+
+- Other languages than JavaScript and TypeScript, JSX, and code that is compiled or bundled into other files before the tests run. Such tests are not decided.
+- Faults in arithmetic, numbers, texts, removed calls and code outside any function, and for lines a change only removed.
+- Noticing that a test was altered through a helper outside it.
+- Telling a fault that changes no behavior from one a test should have found.
+- Telling a flaky failure from one the fault caused, or a load failure in a program that the test starts itself from a failed assertion.
+- Isolation: a candidate can still forge a report. A test that was shown can fail for one fault and still miss others.
+
+The scanner that finds tests and places reads text and is no parser. A fault it places wrongly gives code that does not load, which gives no credit.
 
 ## The reviews
 
@@ -300,7 +349,7 @@ Every worker of the flow, each review among them, is asked for [suggestions](glo
 
 ## Hard cases
 
-Each is a test with simulated workers, in `test/change.test.ts`, `test/moved-base.test.ts`, `test/reviews.test.ts`, `test/corrections.test.ts`, `test/rounds.test.ts`, `test/evidence.test.ts` and `test/writing.test.ts`, before a real agent runs the flow. A decision request with an option that lacks arguments is refused by the kernel for every flow, and `test/run-log-schema.test.ts` has that case. The cases of [the first trial](strategy.md#the-first-trial) also apply.
+Each is a test with simulated workers, in `test/change.test.ts`, `test/moved-base.test.ts`, `test/reviews.test.ts`, `test/corrections.test.ts`, `test/rounds.test.ts`, `test/evidence.test.ts`, `test/mutation.test.ts` and `test/writing.test.ts`, before a real agent runs the flow. A decision request with an option that lacks arguments is refused by the kernel for every flow, and `test/run-log-schema.test.ts` has that case. The cases of [the first trial](strategy.md#the-first-trial) also apply.
 
 | Case | Expected behavior |
 |---|---|
@@ -355,6 +404,8 @@ Each is a test with simulated workers, in `test/change.test.ts`, `test/moved-bas
 | A role has no worker | The run stops with a fault before any task, and goes on when the role has one |
 | Every check ends with 0, and a test of a new criterion was skipped or did not run | The result goes back to the implementer with the criterion and its tests |
 | The candidate holds a report that the check does not write anew | The report counts as missing, and the check fails |
+| A new test calls the code and asserts nothing | No fault makes it fail on an assertion, and it goes back to the implementer |
+| A new test runs only code the change did not touch | It is not decided, and a judge is asked |
 
 ## Left out of the first version
 

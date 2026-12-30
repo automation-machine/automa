@@ -5,6 +5,7 @@ import { carryOver, checkPlan, discardWork, findWorkers, integrateChange, record
 import { runChecks } from './checks.ts';
 import { publishDecision } from './host.ts';
 import type { Host } from './host.ts';
+import { tryFaults } from './mutation.ts';
 import { readSuggestion } from './suggestions.ts';
 
 /** `hosts` holds the hosts a decision can be published to, by name. */
@@ -16,6 +17,7 @@ export function performers(repository: string, hosts: Record<string, Host>): Rec
     plan: checkPlan(repository),
     spec: writeSpec(repository),
     verify: verifyWork(repository),
+    faults: tryFaults(repository),
     carry: carryOver(),
     integrate: integrateChange(repository),
     discard: discardWork(repository),

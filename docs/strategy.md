@@ -67,7 +67,7 @@ Two things are left out on purpose: anything that is an OpenSpec schema or depen
 | Acceptance bound to the exact candidate and base | Change flow, acceptance control point | Built |
 | Intent review bound to proposal and base revisions | Change flow: the plan review gives a verdict for each criterion | Built |
 | A test linked to each acceptance criterion | The runtime verifies that a test names every criterion | Built |
-| Test results assessed for the exact revision: the linked test ran and passed, and a skipped or missing test does not count | Change flow, after the checks | Partly. Where the policy names a test report, the tests of each new and reworded criterion have to have run and passed. Criteria the change leaves alone are not checked |
+| Test results assessed for the exact revision: the linked test ran and passed, and a skipped or missing test does not count | Change flow, after the checks | Partly. Where the policy names a test report, the tests of each new and reworded criterion have to have run and passed. Where it turns on [controlled faults](change-flow.md#controlled-faults), each new and altered test also has to be able to fail. Criteria the change leaves alone are not checked |
 | A test type for a criterion, with a positive and a negative test | The spec format and the check of the link to tests | Not built |
 | Fingerprints of the inputs of the evidence | Kernel and change flow | Partly. Evidence names the commit it was produced from, and no file is hashed on its own |
 | Merge history checks in CI | Where a refusal is enforced ([DR-0009: A refusal is enforced where work is integrated](decisions/DR-0009-a-refusal-is-enforced-where-work-is-integrated.md)) | Partly. The integration check exists, and Automa's own CI does not run it |
@@ -85,7 +85,7 @@ Two things are left out on purpose: anything that is an OpenSpec schema or depen
 |---|---|---|
 | An evidence report for a run: one result for each test, with its criterion, its test type and its outcome | Change flow, after the checks | Partly. The log holds the tests of each new and reworded criterion with their outcomes, without a test type |
 | The rules around that report: a failing test without a criterion still blocks, an old report cannot stand in for a new run, and a result a person observed is never automated proof | Change flow, after the checks | Partly. A failing check blocks, the runtime runs the checks itself on the commit, and only a report that the check wrote counts. No result of a person is taken as automated proof |
-| Controlled faults: a test counts only when it was seen to fail on a fault in the behavior. A failure in its setup shows nothing | Mutation testing, run by the runtime on a test that a change creates or alters, to show that the test can find a fault | Not built |
+| Controlled faults: a test counts only when it was seen to fail on a fault in the behavior. A failure in its setup shows nothing | Mutation testing, run by the runtime on a test that a change creates or alters, to show that the test can find a fault | Partly. Built for [JavaScript and TypeScript](change-flow.md#controlled-faults), with five kinds of fault, where the policy turns it on |
 | What happens to a test when its criterion is reworded or retired: kept, updated, moved or removed | Change flow, verification of the work | Partly. A test that still names a retired criterion sends the work back |
 | Cleanup of worktrees and branches that removes only what loses nothing | Runtime | Partly. The runtime removes what it made, and what an interrupted run left is removed by hand |
 | Checks of links, metadata and diagrams in the documentation | A check step in the change flow | Not built |
@@ -95,7 +95,7 @@ Two things are left out on purpose: anything that is an OpenSpec schema or depen
 | Observing that something works, accepting it, and authorizing a release as three separate acts | Release flow | Not built |
 | A setting for each check: off, advisory or enforced | The policy of each flow | Partly. A policy names the checks, the reviews, the judges and what counts as a risk. A step cannot be set to advise only |
 
-Its agent trials also left lessons that the flows of Automa are to respect. The first is not met until the controlled faults above are built:
+Its agent trials also left lessons that the flows of Automa are to respect. The first is met only where [controlled faults](change-flow.md#controlled-faults) are turned on, and only for the tests a change creates or alters:
 
 - A passing test can lack the assertion that matters, so a test gets credit only for a fault it was seen to find.
 - A reviewer can be wrong, and a review without findings does not show that a review took place.

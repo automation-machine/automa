@@ -125,6 +125,57 @@
       },
       "description": "The checks that must pass on the result, in the order they are run."
     },
+    "faults": {
+      "type": "object",
+      "properties": {
+        "run": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The command line that runs one test and writes the test report a check of the policy names. The environment variables AUTOMA_TEST_FILE and AUTOMA_TEST_NAME give the file of the test and its name, with the names of the groups around it before it and a space between them."
+        },
+        "prepare": {
+          "type": "string",
+          "minLength": 1,
+          "description": "A command line that prepares the checkout before the first test, such as one that installs the dependencies."
+        },
+        "files": {
+          "minItems": 1,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "The files that may be given faults, as glob patterns. Tests and the test basis are never given one."
+        },
+        "runTimeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "How long one run of a test may take, in milliseconds."
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "How long the whole step may take, in milliseconds."
+        },
+        "faultsPerTest": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "How many faults are tried on one test at most."
+        }
+      },
+      "required": [
+        "run",
+        "files",
+        "runTimeoutMs",
+        "timeoutMs",
+        "faultsPerTest"
+      ],
+      "additionalProperties": false,
+      "description": "Turns controlled faults on: each test the change creates or alters is run against small faults in the code the change touched. A check has to name a test report."
+    },
     "tests": {
       "type": "array",
       "items": {

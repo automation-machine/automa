@@ -12,7 +12,7 @@ import { limitAwake } from '../kernel/limit.ts';
 import type { Performer } from '../kernel/runner.ts';
 import { git } from './git.ts';
 import { evidence, READERS, report, shows, testsNaming } from './report.ts';
-import type { Report, ReportedTest } from './report.ts';
+import type { ReadTest, Report } from './report.ts';
 
 /** How much of the end of an output a prompt, a decision request and the event's results hold. */
 const OUTPUT_LIMIT = 4000;
@@ -148,9 +148,9 @@ type Ran = Pick<Result, 'exitCode' | 'timedOut' | 'output'>;
  * Runs a command in a directory and reads the report of the tests it writes. `problem` says why the report cannot
  * be read, and there are then no tests. A file that was at the path before the command does not count.
  */
-export async function runTests(run: string, directory: string, timeoutMs: number, { form, path }: Report): Promise<Ran & { tests: ReportedTest[]; problem: string | null }> {
+export async function runTests(run: string, directory: string, timeoutMs: number, { form, path }: Report, options: RunOptions = {}): Promise<Ran & { tests: ReadTest[]; problem: string | null }> {
   const left = removeOld(directory, path);
-  const ran = await runCommand(run, directory, timeoutMs);
+  const ran = await runCommand(run, directory, timeoutMs, options);
   try {
     if (left) throw new Error('what was at its path before the check could not be removed');
     const tests = READERS[form](readReport(directory, path)).map((test) => (test.file === undefined ? test : { ...test, file: fromRoot(directory, test.file) }));
@@ -160,7 +160,7 @@ export async function runTests(run: string, directory: string, timeoutMs: number
   }
 }
 
-function within(root: string, file: string): boolean {
+export function within(root: string, file: string): boolean {
   const path = relative(root, file);
   return path !== '..' && !path.startsWith(`..${sep}`) && !isAbsolute(path);
 }
@@ -199,21 +199,28 @@ function fromRoot(directory: string, file: string): string {
   return root === undefined ? file : relative(root, file).split(sep).join('/');
 }
 
-function runCommand(run: string, directory: string, timeoutMs: number): Promise<Ran> {
+/** What a command is run with beside its time limit: another environment, and a signal that stops it. */
+export type RunOptions = { env?: NodeJS.ProcessEnv; signal?: AbortSignal };
+
+export function runCommand(run: string, directory: string, timeoutMs: number, { env = process.env, signal }: RunOptions = {}): Promise<Ran> {
   return new Promise((resolve) => {
+    if (signal?.aborted === true) return resolve({ exitCode: null, timedOut: true, output: '' });
     // On POSIX the shell leads a process group of its own, so everything it started can be stopped with it.
-    const child = spawn(run, { cwd: directory, shell: true, windowsHide: true, detached: process.platform !== 'win32', stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(run, { cwd: directory, env, shell: true, windowsHide: true, detached: process.platform !== 'win32', stdio: ['ignore', 'pipe', 'pipe'] });
     const output = collector();
     let timedOut = false;
     const collect = (chunk: string) => output.add(chunk);
     child.stdout.setEncoding('utf8').on('data', collect);
     child.stderr.setEncoding('utf8').on('data', collect);
-    const stopCounting = limitAwake(timeoutMs, () => {
+    const stop = () => {
       timedOut = true;
       stopTree(child.pid);
-    });
+    };
+    const stopCounting = limitAwake(timeoutMs, stop);
+    signal?.addEventListener('abort', stop, { once: true });
     const finish = (exitCode: number | null) => {
       stopCounting();
+      signal?.removeEventListener('abort', stop);
       resolve({ exitCode: timedOut ? null : exitCode, timedOut, output: output.text() });
     };
     child.on('error', (error) => {

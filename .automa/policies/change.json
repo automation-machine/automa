@@ -14,6 +14,14 @@
     { "name": "install", "run": "npm ci", "timeoutMs": 300000 },
     { "name": "check", "run": "npm run check", "timeoutMs": 900000, "report": { "form": "junit", "path": "test-report.xml" } }
   ],
+  "faults": {
+    "run": "node scripts/test.ts --one",
+    "prepare": "npm ci",
+    "files": ["src/flows/**", "src/kernel/**", "src/render.ts", "src/runtime/report.ts", "src/runtime/source.ts", "src/runtime/specs.ts"],
+    "runTimeoutMs": 60000,
+    "timeoutMs": 900000,
+    "faultsPerTest": 15
+  },
   "tests": ["test/**"],
   "testBasis": ["package.json", "package-lock.json", "tsconfig.json", "scripts/test.ts", ".github/workflows/**"],
   "setup": ["src/flows/**"],

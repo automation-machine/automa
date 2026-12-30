@@ -1,7 +1,7 @@
 <!-- Generated from src/flows/change.ts by `npm run docs`. Do not edit. -->
 # The change flow
 
-Takes a change from a request to an integrated result. Flow `change`, version 11.
+Takes a change from a request to an integrated result. Flow `change`, version 12.
 
 ```mermaid
 flowchart TB
@@ -14,6 +14,7 @@ flowchart TB
   implementing["Worker: implements the plan with its tests, in a directory of its own"]
   verifying["Runtime: verifies the specs of the candidate, that every new and reworded criterion has a test that names it, and that no test names a retired one, and finds what a correction changed"]
   testing["Runtime: runs the required checks on the candidate and records the evidence"]
+  probing["Runtime: tries small faults in the changed code on each test the change creates or alters, and records which of them can fail"]
   carrying["Runtime: carries the earlier reviews and acceptance over to the updated candidate, and records why"]
   reviewing["Worker: makes the reviews the policy names of the result or of its correction, one after the other, read-only"]
   accepting{{"Judge: accepts the result, asks for a change, or rejects it"}}
@@ -42,9 +43,13 @@ flowchart TB
   verifying -- "a criterion without a test, failed rounds left" --> implementing
   verifying -- "a criterion without a test, limit of failed rounds reached" --> discarding
   testing -- "every check passed, and the reviews are carried over" --> carrying
+  testing -- "every check passed, and controlled faults are on" --> probing
   testing -- "every check passed" --> reviewing
   testing -- "a check failed, failed rounds left" --> implementing
   testing -- "a check failed, limit of failed rounds reached" --> discarding
+  probing -- "no test is sent back" --> reviewing
+  probing -- "a test that no fault can make fail, failed rounds left" --> implementing
+  probing -- "a test that no fault can make fail, limit of failed rounds reached" --> discarding
   carrying -- "carried over" --> integrating
   reviewing -- "the plan review: another review follows" --> reviewing
   reviewing -- "the plan review, the last: no faults" --> accepting
@@ -70,7 +75,7 @@ flowchart TB
   classDef runtime fill:#bfdbfe,color:#000
   classDef worker fill:#fde68a,color:#000
   classDef judge fill:#fecaca,color:#000
-  class recording,staffing,checkingPlan,specifying,verifying,testing,carrying,integrating,discarding runtime
+  class recording,staffing,checkingPlan,specifying,verifying,testing,probing,carrying,integrating,discarding runtime
   class planning,implementing,reviewing worker
   class approving,accepting judge
 ```

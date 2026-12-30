@@ -118,6 +118,8 @@ With 3, the third such round is not sent back. All three are required.
 
 One check can also name the report of your tests, such as `"report": { "form": "junit", "path": "test-report.xml" }`. The check then passes only when the tests of every new and reworded criterion ran and passed, by that report. Without it, Automa knows that a test names each criterion and that the checks passed, and the request to accept the result says so. [Evidence from the tests](../docs/change-flow.md#evidence-from-the-tests) says how to have the report written.
 
+With a test report, the policy can also turn on [controlled faults](../docs/change-flow.md#controlled-faults) under `faults`, for JavaScript and TypeScript. Automa then puts small faults into the code a change touched and runs each new or altered test alone against them. A test that no fault can make fail goes back to the implementer, and you are asked about one that could not be decided. Name under `files` only code where a fault can do no harm, because these runs are not isolated.
+
 [The commands](../docs/commands.md#what-a-project-needs-first) says more about both files, and [the formats](../docs/formats/) have a schema for each.
 
 ## 1. Start the change
@@ -170,6 +172,7 @@ A result without a risk is accepted by the policy and integrated, and you are no
 
 - it changes what later changes are judged by: the files your policy lists as `setup`, the configuration of the checks, or the vision, a goal, the strategy or a decision record,
 - it alters or removes a test that the base already had,
+- it has a new or altered test for which it could not be decided whether it can fail, where controlled faults are on,
 - a reviewer reported a fault that the rounds did not correct. A fault the implementer could not correct is listed by itself.
 
 The request then holds the plan, the verdict of the plan review for each criterion (`shown`, `not shown` or `not verified`, with a reason), the findings of each review, the results of the checks, the files that changed and the risks:
@@ -222,7 +225,7 @@ The log is the record of the run: the plan, who decided what and from which evid
 - It does not notify you when a run waits for your answer.
 - It does not continue the conversation of an agent that was interrupted. The implementer gets its unfinished files back with `automa resume`, or in the next round after a time-out, and goes on from them.
 - It does not remove the unfinished files of a run that is never taken up again. They stay among your application data, outside the repository. [Unfinished work](../docs/change-flow.md#unfinished-work) says where.
-- It does not remove the temporary checkout of the checks when a run is interrupted during them. Remove the `automa-checks-*` directory in the temporary directory of the computer, and then run `git worktree prune`.
+- It does not remove the temporary checkout of the checks when a run is interrupted during them. Remove the `automa-checks-*` directory in the temporary directory of the computer, or `automa-faults-*` when the run was interrupted while faults were tried, and then run `git worktree prune`.
 - It does not isolate the checks or the agents from the rest of the computer. A container around them is recommended as an extra safety.
 
 ## Where to read more

@@ -10,6 +10,7 @@ import { parseLog } from '../kernel/log.ts';
 import type { FlowEvent, LogEntry } from '../kernel/log.ts';
 import { classify, correctionOf, movedFiles, refersOf, SETUP, testedAt, textsAt } from './change.ts';
 import { COMMIT_HASH, git, resolveCommit } from './git.ts';
+import { createdTests, possibleFaults, recorded } from './mutation.ts';
 import { changedFiles, commitsOf, contentOf, logFilesAt, RUNS_DIRECTORY } from './runs.ts';
 import { namedIds } from './specs.ts';
 
@@ -102,6 +103,14 @@ function checkLog(
     // The checks of the candidate that was verified last, and whether their evidence has been compared.
     let checks: FlowEvent | null = null;
     let compared = false;
+    // The record of the controlled faults of that candidate, and whether it has been compared.
+    let tried: FlowEvent | null = null;
+    let held = false;
+    const reviewsOn = (): string[] => {
+      if (held) return [];
+      held = true;
+      return verifyFaults(repository, tried, { policy, base, verified });
+    };
     // A review or a carry-over is what a run goes on to from its checks, so their evidence is compared there.
     const wentOn = (): string[] => {
       if (compared) return [];
@@ -112,10 +121,11 @@ function checkLog(
       if (event.type === 'plan.proposed') plan = event;
       if (event.type === 'work.returned') updated = null;
       if (event.type === 'checks.finished') [checks, compared] = [event, false];
+      if (event.type === 'faults.finished') [tried, held] = [event, false];
       if (event.type === 'acceptance.carried') return wentOn();
       // A carry-over names the candidate each review was made on, so a review has to name the one that was verified.
       if (event.type === 'plan-review.returned' || event.type === 'code-review.returned') {
-        return [...(event.candidate === verified ? [] : ['the review was not made on the candidate that was verified']), ...reviewed.returned(event, plan, policy), ...wentOn()];
+        return [...(event.candidate === verified ? [] : ['the review was not made on the candidate that was verified']), ...reviewed.returned(event, plan, policy), ...wentOn(), ...reviewsOn()];
       }
       if (event.type === 'candidate.recorded') return verifyCandidate(repository, policyPath, event);
       if (event.type === 'base.recorded') {
@@ -138,6 +148,7 @@ function checkLog(
       verified = event.candidate;
       // The checks of an earlier candidate are no evidence for this one.
       [checks, compared] = [null, false];
+      [tried, held] = [null, false];
       // A log that names another base than its run recorded could make every comparison below come out empty.
       return [...replaced, ...(event.base === base ? [...verifyWork(repository, event, policy), ...reviewed.verified(event, policy)] : ['the base is not the one the run recorded'])];
     };
@@ -187,6 +198,44 @@ function verifyEvidence(repository: string, checks: FlowEvent | null, run: { pol
     if (tests.some((test) => !namedIds(String(test?.name)).has(id))) problems.push(`the evidence lists a test for ${id} whose names do not hold the ID`);
     if (tests.some((test) => test?.outcome !== 'passed')) problems.push(`the evidence shows ${id} with a test that did not pass`);
     if (!tested.has(id)) problems.push(`no test file of the candidate names ${id}, which the evidence shows`);
+  }
+  return problems;
+}
+
+/**
+ * Holds the record of the controlled faults to the repository, when the policy turns them on: the created and altered
+ * tests and the possible faults follow from the commits and the policy. No test is run, so how a run ended, and which
+ * functions a test ran, are taken as the log gives them.
+ */
+function verifyFaults(repository: string, record: FlowEvent | null, run: { policy: unknown; base: unknown; verified: unknown }): string[] {
+  const setting = (run.policy as { faults?: { files?: unknown; faultsPerTest?: unknown } } | null)?.faults;
+  if (setting === undefined) return [];
+  if (record === null) return ['the record of the controlled faults the reviews went on from is missing'];
+  const list = (value: unknown): any[] => (Array.isArray(value) ? value : []);
+  const problems = record.candidate === run.verified ? [] : ['the record of the controlled faults names another candidate than the one that was reviewed'];
+  try {
+    const [base, candidate] = [String(run.base), String(run.verified)];
+    const patterns = { tests: patternsOf(run.policy, 'tests'), testBasis: patternsOf(run.policy, 'testBasis'), files: list(setting.files).map(String) };
+    const tests = list(record.tests);
+    const key = (file: unknown, line: unknown, name: unknown) => JSON.stringify([file, line, name]);
+    const expected = createdTests(repository, base, candidate, patterns.tests).map(({ file, line, names }) => key(file, line, names.join(' > ')));
+    if (!isDeepStrictEqual(tests.map((test) => key(test?.file, test?.line, test?.name)).sort(), expected.sort())) {
+      problems.push('the tests of the record of the controlled faults are not the ones the change creates and alters');
+    }
+    const possible = new Set(possibleFaults(repository, base, candidate, patterns).map((fault) => JSON.stringify(recorded(fault))));
+    for (const test of tests) {
+      const faults = list(test?.faults);
+      const name = `"${String(test?.name)}"`;
+      const asserted = faults.some((fault) => fault?.ended === 'assertion');
+      if (faults.some((fault) => !possible.has(JSON.stringify(recorded(fault ?? {}))))) problems.push(`the record holds a fault for ${name} that is not among the possible ones`);
+      if (faults.length > Number(setting.faultsPerTest)) problems.push(`the record holds more faults for ${name} than the policy allows`);
+      if (test?.outcome === 'shown' && !asserted) problems.push(`the record calls ${name} shown without a fault that made an assertion fail`);
+      // Sent back: said to have survived, or left passing with every fault tried and none that made an assertion fail.
+      const leftPassing = test?.outcome === 'not decided' && test?.reason !== 'limit' && !asserted && faults.some((fault) => fault?.ended === 'passed');
+      if (test?.outcome === 'survived' || leftPassing) problems.push(`the record holds ${name}, which no fault could make fail and which is sent back`);
+    }
+  } catch {
+    problems.push('the record of the controlled faults cannot be held to the repository');
   }
   return problems;
 }

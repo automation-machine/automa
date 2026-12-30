@@ -1,0 +1,498 @@
+// Controlled faults: the tests a change creates or alters are run against small
+// faults in the code it touched. The workers are simulated. The commands are
+// real, and the tests of the scenes run under the installed Node.
+import assert from 'node:assert/strict';
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { policy } from '../src/flows/change.ts';
+import { flows } from '../src/flows/index.ts';
+import { answerDecision, pendingDecision } from '../src/kernel/run.ts';
+import { checkIntegration } from '../src/runtime/integration.ts';
+import { createdTests, possibleFaults, tryFaults } from '../src/runtime/mutation.ts';
+import { ada, changePolicy, changeScene, fine, plan } from './helpers/change-scene.ts';
+import type { Edit } from './helpers/change-scene.ts';
+import { newRepository } from './helpers/repository.ts';
+import type { Repository } from './helpers/repository.ts';
+import { eventsIn, typesIn } from './helpers/scene.ts';
+
+const REPORT = { form: 'junit' as const, path: 'report.xml' };
+const REPORTERS = `'--test-reporter=junit', '--test-reporter-destination=report.xml'`;
+
+/** Runs every test of the project, as its check does. */
+const ALL = `import { spawnSync } from 'node:child_process';
+process.exitCode = spawnSync(process.execPath, ['--test', ${REPORTERS}, 'test/*.test.mjs'], { stdio: 'inherit' }).status ?? 1;
+`;
+
+/** Runs the one test the environment names. */
+const ONE = `import { spawnSync } from 'node:child_process';
+const name = process.env.AUTOMA_TEST_NAME.replace(/[\\\\^$.*+?()[\\]{}|]/g, '\\\\$&');
+process.exitCode = spawnSync(process.execPath, ['--test', ${REPORTERS}, '--test-name-pattern=^' + name + '$', process.env.AUTOMA_TEST_FILE], { stdio: 'inherit' }).status ?? 1;
+`;
+
+const SETTING = { run: 'node one.mjs', files: ['*.mjs'], runTimeoutMs: 30_000, timeoutMs: 300_000, faultsPerTest: 10 };
+
+const testFile = (body: string, imports = 'isEmpty') => `import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { ${imports} } from '../export.mjs';
+${body}
+`;
+
+const CODE = `export function isEmpty(month) {
+  return month.length === 0;
+}
+`;
+const STRONG = `test('EXPORT-002: an empty month is empty', () => { assert.equal(isEmpty([]), true); });`;
+/** A test that only calls the code. */
+const WEAK = `test('EXPORT-002: an empty month is empty', () => { isEmpty([]); });`;
+
+const workOf =
+  (tests: string, code = CODE, imports?: string): Edit =>
+  (put) => {
+    put('export.mjs', code);
+    put('test/empty-month.test.mjs', testFile(tests, imports));
+  };
+
+/**
+ * A runner that a check starts would otherwise report to the runner of these tests and write no report of its own.
+ * The other two are set when a test of this file is itself run alone against faults, and the scenes must not see them.
+ */
+function ownEnvironment() {
+  delete process.env.NODE_TEST_CONTEXT;
+  delete process.env.AUTOMA_TEST_FILE;
+  delete process.env.AUTOMA_TEST_NAME;
+}
+
+function scene(over: Record<string, unknown> = {}, setting: Record<string, unknown> | null = {}) {
+  ownEnvironment();
+  return changeScene({
+    policy: {
+      checks: [{ name: 'tests', run: 'node all.mjs', timeoutMs: 60_000, report: REPORT }],
+      ...(setting === null ? {} : { faults: { ...SETTING, ...setting } }),
+      ...over,
+    },
+    files: { 'all.mjs': ALL, 'one.mjs': ONE, 'test/export.test.mjs': "import { test } from 'node:test';\ntest('EXPORT-001: every invoice', () => {});\n" },
+  });
+}
+
+type Scene = ReturnType<typeof scene>;
+
+async function approved(made: Scene) {
+  await made.steps({ planner: [plan()] });
+  answerDecision(made.run, ada('approve'));
+}
+
+const faultEvents = (made: Scene) => eventsIn(made.file).filter((event) => event.type === 'faults.finished') as any[];
+const reviewTasks = (made: Scene) => made.tasks.filter((task) => task.role === 'reviewer');
+const implementerTasks = (made: Scene) => made.tasks.filter((task) => task.role === 'implementer');
+
+/** A repository with a base and a candidate on top of it. */
+function commits(base: Record<string, string>, candidate: Record<string, string>) {
+  ownEnvironment();
+  const repository = newRepository(null);
+  const commit = (files: Record<string, string>, message: string) => {
+    for (const [path, text] of Object.entries(files)) repository.write(path, text);
+    return repository.commit(message);
+  };
+  const from = commit({ 'one.mjs': ONE, ...base }, 'Files of the base');
+  return { repository, base: from, candidate: commit(candidate, 'The change') };
+}
+
+/** Takes the step itself on two commits. */
+async function tried({ repository, base, candidate }: ReturnType<typeof commits>, setting: Record<string, unknown> = {}) {
+  const params = { base, candidate, tests: ['test/**'], testBasis: [], setting: { ...SETTING, ...setting }, report: REPORT };
+  const event = (await tryFaults(repository.directory)(params, {} as never)) as any;
+  return event.tests as any[];
+}
+
+const byName = (tests: any[]) => Object.fromEntries(tests.map((each) => [each.name, each]));
+const worktrees = (repository: Repository) => repository.git('worktree', 'list').split('\n').length;
+
+test('MUTATION-001: a policy turns controlled faults on with a command, files and limits, and needs a test report', async () => {
+  const reporting = { name: 'tests', run: 'node all.mjs', timeoutMs: 30_000, report: REPORT };
+  const valid = (faults: unknown, checks: unknown[] = [reporting]) => policy.safeParse({ ...changePolicy, checks, faults }).success;
+
+  assert.equal(valid(SETTING), true);
+  assert.equal(valid({ ...SETTING, prepare: 'npm ci' }), true);
+  for (const missing of ['run', 'files', 'runTimeoutMs', 'timeoutMs', 'faultsPerTest']) {
+    assert.equal(valid({ ...SETTING, [missing]: undefined }), false, missing);
+  }
+  assert.equal(valid({ ...SETTING, files: [] }), false);
+  for (const number of ['runTimeoutMs', 'timeoutMs', 'faultsPerTest']) {
+    assert.equal(valid({ ...SETTING, [number]: 0 }), false, number);
+    assert.equal(valid({ ...SETTING, [number]: 1.5 }), false, number);
+  }
+  assert.equal(valid(SETTING, changePolicy.checks), false);
+
+  const refused = scene({ checks: changePolicy.checks });
+  await assert.rejects(refused.steps(), /returned an event that was refused/);
+});
+
+test('MUTATION-002: the created and altered tests follow from the two commits', () => {
+  const head = "import { describe, it, test } from 'node:test';\n";
+  const made = commits(
+    {
+      'test/a.test.mjs': `${head}test('unchanged', () => {});\ntest('altered', () => { 1; });\ntest('moved', () => {});\n`,
+      'test/c.test.ts': `${head}describe('group', () => { it('typed', () => { const n: number = 1; }); });\n`,
+    },
+    {
+      'test/a.test.mjs': `${head}test('unchanged', () => {});\ntest('altered', () => { 2; });\ntest('new', async (t) => { await t.test('inside', () => {}); test('nested', () => {}); });\n// test('in a comment', () => {});\nconst text = "test('in a string', () => {})";\n/x/.test('no test');\n`,
+      'test/b.test.mjs': `${head}test('moved', () => {});\ndescribe('other group', () => { test('unchanged', () => {}); });\nfor (const n of [1]) test(\`computed \${n}\`, () => {});\n`,
+      'test/c.test.ts': `${head}describe('group', () => { it('typed', () => { const n: number = 1; }); it.skip('added', () => {}); });\n`,
+      'test/d.py': 'def test_it(): pass\n',
+    },
+  );
+  const found = () => createdTests(made.repository.directory, made.base, made.candidate, ['test/**']).map(({ file, names, computed }) => [file, names.join(' > '), computed]);
+
+  assert.deepEqual(found(), [
+    ['test/a.test.mjs', 'altered', false],
+    ['test/a.test.mjs', 'new', false],
+    ['test/b.test.mjs', 'other group > unchanged', false],
+    ['test/b.test.mjs', '`computed ${n}`', true],
+    ['test/c.test.ts', 'group > added', false],
+  ]);
+  assert.deepEqual(found(), found());
+});
+
+test('MUTATION-003: the possible faults are of five kinds, inside functions, on changed lines, in the files allowed', () => {
+  const made = commits(
+    { 'src/a.mjs': 'export function old(a) {\n  return a == 1;\n}\n' },
+    {
+      'src/a.mjs': `export function old(a) {
+  return a == 1;
+}
+const top = 1 > 0;
+export function f(a, b) {
+  const text = 'a > b && true';
+  // a < b || false
+  const pattern = /a>b&&true/;
+  if (a >= b) return;
+  const both = a && b || true;
+  return a != b;
+}
+export const g = (a) => a < 2;
+`,
+      'src/b.ts': 'export function typed(a: Array<string>): Map<string, true> | false {\n  const set: Set<number> = new Set<number>();\n  return a.length <= set.size ? false : new Map<string, true>();\n}\n',
+      'other/c.mjs': 'export function c() { return true; }\n',
+      'test/a.test.mjs': 'export function t() { return true; }\n',
+      'src/basis.mjs': 'export function t() { return true; }\n',
+    },
+  );
+  const patterns = { files: ['src/**', 'test/**'], tests: ['test/**'], testBasis: ['src/basis.mjs'] };
+  const list = () => possibleFaults(made.repository.directory, made.base, made.candidate, patterns).map(({ file, line, after }) => `${file}:${line} ${after}`);
+
+  assert.deepEqual(list(), [
+    'src/a.mjs:9 if (!(a >= b)) return;',
+    'src/a.mjs:9 if (a < b) return;',
+    'src/a.mjs:10 const both = a || b || true;',
+    'src/a.mjs:10 const both = a && b && true;',
+    'src/a.mjs:10 const both = a && b || false;',
+    'src/a.mjs:11 return;',
+    'src/a.mjs:11 return a == b;',
+    'src/a.mjs:13 export const g = (a) => a >= 2;',
+    'src/b.ts:3 return;',
+    'src/b.ts:3 return a.length > set.size ? false : new Map<string, true>();',
+    'src/b.ts:3 return a.length <= set.size ? true : new Map<string, true>();',
+  ]);
+  assert.deepEqual(list(), list());
+});
+
+test('MUTATION-004: the faults are made in a checkout of their own, which is removed, also after a failure or a time-out', async () => {
+  const seen = mkdtempSync(join(tmpdir(), 'automa-seen-'));
+  const where = join(seen, 'where.txt').replaceAll('\\', '/');
+  const record = `import { appendFileSync } from 'node:fs';\nappendFileSync(${JSON.stringify(where)}, process.cwd() + '\\n');\n`;
+  const made = commits({ 'record.mjs': record }, { 'export.mjs': CODE, 'test/a.test.mjs': testFile(STRONG) });
+  const state = () => [made.repository.git('show-ref'), made.repository.git('status', '--porcelain'), made.repository.git('ls-files', '--stage'), worktrees(made.repository)];
+  const before = state();
+
+  for (const setting of [
+    {},
+    { prepare: 'node -e "process.exit(1)"' },
+    { run: 'node record.mjs && node -e "setTimeout(() => {}, 60000)"', runTimeoutMs: 5000 },
+    { run: 'node no-such-file.mjs' },
+  ]) {
+    await tried(made, setting);
+    assert.deepEqual(state(), before);
+  }
+  for (const path of readFileSync(where, 'utf8').trim().split('\n')) assert.equal(existsSync(path), false, path);
+
+  // The checkout of the step is not the one the checks ran in.
+  const own = scene({ checks: [{ name: 'tests', run: `node all.mjs && node -e "require('fs').writeFileSync(${JSON.stringify(where).replaceAll('"', "'")}, process.cwd() + '\\n')"`, timeoutMs: 60_000, report: REPORT }] }, { run: `node -e "require('fs').appendFileSync(${JSON.stringify(where).replaceAll('"', "'")}, process.cwd() + '\\n')" && node one.mjs` });
+  await approved(own);
+  await own.steps({ implementer: [workOf(STRONG)], reviewer: [fine] });
+  const [checked, ...faulted] = readFileSync(where, 'utf8').trim().split('\n');
+  assert.equal(faulted.length > 0, true);
+  assert.equal(faulted.includes(checked!), false);
+});
+
+test('MUTATION-005: a test runs alone, first without a fault, then with one fault at a time in the functions it ran', async () => {
+  const seen = join(mkdtempSync(join(tmpdir(), 'automa-seen-')), 'runs.jsonl').replaceAll('\\', '/');
+  const log = `import { appendFileSync, readFileSync } from 'node:fs';
+appendFileSync(${JSON.stringify(seen)}, JSON.stringify({ file: process.env.AUTOMA_TEST_FILE, name: process.env.AUTOMA_TEST_NAME, args: process.argv.slice(2), code: readFileSync('export.mjs', 'utf8') }) + '\\n');
+await import('./one.mjs');
+`;
+  const code = `export function unused(a) {
+  return a > 1;
+}
+export function isEmpty(month) {
+  const long = month.length > 9;
+  return month.length === 0;
+}
+`;
+  const name = 'an "empty" month; echo pwned > pwned.txt $(exit 1)';
+  const made = commits({ 'log.mjs': log }, { 'export.mjs': code, 'test/a.test.mjs': testFile(`test(${JSON.stringify(name)}, () => { assert.equal(isEmpty([]), true); });`) });
+
+  const [result] = await tried(made, { run: 'node log.mjs' });
+
+  const runs = readFileSync(seen, 'utf8').trim().split('\n').map((line) => JSON.parse(line));
+  assert.equal(runs[0].code, code);
+  assert.equal(runs.length, result.faults.length + 1);
+  for (const run of runs) assert.deepEqual([run.file, run.name, run.args], ['test/a.test.mjs', name, []]);
+  // Each run after the first differs from the code on one line, and never in the function that did not run.
+  for (const run of runs.slice(1)) {
+    const differing = run.code.split('\n').flatMap((line: string, index: number) => (line === code.split('\n')[index] ? [] : [index + 1]));
+    assert.equal(differing.length, 1);
+    assert.equal(differing[0] >= 5, true);
+  }
+  // It stops at the first fault that shows the test.
+  assert.equal(result.outcome, 'shown');
+  assert.equal(result.faults.at(-1).ended, 'assertion');
+  assert.equal(result.faults.filter((fault: any) => fault.ended === 'assertion').length, 1);
+});
+
+test('MUTATION-006: only a failed assertion shows a test, and another error, a time-out or no result does not', async () => {
+  const code = `export function length(x) {
+  if (x === null) return 0;
+  return x.length;
+}
+function ready() {
+  return true;
+}
+if (!ready()) throw new Error('not ready');
+export function loaded() {
+  return 1 > 0;
+}
+export function steps(n) {
+  let i = 0;
+  while (!done(i, n)) i += 1;
+  return i;
+}
+function done(i, n) {
+  return i >= n;
+}
+export function equal(a) {
+  return a === 1;
+}
+`;
+  const tests = [
+    `test('error', () => { length(null); });`,
+    `test('load', () => { loaded(); });`,
+    `test('time', () => { steps(3); });`,
+    `test('ok', () => { assert.ok(equal(1)); });`,
+    `test('rejects', async () => { await assert.rejects(async () => { equal(1); }); });`,
+  ].join('\n');
+  const made = commits({}, { 'export.mjs': code, 'test/a.test.mjs': testFile(tests, 'length, loaded, steps, equal') });
+
+  const found = byName(await tried(made, { runTimeoutMs: 5000, faultsPerTest: 20 }));
+  const endsOf = (name: string) => found[name].faults.map((fault: any) => fault.ended);
+
+  assert.equal(endsOf('error').includes('error'), true);
+  assert.equal(endsOf('error').includes('assertion'), false);
+  assert.equal(endsOf('load').includes('no-result'), true);
+  assert.equal(endsOf('time').includes('timeout'), true);
+  assert.equal(found.ok.outcome, 'shown');
+  assert.equal(found.ok.faults.at(-1).ended, 'assertion');
+  // A test that does not pass alone is not tried.
+  assert.equal(found.rejects.reason, 'fails-alone');
+
+  const silent = `import { readFileSync } from 'node:fs';
+if (!readFileSync('export.mjs', 'utf8').includes('=== 0')) process.exit(0);
+await import('./one.mjs');
+`;
+  const other = commits({ 'silent.mjs': silent }, { 'export.mjs': CODE, 'test/a.test.mjs': testFile(STRONG) });
+  const [result] = await tried(other, { run: 'node silent.mjs' });
+  assert.deepEqual(result.faults.map((fault: any) => fault.ended).includes('no-report'), true);
+});
+
+test('MUTATION-007: a test that no fault can make fail sends the work back, in one failed round', async () => {
+  const two = `${WEAK}\ntest('another that asserts nothing', () => { isEmpty([1]); });`;
+  const made = scene({ checkRounds: 2 });
+  await approved(made);
+
+  await made.steps({ implementer: [workOf(two), workOf(STRONG)], reviewer: [fine] });
+
+  assert.equal(made.run.snapshot().value, 'integrated');
+  assert.equal(faultEvents(made).length, 2);
+  assert.equal(reviewTasks(made).length, 1);
+  const told = (implementerTasks(made)[1]?.inputs.correct as string[]).join('\n');
+  assert.match(told, /"EXPORT-002: an empty month is empty" in test\/empty-month\.test\.mjs:/);
+  assert.match(told, /"another that asserts nothing" in test\/empty-month\.test\.mjs:/);
+  assert.match(told, /export\.mjs, line 2: `return month\.length === 0;` became `return month\.length !== 0;`/);
+
+  const stopped = scene({ checkRounds: 1 });
+  await approved(stopped);
+  await stopped.steps({ implementer: [workOf(WEAK)] });
+  assert.equal(stopped.run.snapshot().value, 'stopped');
+  assert.match(String(eventsIn(stopped.file).at(-1)?.reason), /^A test still cannot be made to fail.*\n[\s\S]*EXPORT-002: an empty month is empty/);
+});
+
+test('MUTATION-008: a test that could not be decided is a risk with its reason, and the work is not sent back', async () => {
+  const tests = [
+    STRONG,
+    `test('untouched EXPORT-002', () => { assert.ok(true); });`,
+    `for (const n of [1]) test(\`computed \${n}\`, () => {});`,
+    `test('only in all', () => { assert.equal(process.env.AUTOMA_TEST_NAME, undefined); });`,
+  ].join('\n');
+  const made = scene();
+  await approved(made);
+
+  await made.steps({ implementer: [workOf(tests)], reviewer: [fine] });
+
+  // The policy would accept on its own, and does not.
+  assert.equal(made.run.snapshot().value, 'accepting');
+  assert.equal(implementerTasks(made).length, 1);
+  assert.deepEqual(pendingDecision(made.run)?.risks, [
+    'It is not shown that the test "untouched EXPORT-002" in test/empty-month.test.mjs can fail, because it exercises no place that can be given a fault.',
+    'It is not shown that the test "`computed ${n}`" in test/empty-month.test.mjs can fail, because its name is computed, so it cannot be run alone.',
+    'It is not shown that the test "only in all" in test/empty-month.test.mjs can fail, because it did not pass alone without a fault.',
+  ]);
+
+  const two = commits({}, { 'export.mjs': CODE, 'test/a.test.mjs': testFile(WEAK) });
+  const reasonOf = async (setting: Record<string, unknown>) => (await tried(two, setting))[0].reason;
+  assert.equal(await reasonOf({ faultsPerTest: 1 }), 'limit');
+  assert.equal(await reasonOf({ timeoutMs: 1 }), 'limit');
+  assert.equal(await reasonOf({ prepare: 'node -e "process.exit(1)"' }), 'not-prepared');
+});
+
+test('MUTATION-008: a test whose faults only make the code throw is not decided and not sent back', async () => {
+  // Both faults of the line make the code reach a property of nothing.
+  const code = 'export function f(x) {\n  x === null || x.y;\n}\n';
+  const made = commits({}, { 'export.mjs': code, 'test/a.test.mjs': testFile("test('throws', () => { f(null); });", 'f') });
+
+  const [result] = await tried(made);
+
+  assert.deepEqual(result.faults.map((fault: any) => fault.ended), ['error', 'error']);
+  assert.deepEqual([result.outcome, result.reason], ['not decided', 'no-verdict']);
+});
+
+test('MUTATION-009: the reviews, the judge and the log hold the record of the faults', async () => {
+  const made = scene({ acceptance: { mode: 'ask', judges: ['person'] } });
+  await approved(made);
+
+  await made.steps({ implementer: [workOf(STRONG)], reviewer: [fine] });
+
+  const [event] = faultEvents(made);
+  const record = { candidate: event.candidate, tests: event.tests };
+  assert.deepEqual(reviewTasks(made)[0]?.inputs.controlledFaults, record);
+  assert.deepEqual(pendingDecision(made.run)?.evidence.controlledFaults, record);
+  assert.equal(event.tests[0].outcome, 'shown');
+  const fault = event.tests[0].faults.at(-1);
+  assert.deepEqual(Object.keys(fault).sort(), ['after', 'before', 'column', 'ended', 'file', 'line']);
+  assert.deepEqual(typesIn(made.file).slice(-3), ['checks.finished', 'faults.finished', 'plan-review.returned']);
+});
+
+test('MUTATION-010: without the setting no fault is made and the judge is told, without a risk', async () => {
+  const off = scene({ acceptance: { mode: 'ask', judges: ['person'] } }, null);
+  await approved(off);
+  await off.steps({ implementer: [workOf(WEAK)], reviewer: [fine] });
+
+  assert.deepEqual(typesIn(off.file).slice(-3), ['work.verified', 'checks.finished', 'plan-review.returned']);
+  assert.equal(pendingDecision(off.run)?.evidence.controlledFaults, 'It was not tried whether the created and altered tests can fail, because the policy does not turn controlled faults on.');
+  assert.deepEqual(pendingDecision(off.run)?.risks, []);
+  assert.equal(reviewTasks(off)[0]?.inputs.controlledFaults, undefined);
+
+  const auto = scene({}, null);
+  await approved(auto);
+  await auto.steps({ implementer: [workOf(WEAK)], reviewer: [fine] });
+  assert.equal(auto.run.snapshot().value, 'integrated');
+
+  // With the setting and no test that is created or altered, no checkout is made and there is no risk. The check
+  // writes a report of its own, so that the change needs no test.
+  const marker = join(mkdtempSync(join(tmpdir(), 'automa-seen-')), 'prepared').replaceAll('\\', '/');
+  const canned = `node -e "require('fs').writeFileSync('report.xml','<testsuites><testcase name=\\u0022EXPORT-002\\u0022/></testsuites>')"`;
+  const none = scene(
+    { acceptance: { mode: 'ask', judges: ['person'] }, checks: [{ name: 'tests', run: canned, timeoutMs: 60_000, report: REPORT }] },
+    { prepare: `node -e "require('fs').writeFileSync('${marker}', '')"` },
+  );
+  await approved(none);
+  await none.steps({ implementer: [(put) => (put('export.mjs', CODE), put('test/empty-month.test.mjs', '// EXPORT-002\n'))], reviewer: [fine] });
+  assert.deepEqual(faultEvents(none)[0].tests, []);
+  assert.equal(existsSync(marker), false);
+  assert.equal(pendingDecision(none.run)?.evidence.controlledFaults, 'The change creates and alters no test, so no fault was made.');
+  assert.deepEqual(pendingDecision(none.run)?.risks, []);
+});
+
+test('MUTATION-011: the record is carried over with the reviews, and the faults are tried anew when the reviews run again', async () => {
+  const asked = { acceptance: { mode: 'ask', judges: ['person'] } };
+  const run = async (files: Record<string, string>) => {
+    const made = scene(asked);
+    await approved(made);
+    await made.steps({ implementer: [workOf(STRONG)], reviewer: [fine] });
+    for (const [path, text] of Object.entries(files)) made.repository.write(path, text);
+    made.repository.commit('Another change');
+    answerDecision(made.run, ada('accept'));
+    await made.steps({ reviewer: [fine] });
+    return made;
+  };
+
+  const carried = await run({ 'other.txt': 'someone else\n' });
+  assert.equal(carried.run.snapshot().value, 'integrated');
+  assert.equal(faultEvents(carried).length, 1);
+  assert.equal(faultEvents(carried)[0].candidate, reviewTasks(carried)[0]?.inputs.candidate);
+
+  const again = await run({ 'docs/goals/fast-month-end.md': '# The month end takes an hour\n' });
+  const [first, second] = faultEvents(again);
+  assert.notEqual(second.candidate, first.candidate);
+  assert.equal(second.candidate, reviewTasks(again)[1]?.inputs.candidate);
+});
+
+test('MUTATION-012: the integration check holds the record of the faults to the repository', async () => {
+  const made = scene();
+  await approved(made);
+  await made.steps({ implementer: [workOf(STRONG)], reviewer: [fine] });
+  assert.equal(made.run.snapshot().value, 'integrated');
+  const log = readFileSync(made.file, 'utf8');
+
+  const checked = (text: string) => {
+    writeFileSync(made.file, text);
+    made.repository.git('add', '--force', '.automa/runs');
+    made.repository.git('commit', '--quiet', '--allow-empty', '--message', 'Keep the log');
+    return checkIntegration({ repository: made.repository.directory, flows, candidate: 'main', base: made.base });
+  };
+  const altered = (alter: (event: any) => void) =>
+    log
+      .trimEnd()
+      .split('\n')
+      .map((line) => {
+        const entry = JSON.parse(line);
+        if (entry.event.type === 'faults.finished') alter(entry.event);
+        return JSON.stringify(entry);
+      })
+      .join('\n') + '\n';
+  const without = log
+    .trimEnd()
+    .split('\n')
+    .map((line) => JSON.parse(line))
+    .filter((entry) => entry.event.type !== 'faults.finished')
+    .map((entry, index) => JSON.stringify({ ...entry, seq: index }))
+    .join('\n') + '\n';
+
+  assert.deepEqual(checked(log).problems, []);
+
+  const name = '"EXPORT-002: an empty month is empty"';
+  const forged: [string, string][] = [
+    [without, 'the record of the controlled faults the reviews went on from is missing'],
+    [altered((event) => (event.candidate = made.base)), 'the record of the controlled faults names another candidate than the one that was reviewed'],
+    [altered((event) => (event.tests = [])), 'the tests of the record of the controlled faults are not the ones the change creates and alters'],
+    [altered((event) => event.tests.push({ ...event.tests[0], name: 'another' })), 'the tests of the record of the controlled faults are not the ones the change creates and alters'],
+    [altered((event) => (event.tests[0].faults[0].after = 'return 1;')), `the record holds a fault for ${name} that is not among the possible ones`],
+    [altered((event) => (event.tests[0].faults = Array(11).fill(event.tests[0].faults[0]))), `the record holds more faults for ${name} than the policy allows`],
+    [altered((event) => event.tests[0].faults.forEach((fault: any) => (fault.ended = 'error'))), `the record calls ${name} shown without a fault that made an assertion fail`],
+    [altered((event) => (event.tests[0].outcome = 'survived')), `the record holds ${name}, which no fault could make fail and which is sent back`],
+  ];
+  for (const [text, problem] of forged) {
+    const problems = checked(text).logs[0]?.problems ?? [];
+    assert.equal(problems.some((each) => each.endsWith(problem)), true, `${problem}: ${problems.join('; ')}`);
+  }
+});

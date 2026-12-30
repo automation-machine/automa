@@ -17,6 +17,8 @@ import {
 } from '../runtime/change.ts';
 import type { ListedSpec } from '../runtime/change.ts';
 import { checksEffect, checksFinished, fullOutputs, hasFailed, reportingCheck, withoutOutputs } from '../runtime/checks.ts';
+import { faultsEffect, faultsFinished, faultsSetting, REASONS } from '../runtime/mutation.ts';
+import type { TriedTest } from '../runtime/mutation.ts';
 import { notShown } from '../runtime/report.ts';
 import { suggestions } from '../runtime/suggestions.ts';
 import { faultName, faultsOf, fileOf, sameFault, writtenFault } from './faults.ts';
@@ -67,6 +69,9 @@ export const policy = z.strictObject({
     .array(reportingCheck)
     .refine((checks) => checks.filter(({ report }) => report !== undefined).length <= 1, 'at most one check names a test report')
     .describe('The checks that must pass on the result, in the order they are run.'),
+  faults: faultsSetting
+    .describe('Turns controlled faults on: each test the change creates or alters is run against small faults in the code the change touched. A check has to name a test report.')
+    .optional(),
   tests: z
     .array(z.string())
     .describe('The files of tests, as glob patterns. A new acceptance criterion needs a test among them that names its ID. A change that alters or removes a test the base already had is a risk a judge sees; a test it adds is not.'),
@@ -78,6 +83,9 @@ export const policy = z.strictObject({
     .describe('The files of the setup beside the policies and the workers, such as the flows of the project, as glob patterns. A worker may change them only when the approved plan says so, and a person then accepts the result.'),
   planApproval: controlPoint.describe('The control point where the plan is approved.'),
   acceptance: controlPoint.describe('The control point where the result is accepted.'),
+}).refine((chosen) => chosen.faults === undefined || chosen.checks.some(({ report }) => report !== undefined), {
+  path: ['faults'],
+  error: 'controlled faults need a check that names a test report',
 });
 
 const input = z.strictObject({
@@ -179,6 +187,7 @@ const events = {
   'work.returned': work,
   'work.verified': workVerified,
   'checks.finished': checksFinished,
+  'faults.finished': faultsFinished,
   'plan-review.returned': planReview,
   'code-review.returned': codeReview,
   'acceptance.carried': acceptanceCarried,
@@ -238,6 +247,8 @@ type Context = {
   from: string;
   verified: z.infer<typeof workVerified> | null;
   checks: z.infer<typeof checksFinished> | null;
+  /** The record of the controlled faults that were tried last, on the candidate it names. */
+  tried: z.infer<typeof faultsFinished> | null;
   /** The reviews of the candidate that were returned. */
   reviews: Reviews;
   /** What was wrong with the last answer of the review that is asked for again. */
@@ -365,6 +376,30 @@ function testsOf({ checks }: Context) {
   return checks?.evidence === undefined ? null : { candidate: checks.candidate, criteria: checks.evidence.criteria };
 }
 
+/** The tests that no fault could make fail. Each sends the work back. */
+const survivedIn = (tests: TriedTest[]) => tests.filter(({ outcome }) => outcome === 'survived');
+
+/** What the implementer is told about those tests. */
+function survivors(tests: TriedTest[]): string {
+  return [
+    'These tests could not be made to fail: every fault in the code they run was tried, and none made an assertion of theirs fail. Each fault below left its test passing:',
+    ...survivedIn(tests).flatMap(({ file, name, faults }) => [
+      `- "${name}" in ${file}:`,
+      ...faults.filter(({ ended }) => ended === 'passed').map((fault) => `  - ${fault.file}, line ${fault.line}: \`${fault.before}\` became \`${fault.after}\``),
+    ]),
+  ].join('\n');
+}
+
+/** The record of the faults that the reviews and the judge of this candidate are given, or null without the setting. */
+const triedFor = (context: Context) => (context.policy.faults === undefined ? null : context.tried);
+
+/** What the judge is told about the faults. */
+function faultsEvidence(context: Context) {
+  if (context.policy.faults === undefined) return 'It was not tried whether the created and altered tests can fail, because the policy does not turn controlled faults on.';
+  const tried = triedFor(context);
+  return tried === null || tried.tests.length === 0 ? 'The change creates and alters no test, so no fault was made.' : tried;
+}
+
 /** The task of the review that is next. It holds nothing of what another review said (CHANGE-029). */
 function reviewTask(context: Context): Task {
   const next = nextReview(context);
@@ -398,7 +433,12 @@ function reviewTask(context: Context): Task {
         ];
   const tests = testsOf(context);
   const shownBy = tests === null ? [] : ['Under tests in the inputs is each acceptance criterion the plan added or reworded, with every test that names it and its outcome, as the runtime read them from the report of the tests.'];
-  const objective = [...(correction === null ? whole : part), ...asksFor, ...shownBy, report, suggest].join(' ');
+  const tried = triedFor(context);
+  const faulted =
+    tried === null
+      ? []
+      : ['Under controlledFaults in the inputs is each test the change creates or alters, with whether a fault in the code made it fail on an assertion, or why that was not decided, and each fault that was tried on it.'];
+  const objective = [...(correction === null ? whole : part), ...asksFor, ...shownBy, ...faulted, report, suggest].join(' ');
   const candidate = context.verified?.candidate ?? '';
   const earlier = earlierFor(context, kind).map(({ file, line, text, answered: notCorrected }, index) => ({
     fault: faultName(index),
@@ -436,6 +476,7 @@ function reviewTask(context: Context): Task {
       checks: context.checks?.results ?? [],
       // Every criterion, also one whose earlier verdict is kept.
       ...(tests === null ? {} : { tests }),
+      ...(tried === null ? {} : { controlledFaults: tried }),
       // A review has nothing of the candidate to correct, but it is told what was wrong with its answer where the answer
       // is held against what the task asked for: every plan review, and a code review of a correction.
       ...((kind === 'plan' || correction !== null) && context.reviewFeedback.length > 0 ? { correct: context.reviewFeedback } : {}),
@@ -523,6 +564,9 @@ function acceptanceRequest(context: Context): DecisionRequest {
     ...(faults.length > 0 ? [`${several ? 'The reviews report' : 'The review reports'} ${faults.length} ${faults.length === 1 ? 'fault' : 'faults'} that the rounds of work did not correct.`] : []),
     ...context.repeated.map((fault) => `The worker could not correct this fault: ${writtenFault(fault)}`),
     ...unverified.map(({ id }) => `The plan review could not verify ${id}, so it is not shown that the criterion holds.`),
+    ...(triedFor(context)?.tests ?? []).flatMap(({ file, name, outcome, reason }) =>
+      outcome === 'not decided' && reason !== undefined ? [`It is not shown that the test "${name}" in ${file} can fail, because ${REASONS[reason]}.`] : [],
+    ),
     ...reserved,
   ];
   const checks = context.checks?.results.map((result) => result.name) ?? [];
@@ -596,6 +640,7 @@ function acceptanceRequest(context: Context): DecisionRequest {
       checks: withoutOutputs(context.checks),
       // Said also when there is nothing to show, and not as a risk: a project without a report goes on as before.
       tests: tests ?? 'No check of the policy names a test report, so no report shows that the tests of the criteria ran.',
+      controlledFaults: faultsEvidence(context),
       policy: context.policy,
     },
     risks,
@@ -636,6 +681,7 @@ function feedbackOf(context: Context, event: Event): string[] {
       return [[`The check "${result.name}" (${result.run}) failed:\n${result.output}`, ...missing].join('\n')];
     });
   }
+  if (event.type === 'faults.finished') return [survivors(event.tests)];
   return [];
 }
 
@@ -645,6 +691,12 @@ function checkStop(event: Event): string {
   if (event.type !== 'checks.finished' || event.evidence === undefined) return reason;
   const told = notShown(event.evidence, event.results[event.evidence.check]?.exitCode ?? null);
   return [reason, ...told].join('\n');
+}
+
+/** Why a run stops on a test that still cannot be made to fail. */
+function faultStop(event: Event): string {
+  const reason = 'A test still cannot be made to fail, and the rounds the policy allows are used.';
+  return event.type === 'faults.finished' ? [reason, survivors(event.tests)].join('\n') : reason;
 }
 
 /** Another round of work after one that failed, when there is one left. */
@@ -689,7 +741,7 @@ const afterReview = (name: string) => [
 const machine = setup({
   types: {} as { context: Context; input: z.infer<typeof input>; events: Event },
   actions: {
-    ...effects, ...baseEffect, ...rolesEffect, ...planEffect, ...specEffect, ...verifyEffect, ...checksEffect, ...carryEffect, ...integrateEffect, ...discardEffect,
+    ...effects, ...baseEffect, ...rolesEffect, ...planEffect, ...specEffect, ...verifyEffect, ...checksEffect, ...faultsEffect, ...carryEffect, ...integrateEffect, ...discardEffect,
     // A worker that failed its task still has to correct what it was asked to, so that is kept.
     nextFailedRound: assign(({ context, event }) => ({ failedRounds: context.failedRounds + 1, feedback: event.type === 'task.failed' ? [...context.feedback, ...feedbackOf(context, event)] : feedbackOf(context, event) })),
     // The last review sends the work back, with the faults of all of them that are not repeated. Every fault it
@@ -721,6 +773,11 @@ const machine = setup({
     rejectedByJudge: ({ context }) => context.outcome === 'rejected',
     checksPassed: ({ context, event }) => passedOn(context, event),
     carries: ({ context, event }) => context.carry !== null && passedOn(context, event),
+    checksPassedWithFaults: ({ context, event }) => context.policy.faults !== undefined && passedOn(context, event),
+    faultsOfCandidate: ({ context, event }) => event.type === 'faults.finished' && event.candidate === context.verified?.candidate && survivedIn(event.tests).length === 0,
+    survivedOnCandidate: ({ context, event }) =>
+      event.type === 'faults.finished' && event.candidate === context.verified?.candidate && context.failedRounds + 1 < context.policy.checkRounds,
+    survivedAtLimit: ({ context, event }) => event.type === 'faults.finished' && event.candidate === context.verified?.candidate,
     // A log that says something else was carried over than the run had is refused when it is replayed.
     carriedAsRecorded: ({ context, event }) =>
       event.type === 'acceptance.carried' &&
@@ -739,11 +796,11 @@ const machine = setup({
   },
 }).createMachine({
   id: 'change',
-  version: '11',
+  version: '12',
   description: 'Takes a change from a request to an integrated result.',
   context: ({ input }) => ({
     input, base: '', branch: '', policy: unread, policyVersion: '', goals: [], vision: null, strategy: null, specs: [], plan: null, checked: null,
-    carry: null, feedback: [], reasons: [], from: '', verified: null, checks: null, reviews: {}, reviewFeedback: [], implementedBy: null, plans: 0, failedRounds: 0, faultRounds: 0, given: [], changed: [], previous: null, judgeReason: null, repeated: [], outcome: 'stopped', reason: '',
+    carry: null, feedback: [], reasons: [], from: '', verified: null, checks: null, tried: null, reviews: {}, reviewFeedback: [], implementedBy: null, plans: 0, failedRounds: 0, faultRounds: 0, given: [], changed: [], previous: null, judgeReason: null, repeated: [], outcome: 'stopped', reason: '',
   }),
   initial: 'recording',
   states: {
@@ -978,6 +1035,15 @@ const machine = setup({
             }),
           },
           {
+            guard: 'checksPassedWithFaults',
+            target: 'probing',
+            description: 'every check passed, and controlled faults are on',
+            actions: assign(({ event }) => {
+              if (event.type !== 'checks.finished') return {};
+              return { checks: ownFields(event) };
+            }),
+          },
+          {
             guard: 'checksPassed',
             target: 'reviewing',
             description: 'every check passed',
@@ -988,6 +1054,38 @@ const machine = setup({
           },
           { ...again, description: 'a check failed, failed rounds left' },
           { target: 'discarding', actions: { type: 'stopWith', params: ({ event }) => checkStop(event) }, description: 'a check failed, limit of failed rounds reached' },
+        ],
+      },
+    },
+    probing: {
+      description: 'tries small faults in the changed code on each test the change creates or alters, and records which of them can fail',
+      entry: {
+        type: 'faults',
+        params: ({ context }) => ({
+          base: context.base,
+          candidate: context.verified?.candidate ?? '',
+          tests: context.policy.tests,
+          testBasis: context.policy.testBasis,
+          setting: context.policy.faults!,
+          report: context.policy.checks.find(({ report }) => report !== undefined)!.report!,
+        }),
+      },
+      on: {
+        'faults.finished': [
+          {
+            guard: 'faultsOfCandidate',
+            target: 'reviewing',
+            description: 'no test is sent back',
+            actions: assign(({ event }) => (event.type === 'faults.finished' ? { tried: ownFields(event) } : {})),
+          },
+          // A test that no fault can make fail counts as a failing check.
+          { guard: 'survivedOnCandidate', target: 'implementing', actions: 'nextFailedRound', description: 'a test that no fault can make fail, failed rounds left' },
+          {
+            guard: 'survivedAtLimit',
+            target: 'discarding',
+            actions: { type: 'stopWith', params: ({ event }) => faultStop(event) },
+            description: 'a test that no fault can make fail, limit of failed rounds reached',
+          },
         ],
       },
     },
