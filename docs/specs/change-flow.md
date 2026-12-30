@@ -100,9 +100,9 @@ Given a policy that names a plan review and a code review, each with a role, whe
 
 Given a policy that names one review, when the checks have passed on a candidate, then one review task is given out, and what follows does not wait for a review of another kind. Without a fault or a risk the result goes to acceptance, and with a fault it goes back to the implementer or to a judge as CHANGE-012 and CHANGE-062 say.
 
-### CHANGE-025: A plan review gives a verdict for each criterion of the plan
+### CHANGE-025: A plan review gives a verdict for each criterion it is asked about
 
-Given a plan review, when it is answered, then the answer holds exactly one verdict for each acceptance criterion the approved plan added: shown, not shown or not verified, each with a reason. An answer that lacks a criterion, has one twice or names one the plan neither added nor reworded (CHANGE-059) is not a valid review, and the reviewer is asked again with what was wrong with its answer, within the failed rounds the policy allows.
+Given a plan review, when it is answered, then the answer holds exactly one verdict for each acceptance criterion it was asked about: shown, not shown or not verified, each with a reason, and a verdict of shown also with at least one file it was made on. A review of the whole change is asked about every criterion the approved plan added, and a review of a correction about those whose earlier verdict is not kept (CHANGE-065). An answer that lacks a criterion, has one twice, names one it was not asked about, or gives a verdict of shown without a file is not a valid review, and the reviewer is asked again with what was wrong with its answer, within the failed rounds the policy allows.
 
 ### CHANGE-026: A criterion that is not shown is a fault
 
@@ -124,9 +124,9 @@ Given a policy that names several reviews, when a review task is given out after
 
 Given several reviews of which at least one reports a fault that is not repeated, when rounds with faults are left, then the work goes back to the implementer only after every review has been returned, with the faults of all of them that are not repeated, and this uses one round with faults. When a judge asks for a change, every fault the reviews still reported goes along in the same way, the repeated ones included.
 
-### CHANGE-031: Every review runs again on a new candidate
+### CHANGE-031: After a correction, every review runs again on the correction
 
-Given a candidate that a worker made to replace one that was reviewed, when the checks have passed on it, then every review the policy names runs again, also one that reported no fault before, and no earlier finding or verdict is given to the judge as one about the new candidate. The same holds for the reviews that run again after a moved base (CHANGE-048).
+Given a candidate that was reviewed and went back to the implementer, for faults or because a judge asked for a change, when the checks have passed on the next candidate and the base has not moved in between, then every review the policy names runs again, also one that reported no fault before. Its task names the last reviewed candidate, gives the files and the changes that differ between that candidate and the new one, whatever number of rounds of work lies between them, and asks about those changes and not about the rest of the change. The runtime computes the difference from the two commits. No earlier finding or verdict is given to the judge as one made on the new candidate.
 
 ### CHANGE-032: A review that fails is asked for again alone
 
@@ -192,9 +192,9 @@ Given an accepted result whose base moved under an unchanged policy, when the ch
 
 Given an accepted result and a moved base, when none of the files that differ between the base the run had recorded and the new base is one that CHANGE-048 names, and the checks pass on the updated candidate, then no review task is given out.
 
-### CHANGE-048: A moved base that touches what the reviews rest on repeats every review
+### CHANGE-048: A moved base that touches what the reviews rest on repeats every review of the whole change
 
-Given an accepted result and a moved base that changed, added, removed or renamed a file the reviews rest on, when Git could bring the two together and the checks have passed on the updated candidate, then every review the policy names runs again on that candidate, and a judge is asked to accept it before it is integrated. The reviews rest on two kinds of file: a file the change touches, and a file the reviews were made against, which is the file of the goal the plan names, of a spec that holds a criterion the plan refers to, or of a decision record the plan refers to. One file of either kind is enough.
+Given an accepted result and a moved base that changed, added, removed or renamed a file the reviews rest on, when Git could bring the two together and the checks have passed on the updated candidate, then every review the policy names runs again on that candidate, and a judge is asked to accept it before it is integrated. These reviews are of the whole change against the new base, also when the implementer had to correct the updated candidate before the checks passed, and no earlier verdict, finding or answer about a fault counts for it. The reviews rest on two kinds of file: a file the change touches, and a file the reviews were made against, which is the file of the goal the plan names, of a spec that holds a criterion the plan refers to, or of a decision record the plan refers to. One file of either kind is enough.
 
 ### CHANGE-049: A review that runs again is given the texts of the new base
 
@@ -210,7 +210,7 @@ Given an accepted result whose reviews are carried over to the updated candidate
 
 ### CHANGE-052: A correction after a moved base ends the carry-over
 
-Given an updated candidate whose reviews would be carried over, when a new criterion lacks its test or a required check fails on it and the implementer makes a new candidate, then every review the policy names runs again on the new candidate and a judge is asked to accept it. Neither the earlier reviews nor the earlier acceptance count for it.
+Given an updated candidate whose reviews would be carried over, when a new criterion lacks its test or a required check fails on it and the implementer makes a new candidate, then every review the policy names runs again on the new candidate, on the whole change against the new base, and a judge is asked to accept it. Neither the earlier reviews, with their verdicts and findings, nor the earlier acceptance count for it.
 
 ### CHANGE-053: The integration check verifies a carry-over against the repository
 
@@ -236,9 +236,9 @@ Given a plan that rewords or retires a criterion, when a judge is asked to appro
 
 Given work in which a test still names a criterion the plan retired, or no test names a criterion the plan reworded, when the runtime verifies it, then the work goes back to the implementer with the ID, and with the file of the test where there is one, while failed rounds are left. This holds also when the reworded criterion had no test in the base.
 
-### CHANGE-059: A plan review gives a verdict for each reworded criterion
+### CHANGE-059: A plan review gives a verdict for each reworded criterion it is asked about
 
-Given an approved plan that rewords criteria, when the plan review is answered, then the answer holds exactly one verdict for each reworded criterion, held against its new text, beside those for the criteria the plan added. An answer that lacks one or gives one twice is not a valid review. A retired criterion gets no verdict.
+Given an approved plan that rewords criteria, when a plan review is asked for verdicts, then it is asked about the reworded criteria by the same rules as about the added ones (CHANGE-025), and each is held against its new text. A retired criterion gets no verdict.
 
 ### CHANGE-060: Failed rounds and rounds with faults are counted apart
 
@@ -259,3 +259,27 @@ Given a fault that a review reported on the previous candidate that was reviewed
 ### CHANGE-064: A judge is told which faults the worker could not correct
 
 Given a result with a repeated fault, when a judge is asked to accept it, then the request lists each repeated fault as a risk of its own that says the worker could not correct it, with the file and the text of the finding, or with the acceptance ID and the reason of the verdict. Faults that are not repeated are not named as such.
+
+### CHANGE-065: A verdict of shown is kept while the files it was made on are unchanged
+
+Given a review of a correction (CHANGE-031) and an earlier verdict of shown, when none of the files the verdict names and no test that names the criterion differs between the candidate the verdict was made on and the new one, then the verdict still counts and the plan review is not asked for it again. The plan review is asked for a new verdict when one of those files was changed, added or removed, when the verdict names a file that the candidate it was made on does not have, and when the earlier verdict was not shown or not verified. The runtime decides this from the commits and the recorded verdicts, and asks no worker.
+
+### CHANGE-066: An earlier remark is kept while its file is unchanged
+
+Given a remark that a review made on an earlier candidate, when a judge is asked to accept a candidate that was reviewed as a correction, then the request holds the remark if its file is the same in both candidates, and does not hold it if the file was changed or removed since.
+
+### CHANGE-067: A review of a correction says whether each earlier fault is corrected
+
+Given a review of a correction, when its task is given out, then it holds every finding that a review of the same kind reported as a fault on the last reviewed candidate, also one that was repeated and not sent back again, and none that only a review of another kind reported. The answer says exactly once for each whether it is corrected or not corrected, with a reason, and not corrected is also the answer when the reviewer cannot tell. An answer that lacks one, gives one twice or names another is not a valid review. A fault that is not corrected counts as reported again in the same file and at the same line, with the reason as its text when CHANGE-063 compares it. When it goes back, the implementer is given the earlier text together with the reason.
+
+### CHANGE-068: A judge sees which candidate each finding and verdict was made on
+
+Given a result that was reviewed as a correction, when a judge is asked to accept it, then the request names for each finding and each verdict the candidate it was made on, also for those that were kept from an earlier candidate. It names the candidate the last reviews compared the result with and the files that differ between the two, and it holds the answers on whether the earlier faults are corrected.
+
+### CHANGE-069: The reviews after a judge asked for a change are given the judge's reason
+
+Given a judge who asked for a change to the result, when the next candidate is reviewed, then the task of every review holds the judge's reason and asks to report a fault when the correction does not do what the reason asks for.
+
+### CHANGE-070: The integration check verifies what a review of a correction rests on
+
+Given the log of a change in which a candidate was reviewed as a correction, when the integration check runs, then it computes from the repository which files differ from the last reviewed candidate and which earlier verdicts may be kept. A log that names another candidate as the last reviewed one, names other files, or keeps a verdict that CHANGE-065 does not keep does not let the candidate be integrated. A log that agrees with the repository passes.
