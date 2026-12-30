@@ -109,6 +109,9 @@ test('CHANGE-059: the verdict of a reworded criterion is kept or asked for again
     };
     await scene.steps({ implementer: [work, touches(path)], reviewer: [judged([fault('A header line.', 'side.mjs')]), judged([])] });
 
+    const [whole, correction] = tasksOf(scene, 'reviewer').map((task) => task.objective);
+    assert.match(whole ?? '', /^Review the changes of the candidate against the approved plan.*a reworded one held against its new text/, path);
+    assert.match(correction ?? '', /^Review a correction of the candidate against the approved plan.*a reworded one held against its new text/, path);
     assert.deepEqual(tasksOf(scene, 'reviewer')[1]?.inputs.verdictsFor, expected, path);
     assert.equal(scene.run.snapshot().value, 'accepting', path);
   }

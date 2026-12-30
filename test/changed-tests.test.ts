@@ -49,6 +49,8 @@ async function approved(made: Scene, proposed: unknown) {
 const eventsOf = (made: Scene, type: string) => eventsIn(made.file).filter((event) => event.type === type) as any[];
 const evidenceOf = (made: Scene) => (pendingDecision(made.run)?.evidence ?? {}) as Record<string, any>;
 const tasksOf = (made: Scene, role: string): WorkerTask[] => made.tasks.filter((task) => task.role === role);
+const implementerIsTold = (made: Scene, what: RegExp) => assert.match(tasksOf(made, 'implementer')[0]?.objective ?? '', what);
+const ABOUT_THE_TESTS = /Under testsOfChanged are the tests that name a criterion the plan rewords or retires, or, after a verification, what became of each of them\./;
 
 test('CHANGE-072: a plan says of each rewording whether the behavior changes, and everyone who judges or works on it is told', async () => {
   const made = scene({ [FILE]: file(one('EXPORT-001: a line', 'a')) });
@@ -114,6 +116,7 @@ test('CHANGE-074: the log holds one outcome for each test of the base that names
     reviewer: [fine],
   });
 
+  implementerIsTold(made, ABOUT_THE_TESTS);
   const at = (line: number, name: string, path = FILE) => ({ file: path, line, name });
   const none = { named: [], untested: [], names: [] };
   assert.deepEqual(eventsOf(made, 'work.verified')[0].tests, [
@@ -147,6 +150,7 @@ test('CHANGE-074: a file in place of a test gets its outcome by its path, its co
 
     await made.steps({ implementer: [edit], reviewer: [fine] });
 
+    implementerIsTold(made, ABOUT_THE_TESTS);
     const [found] = eventsOf(made, 'work.verified')[0].tests[0].tests;
     assert.deepEqual([found.file, found.outcome], [PLAIN, outcome], name);
   }
@@ -159,6 +163,7 @@ test('CHANGE-075: a rewording that changes the behavior goes back while every te
 
   await made.steps({ implementer: [work({ [FILE]: file(renamed) }), work({ [FILE]: file(renamed, one('EXPORT-001: one each', 'b')) })], reviewer: [fine] });
 
+  implementerIsTold(made, /A reworded criterion whose behavior changes needs a test that names it and whose text, apart from its name, no test of the base has; a new name alone is not enough\./);
   const problem = `EXPORT-001: the plan says that its behavior changes, and every test that names it has, apart from its name, the text of a test of the base: "EXPORT-001: a line each" in ${FILE}, line 1`;
   assert.deepEqual(eventsOf(made, 'work.verified')[0].linkProblems, [problem]);
   assert.deepEqual(tasksOf(made, 'implementer')[1]?.inputs.correct, [problem]);
@@ -182,6 +187,10 @@ test('CHANGE-075: a file in place of its tests is enough when it is new or chang
 
     assert.equal(eventsOf(made, 'work.verified')[0].linkProblems.length, problems);
     assert.equal(made.run.snapshot().value, problems === 0 ? 'accepting' : 'stopped');
+    // A run that stops on kept tests says so, and not that a new criterion lacks a test.
+    if (problems > 0) {
+      assert.match(String(eventsIn(made.file).at(-1)?.reason), /^The tests still do not follow the criteria, and the rounds the policy allows are used\.\nEXPORT-001: the plan says that its behavior changes/);
+    }
   }
 });
 
@@ -191,6 +200,7 @@ test('CHANGE-076: the judge is told which tests of a changed criterion were remo
 
   await made.steps({ implementer: [work({ [FILE]: file(one('EXPORT-003: total', 'b')) })], reviewer: [fine] });
 
+  implementerIsTold(made, ABOUT_THE_TESTS);
   const risks = pendingDecision(made.run)?.risks.filter((risk) => risk.startsWith('Tests of'));
   assert.deepEqual(risks, [
     `Tests of EXPORT-001, which was retired, were dropped: "EXPORT-001 EXPORT-002: header" in ${FILE} was removed; other criteria it named: EXPORT-002 (no test names EXPORT-002 any more); criteria it names now: none. ` +
@@ -223,6 +233,7 @@ test('CHANGE-078: the integration check holds what became of the tests to the re
   answerDecision(made.run, ada('accept'));
   await made.steps();
   assert.equal(made.run.snapshot().value, 'integrated');
+  implementerIsTold(made, ABOUT_THE_TESTS);
   const log = readFileSync(made.file, 'utf8');
 
   const checkerOf = (of: Scene) => (text: string) => {

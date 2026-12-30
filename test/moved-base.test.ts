@@ -185,6 +185,8 @@ test('CHANGE-057: after a moved base the old text is that of the new base, and t
 
   await scene.steps({ reviewer: [fine] });
 
+  // The review that runs again is of the whole change, not of a correction.
+  assert.match(reviewTasks(scene)[1]?.objective ?? '', /^Review the changes of the candidate against the approved plan/);
   const old = { title: 'An invoice has a number', text: 'It holds.' };
   for (const given of [reviewTasks(scene)[1]?.inputs ?? {}, evidenceOf(scene)]) {
     assert.deepEqual(given.changed, [{ id: 'INVOICE-001', old, new: { title: reword.title, text: reword.text }, behavior: reword.behavior, reason: reword.reason }]);
@@ -209,6 +211,8 @@ test('CHANGE-057: an old text that the new base no longer has is given as missin
 
   await scene.steps({ reviewer: [fine] });
 
+  // The review that runs again is of the whole change, not of a correction.
+  assert.match(reviewTasks(scene)[1]?.objective ?? '', /^Review the changes of the candidate against the approved plan/);
   for (const given of [reviewTasks(scene)[1]?.inputs ?? {}, evidenceOf(scene)]) {
     assert.deepEqual(given.changed, [{ id: 'INVOICE-001', old: { missing: true }, new: { title: reword.title, text: reword.text }, behavior: reword.behavior, reason: reword.reason }]);
   }

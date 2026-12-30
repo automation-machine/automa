@@ -223,6 +223,10 @@ test('EVIDENCE-002: a reworded criterion whose test did not pass sends the work 
 
   assert.match(correct, /- EXPORT-001: "EXPORT-001: a line" skipped/);
   assert.deepEqual(checksOf(run).at(-1).evidence.criteria, [{ id: 'EXPORT-001', tests: [{ name: 'EXPORT-001: a line', outcome: 'passed' }] }]);
+  // The round after the verification is given what became of the tests, and is told so.
+  const second = implementerTasks(run)[1];
+  assert.match(second?.objective ?? '', /after a verification, what became of each of them/);
+  assert.deepEqual(second?.inputs.testsOfChanged, (eventsIn(run.file).find((event) => event.type === 'work.verified') as any).tests);
 });
 
 test('EVIDENCE-004: a command that failed and left no report gives its output and no complaint about the report', async () => {
