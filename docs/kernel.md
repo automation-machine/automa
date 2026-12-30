@@ -87,7 +87,7 @@ The flow decides what a failure leads to. It counts failures in its own state an
 
 A role without a worker, a task that is not valid, an event definition without a field for what its task is bound to, and an effect the runtime cannot perform are faults in the flow or the configuration. The runner stops with an error and records nothing. When the event definition gives a JSON Schema, a missing field is found before a worker is asked. A flow can ask before any task whether a worker takes each role it needs, as [the change flow](change-flow.md) does.
 
-A worker is also told which run its task belongs to. A task can say that the worker is not to be told of the suggestions made in that run. A task can also say, with `openItems`, that the worker is given the open items of the inbox, so that a finding can name those it repeats.
+A worker is also told which run its task belongs to. A task can say that the worker is not to be told of the suggestions made in that run. A task can also say, with `openItems`, that the worker is given the open items of the inbox other than suggestions, so that a finding can name those it repeats.
 
 ## The candidate
 

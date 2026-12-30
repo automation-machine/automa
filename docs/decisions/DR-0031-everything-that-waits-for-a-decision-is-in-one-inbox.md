@@ -32,7 +32,7 @@ People and agents see things that should perhaps lead to work: an idea, a task, 
 ## Consequences
 
 - Until the way out is built, only suggestions can leave the list.
-- An item is seen only where its log has been committed or lies in the working tree.
+- An item is seen only when its log is in the working tree, so one whose log is on another branch is not listed.
 - Each item that is put in is a run, so the list of runs gets longer.
 - What reviewers are given grows with the number of open items.
 - Remarks and faults come in only from runs of the change flow of version 17 or later. Remarks of the PR review flow do not come in, because its log does not say whether the candidate was integrated.

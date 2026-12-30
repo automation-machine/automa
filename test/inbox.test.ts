@@ -310,7 +310,7 @@ test('INBOX-011: a reviewer that is given no open item is told so, and that a su
   await made.steps({ implementer: [goodWork] });
 
   assert.equal(made.run.snapshot().value, 'integrated');
-  assert.match(prompts[0] ?? '', /No item of the inbox is open, so no finding of yours repeats one\. Leave repeats of every finding empty\. The name of a suggestion does not belong there\./);
+  assert.match(prompts[0] ?? '', /No item of the inbox other than a suggestion is open, so no finding of yours repeats one\. Leave repeats of every finding empty\. The name of a suggestion does not belong there\./);
   assert.doesNotMatch(prompts[0] ?? '', /The items of the inbox that are open/);
 });
 

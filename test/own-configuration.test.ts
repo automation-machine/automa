@@ -45,7 +45,7 @@ test("Automa's own change flow tries faults only where they can do no harm outsi
   ].map((name) => `src/runtime/${name}.ts`);
   const adapters = ['claude-code', 'github', 'opencode', 'process'].map((name) => `src/adapters/${name}.ts`);
   for (const path of [...runtime, ...adapters, 'src/cli.ts', 'src/commands.ts']) assert.equal(allowed(path), false, path);
-  for (const path of ['src/flows/change.ts', 'src/kernel/run.ts', 'src/render.ts', 'src/runtime/changed-tests.ts', 'src/runtime/report.ts', 'src/runtime/source.ts', 'src/runtime/specs.ts']) {
+  for (const path of ['src/flows/change.ts', 'src/kernel/run.ts', 'src/render.ts', 'src/runtime/changed-tests.ts', 'src/runtime/inbox.ts', 'src/runtime/report.ts', 'src/runtime/source.ts', 'src/runtime/specs.ts']) {
     assert.equal(allowed(path), true, path);
   }
   assert.match(readFileSync(new URL('../scripts/test.ts', import.meta.url), 'utf8'), /AUTOMA_TEST_FILE: file, AUTOMA_TEST_NAME: name/);
