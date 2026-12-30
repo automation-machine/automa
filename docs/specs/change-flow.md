@@ -50,7 +50,7 @@ Given work on which a required check fails, when failed rounds are left, then th
 
 ### CHANGE-012: The workers correct faults between themselves, up to the limit
 
-Given a review that reports faults of which at least one is not repeated (CHANGE-063), when rounds with faults are left, then the implementer gets the faults that are not repeated and the judge is not asked. When those rounds are used and faults remain, a judge is asked, with the faults as a risk, and the policy does not accept on its own. A planner or an implementer that fails its task is told again what it was asked to correct, with why the attempt failed. A code reviewer whose answer is not valid is asked again as before, because a code review has nothing to correct. A plan reviewer is told what was wrong with its answer (CHANGE-025).
+Given a review that reports faults of which at least one is not repeated (CHANGE-063), when rounds with faults are left, then the implementer gets the faults that are not repeated and the judge is not asked. When those rounds are used and faults remain, a judge is asked, with the faults as a risk, and the policy does not accept on its own. A planner or an implementer that fails its task is told again what it was asked to correct, with why the attempt failed. A code reviewer whose answer to a review of the whole change is not valid is asked again as before, because that review has nothing to correct. A plan reviewer is told what was wrong with its answer (CHANGE-025), and so is a code reviewer whose answers on the earlier faults in a review of a correction are not valid (CHANGE-067).
 
 ### CHANGE-013: A change to the documents that frame the work asks a person
 
@@ -254,7 +254,7 @@ Given reviews of a candidate that report a repeated fault, as CHANGE-063 defines
 
 ### CHANGE-063: The runtime tells from the recorded events whether a fault is repeated
 
-Given a fault that a review reported on the previous candidate that was reviewed, and that the implementer was given then or earlier, when any review reports a fault on the next candidate that is reviewed, then the fault is repeated in three cases: it names the same file, no round of work and no moved base has changed that file between the two candidates, and the two reports do not name different lines; it names the same file and has the same text apart from capitals and spacing; or it is a verdict of not shown for the same acceptance ID. Every other fault is not repeated, also one with another text in a file that was changed. No worker is asked, and a replay of the log gives the same answer.
+Given a fault that a review reported on the previous candidate that was reviewed, and that the implementer was given then or earlier, when any review reports a fault on the next candidate that is reviewed, then the fault is repeated in three cases: it names the same file, no round of work has changed that file between the two candidates, and the two reports do not name different lines; it names the same file and has the same text apart from capitals and spacing; or it is a verdict of not shown for the same acceptance ID. Every other fault is not repeated, also one with another text in a file that was changed. After a moved base that repeats the reviews of the whole change (CHANGE-048, CHANGE-052), no fault from before it counts, so a fault that is reported again is sent back as a new one. No worker is asked, and a replay of the log gives the same answer.
 
 ### CHANGE-064: A judge is told which faults the worker could not correct
 

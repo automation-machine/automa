@@ -460,6 +460,9 @@ type Corrected = { since: string; candidate: string; verdicts: z.infer<typeof sh
  * integration check computes the same.
  */
 export function correctionOf(repository: string, { since, candidate, verdicts, tests }: Corrected): z.infer<typeof correction> {
+  // A name can come from a log that is being checked, so only the full hash of a commit reaches Git, never an option.
+  for (const commit of [since, candidate, ...verdicts.map((verdict) => verdict.candidate)])
+    if (!/^[0-9a-f]{40}([0-9a-f]{24})?$/.test(commit)) throw new Error(`"${commit}" is not the full hash of a commit.`);
   const differing = (from: string) =>
     git(repository, ['diff', '--name-only', '--no-renames', '-z', from, candidate, '--', '.', `:(exclude)${RUNS_DIRECTORY}`]).split('\0').filter(Boolean);
   const filesAt = (commit: string) =>

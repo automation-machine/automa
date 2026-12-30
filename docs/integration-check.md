@@ -40,6 +40,10 @@ Before a push, `origin/main` is that earlier base. In a job that runs on a push,
 
 The check computes from the repository what an updated candidate holds: it has to be what Git makes of the new base and the candidate that was verified before, with nothing added, and it is the one that is then verified. The check also computes which files came in from the base, whether the reviews rest on any of them and, when they do, the texts the repeated reviews are given. It refuses a log that says otherwise. When the change flow [carried the reviews over](change-flow.md#a-moved-base), it also refuses a log that names another candidate as the one they were made on.
 
+### A change that was corrected after a review
+
+When a candidate was reviewed and corrected, the change flow [reviews the correction](change-flow.md) and keeps earlier verdicts whose files did not change. The check computes the same from the repository: which candidate was reviewed last, which files differ between it and the corrected one, and which verdicts of shown may be kept. It refuses a log that names another candidate or other files, or that keeps a verdict the repository does not support. A candidate in the log that is not named by the full hash of a commit is refused too, so that nothing from a log reaches Git as an option.
+
 ## What the check needs
 
 - **Git and the history.** The check reads the base and the commits a run recorded. A shallow clone that lacks them fails the check.

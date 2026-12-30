@@ -2,7 +2,8 @@
 // reviews, and what a judge and the integration check see of it, with
 // simulated workers.
 import assert from 'node:assert/strict';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { flows } from '../src/flows/index.ts';
 import { answerDecision, pendingDecision } from '../src/kernel/run.ts';
@@ -126,7 +127,7 @@ test('CHANGE-066: a remark is kept while its file is unchanged, and left out whe
   assert.deepEqual(texts, ['About the side.']);
 });
 
-test('CHANGE-067: a review of a correction is asked about the faults of its own kind, also a repeated one, and answers each once', async () => {
+test('CHANGE-067: a review of a correction is asked about the faults of its own kind, and answers each once', async () => {
   const scene = changeScene({ policy: { ...both, checkRounds: 4 } });
   await approved(scene);
   const answering = (names: string[]) => (task: WorkerTask) => ({ ...review()(task), earlier: names.map((name) => ({ fault: name, answer: 'corrected', reason: 'It is.' })) });
@@ -179,6 +180,58 @@ test('CHANGE-065: an ID of a verdict is compared with the tests as text and not 
   const { kept } = correctionOf(repository.directory, { since, candidate, verdicts, tests: ['test/**'] });
 
   assert.deepEqual(kept, ['(', '(E+)+X', 'EXPORT-.*']);
+});
+
+test('CHANGE-065: a verdict is not kept when a file it names, or a test that names the criterion, was removed', async () => {
+  const scene = changeScene({ policy: asked });
+  await approved(scene);
+  await scene.steps({ implementer: [first], reviewer: [review()] });
+  const since = String(tasksOf(scene, 'reviewer')[0]?.inputs.candidate);
+  const { repository } = scene;
+  const verdicts = [{ id: 'EXPORT-002', candidate: since, files: ['export.mjs', 'side.mjs'] }];
+
+  for (const [removed, files] of [['side.mjs', ['export.mjs', 'side.mjs']], ['test/empty-month.test.mjs', ['export.mjs']]] as const) {
+    repository.git('checkout', '--quiet', since);
+    repository.git('rm', '--quiet', removed);
+    const candidate = repository.commit(`Remove ${removed}`);
+
+    const correction = correctionOf(repository.directory, { since, candidate, verdicts: [{ ...verdicts[0]!, files: [...files] }], tests: ['test/**'] });
+
+    assert.deepEqual(correction, { since, files: [removed], kept: [] }, removed);
+  }
+});
+
+test('CHANGE-070: a candidate that is not the full hash of a commit never reaches Git', async () => {
+  const scene = changeScene({ policy: asked });
+  await approved(scene);
+  await scene.steps({ implementer: [first], reviewer: [review()] });
+  const commit = String(tasksOf(scene, 'reviewer')[0]?.inputs.candidate);
+  const { repository } = scene;
+
+  for (const forged of ['--output=forged.txt', 'main', commit.slice(0, 12), '']) {
+    const given = [
+      { since: forged, candidate: commit, verdicts: [] },
+      { since: commit, candidate: forged, verdicts: [] },
+      { since: commit, candidate: commit, verdicts: [{ id: 'EXPORT-002', candidate: forged, files: ['export.mjs'] }] },
+    ];
+    for (const each of given) assert.throws(() => correctionOf(repository.directory, { ...each, tests: ['test/**'] }), /is not the full hash of a commit/, forged);
+  }
+  assert.equal(existsSync(join(repository.directory, 'forged.txt')), false);
+});
+
+test('CHANGE-067: a fault that was repeated and not sent back is still asked about in the next review', async () => {
+  const scene = changeScene();
+  await approved(scene);
+
+  await scene.steps({
+    // The first fault is in export.mjs, which no correction changes, so it is repeated. The second is new.
+    implementer: [first, touches('notes.txt'), touches('side.mjs')],
+    reviewer: [review({ findings: [fault('A header line.')] }), review({ answer: 'not corrected', why: 'It is still there.', findings: [fault('Another.', 'side.mjs')] }), review()],
+  });
+
+  assert.deepEqual(tasksOf(scene, 'implementer')[2]?.inputs.correct, ['side.mjs:1: Another.']);
+  const earlier = tasksOf(scene, 'reviewer')[2]?.inputs.earlier as { file: string; text: string }[];
+  assert.deepEqual(earlier.map(({ file, text }) => [file, text]).sort(), [['export.mjs', 'A header line.'], ['side.mjs', 'Another.']]);
 });
 
 test('CHANGE-067: a fault that is not corrected is reported again, goes back with its text and the reason, and is asked about once more', async () => {
