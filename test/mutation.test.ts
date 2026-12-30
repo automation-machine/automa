@@ -603,6 +603,11 @@ test('MUTATION-012: the integration check holds the reasons that keep a test fro
   const made = scene();
   await approved(made);
   await made.steps({ implementer: [partly], reviewer: [fine] });
+  // The judge accepts the reasons that the check below holds to the record: one risk for each, with its tests.
+  assert.deepEqual(
+    pendingDecision(made.run)?.risks.map((risk) => risk.split('.')[0]),
+    ['It is not shown that 1 test can fail', 'It is not shown that 2 tests can fail', 'It is not shown that 1 test can fail'],
+  );
   answerDecision(made.run, ada('accept'));
   await made.steps();
   assert.equal(made.run.snapshot().value, 'integrated');
