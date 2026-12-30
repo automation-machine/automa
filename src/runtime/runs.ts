@@ -59,6 +59,12 @@ export function changedFiles(repository: string, base: string, candidate: string
   return git(repository, ['diff', '--name-only', '--no-renames', '-z', range, '--', '.', `:(exclude)${RUNS_DIRECTORY}`]).split('\0').filter(Boolean);
 }
 
+/** Those among the changed files that the candidate removes. A file that was moved is one of them under its old path. */
+export function removedFiles(repository: string, base: string, candidate: string): string[] {
+  const range = `${base}...${candidate}`;
+  return git(repository, ['diff', '--name-only', '--no-renames', '--diff-filter=D', '-z', range, '--', '.', `:(exclude)${RUNS_DIRECTORY}`]).split('\0').filter(Boolean);
+}
+
 /** The commits of a candidate that its base does not have, oldest first, with their titles. */
 export function commitsOf(repository: string, base: string, candidate: string): { commit: string; title: string }[] {
   const lines = git(repository, ['log', '--reverse', '--no-show-signature', '--no-color', '--encoding=UTF-8', '--format=%H %s', `${base}..${candidate}`]).split('\n').filter(Boolean);

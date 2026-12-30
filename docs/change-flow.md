@@ -220,7 +220,7 @@ Reviewing the whole change again after every correction costs much time, and eac
 - **Verdicts.** A verdict of `shown` is kept while the files it names, and every test that names the criterion, are the same in the candidate it was made on and in the new one. The plan review is asked for a new one when one of those was changed, added or removed, when a named file does not exist in the candidate the verdict was made on, and when the verdict was `not shown` or `not verified`.
 - **Remarks.** A remark is kept while its file is unchanged.
 - **The judge.** The request names the candidate that each finding and verdict was made on, the candidate the last reviews compared with, the files that differ and the answers on the earlier faults. After a judge asked for a change, every review of the next candidate is given the judge's reason and reports a fault when the correction does not do what it asks.
-- **The integration check** recomputes from the repository which files differ and which verdicts may be kept.
+- **The integration check** recomputes from the repository which files differ, which of them are removed and which verdicts may be kept.
 
 After [a moved base](#a-moved-base) that touched what the reviews rest on, or when the updated candidate had to be corrected, the reviews are of the whole change.
 
@@ -241,7 +241,7 @@ With a limit of 3, the third such round is not sent back. A run that has used al
 
 ### The same fault twice
 
-A worker is sometimes given a fault it cannot correct, such as a file it cannot delete. Sending it back again costs a round and changes nothing. A repeated fault is therefore left out of what the implementer is given. When every fault the reviews report is repeated, a judge is asked at once, also when rounds are left. When there is a new fault as well, the work goes back for the new ones alone.
+A worker is sometimes given a fault it cannot correct, such as one that asks for a command to be run. Sending it back again costs a round and changes nothing. A repeated fault is therefore left out of what the implementer is given. When every fault the reviews report is repeated, a judge is asked at once, also when rounds are left. When there is a new fault as well, the work goes back for the new ones alone.
 
 The runtime tells from the log alone, without asking a worker. It compares each fault with those of the previous candidate that was reviewed that the implementer was given, then or earlier. [A moved base](#a-moved-base) ends this: no fault reported before it is compared with one reported after it. A fault is repeated when:
 
@@ -302,14 +302,16 @@ flowchart TB
   E["Runtime: writes the files of the commit, with any unfinished work, to a new directory outside the repository"] --> W["Worker: reads and changes files there, with no repository and no commands"]
   W -- "interrupted or out of time" --> K["Runtime: keeps the directory for the next attempt"]
   K --> E
-  W --> V["Runtime: reads what was changed"]
-  V -- "nothing changed, a protected file changed, or a link or an inner repository added or changed" --> F["Runtime: records task.failed, and commits nothing"]
+  W -- "done, naming the files to be removed" --> R["Runtime: checks every name, then removes the files"]
+  R -- "a name is not a file there, or may not be removed" --> F["Runtime: records task.failed, and commits nothing"]
+  R --> V["Runtime: reads what was changed"]
+  V -- "nothing changed, a protected file changed, or a link or an inner repository added or changed" --> F
   V -- "in order" --> C["Runtime: commits the changes on the branch automa/..."]
   C --> D["Runtime: removes the directory"]
   F --> D
   classDef runtime fill:#bfdbfe,color:#000
   classDef worker fill:#fde68a,color:#000
-  class E,V,F,C,D,K runtime
+  class E,R,V,F,C,D,K runtime
   class W worker
 ```
 
@@ -317,6 +319,28 @@ flowchart TB
 - **The worker has no repository.** It cannot commit, switch branch or read the history. The runtime states the commit and the changed files on the result, whatever the worker answered.
 - **The runtime writes only to branches under `automa/`.** A task cannot make it move `main` or a branch of the user.
 - **An interrupted attempt leaves nothing in the repository**, and its work is not lost. [Unfinished work](#unfinished-work) says how it is continued.
+
+### Removing and moving files
+
+The tools of a worker read and change files. None removes one, and emptying a file does not remove it. The answer of every task that lets a worker write therefore has a list `remove` with paths from the root of the files, and the task says what the runtime does with it. A file is moved by writing it under its new path and naming the old one. The runtime takes the list out of the answer, so the log keeps the result: `files` of the work, and `removed` in the verification.
+
+When the worker is done, the runtime checks every name before it removes anything. It then removes the files, with the directories they leave empty, and verifies and commits the whole.
+
+| Named | What follows |
+|---|---|
+| Exactly the path of a regular file in the worker's directory, one the worker added itself among them, also in an earlier attempt | It is removed |
+| A file of the start commit that is already gone from the directory | It counts as removed: an attempt can have been interrupted just after the runtime removed it |
+| Anything else: a file that is not there, a directory, a path that leads out, a name in other capitals | The task fails with all such names, and the next attempt is told |
+| A file the worker may not change, a log, a link, an inner repository or a path through one | Refused like any other change to it. No link is followed |
+
+A wrong name discards the work of that attempt and uses a failed round, as every refused result does. Leaving it out and keeping the rest was not chosen: the file the worker meant would stay without anyone being told.
+
+The reviews and the judge are given the list `removed` beside `files`, which the runtime computes from the commits: against the base, and for a review of a correction against the last reviewed candidate. A moved file is listed under its old path. The integration check compares the recorded lists with the repository. A removed test, test basis file or setup file is a risk as an altered one is, so moving a test the base had asks a person.
+
+**Limits:**
+
+- A move by an agent writes the text again. A binary file cannot be moved, and the right to be executed is not carried to the new path.
+- A name that changes only in capitals cannot be moved safely on a file system that reads both as the same.
 
 ### Unfinished work
 
@@ -326,6 +350,7 @@ Work that was interrupted may have cost much time and many tokens. When the proc
 - **A new directory for every attempt.** It gets the files of the commit and then the unfinished changes, and the worker is told that it continues its own work. The new directory is written through to the disk before the runtime records it as the one that holds the work, and the old directory is removed only after that, so an interruption during the hand-over loses nothing, also when the computer stops.
 - **An earlier process that still runs keeps its own directory.** An agent process can outlive the run that started it. The runtime does not look for it and does not stop it. What it writes after the hand-over does not reach the new attempt, which has another directory. While the runtime copies from the old directory, the process can still write there, and such a write can reach the new attempt. It is then still the same worker's unfinished work, and the same rules apply to it.
 - **The rules apply before the hand-over.** A protected file, a log of a run, a link or an inner repository is left as the commit has it, and the worker is told which paths were left out of the work it is given. No link is followed, and when a directory is replaced by a link while the work is read, the work is not continued. A new link or repository also keeps what the commit has under the same name in other capitals and small letters. The finished result is verified as any other.
+- **No removal is carried over.** A worker names [the files to be removed](#removing-and-moving-files) only in its finished answer, so an interrupted attempt has named none. The next attempt is told that a file the earlier one meant to remove may still be there, and names every file that shall go. Files the runtime had already removed stay removed.
 - **Only finished work is committed.** A time-out still uses a failed round, and the continued attempt has the full time limit.
 - **Other failures discard the work:** an error of the harness, an answer that is not valid and a refused result. If a stopping session ends the harness first and the runtime has time to record that, it counts as one of these. Work whose commit was made just before an interruption, and not yet recorded, is done again.
 - **Work that cannot be continued**, because it is gone, cannot be read, started from another commit or was not completely written out, starts again from the commit.
@@ -362,6 +387,9 @@ Each is a test with simulated workers, in `test/change.test.ts`, `test/moved-bas
 | A plan changes the setup under an `auto` policy | A person is asked to accept the result |
 | The implementer adds a symbolic link or a repository inside the repository | The result is refused |
 | The implementer changes nothing and answers that it is done | The task has failed |
+| The implementer names a file to be removed that is not there | The task fails with the name, and nothing is committed |
+| The implementer names a protected file, a log or a link to be removed | The result is refused |
+| The implementer moves a file | The reviews and the judge are told that the old path is removed |
 | A task names `main` as the branch to commit to | The task is refused before the worker runs |
 | A change is rejected or stopped | Its branch is removed |
 | A new or reworded criterion has no test that names it | The result goes back to the implementer |

@@ -11,7 +11,7 @@ import type { FlowEvent, LogEntry } from '../kernel/log.ts';
 import { classify, correctionOf, movedFiles, refersOf, SETUP, testedAt, textsAt } from './change.ts';
 import { COMMIT_HASH, git, resolveCommit } from './git.ts';
 import { createdTests, possibleFaults, recorded } from './mutation.ts';
-import { changedFiles, commitsOf, contentOf, logFilesAt, RUNS_DIRECTORY } from './runs.ts';
+import { changedFiles, commitsOf, contentOf, logFilesAt, removedFiles, RUNS_DIRECTORY } from './runs.ts';
 import { namedIds } from './specs.ts';
 
 export type IntegrationOptions = {
@@ -290,6 +290,7 @@ function verifyWork(repository: string, event: FlowEvent, policy: unknown): stri
     if (contentOf(repository, String(candidate)) !== content) problems.push('the content is not that of the recorded candidate');
     if (!isDeepStrictEqual(commits, commitsOf(repository, String(base), String(candidate)))) problems.push('the commits are not the ones of the recorded candidate');
     if (!isDeepStrictEqual(files, changedFiles(repository, String(base), String(candidate)))) problems.push('the files are not the ones the candidate changes');
+    if (!isDeepStrictEqual(event.removed, removedFiles(repository, String(base), String(candidate)))) problems.push('the removed files are not the ones the candidate removes');
     return problems;
   } catch {
     return ['the recorded commits cannot be read from the repository'];
@@ -333,12 +334,13 @@ function reviewedCandidates(repository: string) {
                 tests: patternsOf(policy, 'tests'),
               });
         current.kept = before === null ? [] : before.verdicts.filter(({ id }) => expected?.kept.includes(id));
-        const recorded = (event.correction ?? null) as { since?: unknown; files?: unknown; kept?: unknown } | null;
+        const recorded = (event.correction ?? null) as { since?: unknown; files?: unknown; removed?: unknown; kept?: unknown } | null;
         if (expected === null) return recorded === null ? [] : ['a correction is recorded, and no candidate was reviewed before'];
         if (recorded === null) return ['no correction is recorded, and a candidate was reviewed before'];
         return [
           ...(recorded.since === expected.since ? [] : ['the last reviewed candidate is not the one recorded']),
           ...(isDeepStrictEqual(recorded.files, expected.files) ? [] : ['the files that differ from the last reviewed candidate are not the ones recorded']),
+          ...(isDeepStrictEqual(recorded.removed, expected.removed) ? [] : ['the files removed since the last reviewed candidate are not the ones recorded']),
           ...(isDeepStrictEqual(recorded.kept, expected.kept) ? [] : ['the earlier verdicts that are kept are not the ones recorded']),
         ];
       } catch {

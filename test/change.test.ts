@@ -214,10 +214,77 @@ test('CHANGE-009: a change to the setup that the plan names is accepted by a per
   assert.equal(await scene.steps({ implementer: [changesFlow], reviewer: [fine] }), 'waiting');
 
   assert.equal(scene.run.snapshot().value, 'accepting');
-  assert.deepEqual(pendingDecision(scene.run)?.risks, ['The change alters the setup, so a person accepts it: flows/own.mjs.']);
+  assert.deepEqual(pendingDecision(scene.run)?.risks, ['The change alters or removes the setup, so a person accepts it: flows/own.mjs.']);
   answerDecision(scene.run, ada('accept'));
   await scene.steps();
   assert.equal(scene.run.snapshot().value, 'integrated');
+});
+
+test('CHANGE-009: a worker that names a file of the setup to be removed has failed when the plan does not say that it alters the setup', async () => {
+  const scene = changeScene({ policy: { checkRounds: 1 }, files: { 'flows/own.mjs': 'export {};\n' } });
+  await approved(scene);
+  const removes: Edit = (put) => {
+    goodWork(put, '', scene.tasks[0]!);
+    return ['flows/own.mjs', '.automa/policies/change.json'];
+  };
+
+  await scene.steps({ implementer: [removes] });
+
+  assert.equal(scene.run.snapshot().value, 'stopped');
+  assert.deepEqual(eventsIn(scene.file)[7]?.issues, ['The worker named to be removed files it may not change: .automa/policies/change.json, flows/own.mjs']);
+  assert.equal(scene.has(`refs/heads/${scene.branch}`), false);
+});
+
+test('CHANGE-009: a removed file of the setup that the plan names is listed in the risk, and a person accepts', async () => {
+  const scene = changeScene({ files: { 'flows/own.mjs': 'export {};\n' } });
+  await approved(scene, plan({ setup: true }));
+  const removes: Edit = (put) => {
+    goodWork(put, '', scene.tasks[0]!);
+    return ['flows/own.mjs'];
+  };
+
+  assert.equal(await scene.steps({ implementer: [removes], reviewer: [fine] }), 'waiting');
+
+  assert.deepEqual(pendingDecision(scene.run)?.risks, ['The change alters or removes the setup, so a person accepts it: flows/own.mjs.']);
+  assert.deepEqual(pendingDecision(scene.run)?.judges, ['person']);
+});
+
+test('CHANGE-071: the review and the judge are given the removed files, a moved one under its old path, apart from the files that differ', async () => {
+  const scene = changeScene({ policy: { acceptance: { mode: 'ask', judges: ['person'] } }, files: { 'old.txt': 'the text\n' } });
+  await approved(scene);
+  const moves: Edit = (put) => {
+    goodWork(put, '', scene.tasks[0]!);
+    put('new.txt', 'the text\n');
+    return ['old.txt'];
+  };
+
+  await scene.steps({ implementer: [moves], reviewer: [fine] });
+
+  const review = scene.tasks.find((task) => task.role === 'reviewer');
+  const evidence = evidenceOf(pendingDecision(scene.run));
+  for (const given of [review?.inputs as Record<string, unknown>, evidence]) {
+    assert.deepEqual(given.removed, ['old.txt']);
+    assert.deepEqual(given.files, ['docs/specs/export.md', 'export.mjs', 'new.txt', 'old.txt', 'test/empty-month.test.mjs']);
+  }
+});
+
+test('CHANGE-071: a review of a correction is given what went away since the last reviewed candidate, and the judge what went away since the base', async () => {
+  const scene = changeScene({ policy: { acceptance: { mode: 'ask', judges: ['person'] } }, files: { 'old.txt': 'the text\n' } });
+  await approved(scene);
+  const adds: Edit = (put) => {
+    goodWork(put, '', scene.tasks[0]!);
+    put('leftover.txt', 'left over\n');
+    return ['old.txt'];
+  };
+  // A file the work itself added is gone against the last candidate, and was never in the base.
+  const takesBack: Edit = () => ['leftover.txt'];
+
+  await scene.steps({ implementer: [adds, takesBack], reviewer: [faulty, fine] });
+
+  const [first, second] = scene.tasks.filter((task) => task.role === 'reviewer');
+  assert.deepEqual(first?.inputs.removed, ['old.txt']);
+  assert.deepEqual(second?.inputs.removed, ['leftover.txt']);
+  assert.deepEqual(evidenceOf(pendingDecision(scene.run)).removed, ['old.txt']);
 });
 
 test('CHANGE-010: a new criterion without a test that names it sends the work back, with what is missing', async () => {
@@ -522,6 +589,7 @@ test('CHANGE-019: the integration check compares what the log of a change says a
     ['"testBasis":[],"setup"', '"testBasis":["check.mjs"],"setup"', 'the files of the test basis that the candidate changes are not the ones recorded'],
     ['"setup":[],"frame"', '"setup":["flows/own.mjs"],"frame"', 'the files of the setup that the candidate changes are not the ones recorded'],
     ['"frame":[]', '"frame":["docs/vision.md"]', 'the documents that frame the work that the candidate changes are not the ones recorded'],
+    ['"removed":[]', '"removed":["test/export.test.mjs"]', 'the removed files are not the ones the candidate removes'],
   ] as const) {
     assert.equal(log.includes(from), true, from);
     commitLog(log.replaceAll(from, to));
@@ -544,7 +612,7 @@ test('CHANGE-020: a change that alters or removes a test the base had, or the te
   for (const [edit, risk] of [
     [(put, directory) => { goodWork(put, directory, added.tasks[0]!); put('test/export.test.mjs', '// nothing\n'); }, /alters or removes tests the base already had, so the checks may prove less than before: test\/export\.test\.mjs\./],
     [(put, directory) => { goodWork(put, directory, added.tasks[0]!); rmSync(join(directory, 'test/export.test.mjs')); }, /alters or removes tests the base already had.*test\/export\.test\.mjs\./],
-    [(put, directory) => { goodWork(put, directory, added.tasks[0]!); put('check.mjs', 'process.exit(0);\n'); }, /alters the test basis, so the checks may prove less than before: check\.mjs\./],
+    [(put, directory) => { goodWork(put, directory, added.tasks[0]!); put('check.mjs', 'process.exit(0);\n'); }, /alters or removes the test basis, so the checks may prove less than before: check\.mjs\./],
   ] as [Edit, RegExp][]) {
     const scene = changeScene();
     await approved(scene);

@@ -250,7 +250,7 @@ test('SUGGEST-012: a reviewer is given the suggestions made before, and an answe
 
 // A task that lets a worker write, through each adapter.
 for (const [name, harness] of [['Claude Code', claude()], ['OpenCode', opencode()]] as const) {
-  test(`${name} is given tools that change files and none that runs a command, and the runtime commits what it changed`, async () => {
+  test(`WRITE-018: ${name} is asked which files shall be removed, is given tools that change files and none that removes one or runs a command, and the runtime commits what it changed`, async () => {
     const repository = newRepository(null);
     const from = repository.git('rev-parse', 'HEAD');
     const record = behave('edits');
@@ -267,7 +267,8 @@ for (const [name, harness] of [['Claude Code', claude()], ['OpenCode', opencode(
     assert.equal(repository.git('rev-parse', 'automa/trial'), result.commit);
     assert.notEqual(used, null);
     const { args, configuration, prompt } = record();
-    assert.match(prompt, /You may read and change them, and add and remove files\. You may not run commands or use the network\./);
+    assert.match(prompt, /You may read and change them, and add files\. You may not run commands or use the network\./);
+    assert.match(prompt, /give its path from the root of the files under remove in your answer\. The runtime removes these files/);
     if (name === 'Claude Code') {
       const after = (flag: string) => args[args.indexOf(flag) + 1];
       assert.equal(after('--tools'), 'Read,Grep,Glob,Edit,Write');

@@ -473,6 +473,7 @@ function reviewTask(context: Context): Task {
       // A review of a correction is given the commits and the files since the candidate that was reviewed.
       commits: correction === null ? commits : commits.slice(commits.findIndex(({ commit }) => commit === correction.since) + 1),
       files: correction?.files ?? context.verified?.files ?? [],
+      removed: correction?.removed ?? context.verified?.removed ?? [],
       checks: context.checks?.results ?? [],
       // Every criterion, also one whose earlier verdict is kept.
       ...(tests === null ? {} : { tests }),
@@ -548,9 +549,9 @@ function acceptanceRequest(context: Context): DecisionRequest {
   const verified = context.verified;
   // What the work is measured by stays with a person: the setup, the checks, and the documents that frame the work.
   const reserved = [
-    ...(context.plan?.setup === true || (verified?.setup.length ?? 0) > 0 ? [`The change alters the setup, so a person accepts it: ${verified?.setup.join(', ') || 'the plan says so'}.`] : []),
+    ...(context.plan?.setup === true || (verified?.setup.length ?? 0) > 0 ? [`The change alters or removes the setup, so a person accepts it:${verified?.setup.join(', ') || 'the plan says so'}.`] : []),
     ...((verified?.weakened.length ?? 0) > 0 ? [`The change alters or removes tests the base already had, so the checks may prove less than before: ${verified?.weakened.join(', ')}.`] : []),
-    ...((verified?.testBasis.length ?? 0) > 0 ? [`The change alters the test basis, so the checks may prove less than before: ${verified?.testBasis.join(', ')}.`] : []),
+    ...((verified?.testBasis.length ?? 0) > 0 ? [`The change alters or removes the test basis, so the checks may prove less than before: ${verified?.testBasis.join(', ')}.`] : []),
     ...((verified?.frame.length ?? 0) > 0 ? [`The change edits the vision, a goal, the strategy or a decision record, which a person approves: ${verified?.frame.join(', ')}.`] : []),
   ];
   // A worker that reviews its own work is no second pair of eyes. The request says so without naming the worker.
@@ -634,6 +635,7 @@ function acceptanceRequest(context: Context): DecisionRequest {
       base: context.base,
       commits: verified?.commits ?? [],
       files: verified?.files ?? [],
+      removed: verified?.removed ?? [],
       ...(correction === null ? {} : { compared: { candidate: correction.since, files: correction.files } }),
       // Each review under its kind, without who made it.
       reviews: Object.fromEntries(returned.map(({ kind, answer }) => [kind, shownAs(kind, answer)])),
@@ -796,7 +798,7 @@ const machine = setup({
   },
 }).createMachine({
   id: 'change',
-  version: '12',
+  version: '13',
   description: 'Takes a change from a request to an integrated result.',
   context: ({ input }) => ({
     input, base: '', branch: '', policy: unread, policyVersion: '', goals: [], vision: null, strategy: null, specs: [], plan: null, checked: null,

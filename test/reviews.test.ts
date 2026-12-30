@@ -153,7 +153,7 @@ test('CHANGE-029: a later review is given the same candidate and base, and nothi
   const [first, second] = reviewTasks(scene);
   assert.equal(second?.inputs.candidate, first?.inputs.candidate);
   assert.equal(second?.inputs.base, first?.inputs.base);
-  assert.deepEqual(Object.keys(second?.inputs ?? {}).sort(), ['base', 'candidate', 'checks', 'commits', 'files', 'goal', 'plan', 'referred']);
+  assert.deepEqual(Object.keys(second?.inputs ?? {}).sort(), ['base', 'candidate', 'checks', 'commits', 'files', 'goal', 'plan', 'referred', 'removed']);
   assert.doesNotMatch(JSON.stringify(second?.inputs), /secret|fault|verdict|The test shows it/i);
 });
 

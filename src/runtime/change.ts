@@ -12,7 +12,7 @@ import { fileOf } from '../flows/faults.ts';
 import type { Performer } from '../kernel/runner.ts';
 import { readPolicy } from './candidate.ts';
 import { COMMIT_HASH, git, resolveCommit } from './git.ts';
-import { changedFiles, commitsOf, contentOf, matchesPath, RUNS_DIRECTORY } from './runs.ts';
+import { changedFiles, commitsOf, contentOf, matchesPath, removedFiles, RUNS_DIRECTORY } from './runs.ts';
 import { checkSpecChange, checkSpecs, highestId, linkTests, namedIds, parseSpec, SPECS_DIRECTORY } from './specs.ts';
 import type { Spec } from './specs.ts';
 import { removeKept, removeWork, WORK_BRANCHES, worktreeOf } from './writing.ts';
@@ -448,6 +448,8 @@ export const correction = z.strictObject({
   since: z.string(),
   /** The files that differ between that candidate and the new one. */
   files: z.array(z.string()),
+  /** Those among them that the new candidate no longer has. */
+  removed: z.array(z.string()),
   /** The criteria whose earlier verdict of shown still counts. */
   kept: z.array(z.string()),
 });
@@ -463,8 +465,8 @@ export function correctionOf(repository: string, { since, candidate, verdicts, t
   // A name can come from a log that is being checked, so only the full hash of a commit reaches Git, never an option.
   for (const commit of [since, candidate, ...verdicts.map((verdict) => verdict.candidate)])
     if (!COMMIT_HASH.test(commit)) throw new Error(`"${commit}" is not the full hash of a commit.`);
-  const differing = (from: string) =>
-    git(repository, ['diff', '--name-only', '--no-renames', '-z', from, candidate, '--', '.', `:(exclude)${RUNS_DIRECTORY}`]).split('\0').filter(Boolean);
+  const differing = (from: string, ...filter: string[]) =>
+    git(repository, ['diff', '--name-only', '--no-renames', ...filter, '-z', from, candidate, '--', '.', `:(exclude)${RUNS_DIRECTORY}`]).split('\0').filter(Boolean);
   const filesAt = (commit: string) =>
     new Set(git(repository, ['ls-tree', '-r', '-z', '--name-only', commit]).split('\0').filter((path) => path !== '' && !path.startsWith(`${RUNS_DIRECTORY}/`)));
   // An ID can come from a log that is being checked, so it is compared as text and never made into a pattern.
@@ -477,7 +479,7 @@ export function correctionOf(repository: string, { since, candidate, verdicts, t
       !changed.some((path) => tests.some((pattern) => matchesPath(path, pattern)) && (names(verdict.candidate, path, verdict.id) || names(candidate, path, verdict.id)))
     );
   });
-  return { since, files: differing(since), kept: kept.map(({ id }) => id).sort() };
+  return { since, files: differing(since), removed: differing(since, '--diff-filter=D'), kept: kept.map(({ id }) => id).sort() };
 }
 
 // --- What a worker made of it ---
@@ -502,6 +504,8 @@ export const workVerified = z.strictObject({
   content: z.string(),
   commits: z.array(z.strictObject({ commit: z.string(), title: z.string() })),
   files: z.array(z.string()),
+  /** Those among the files that the candidate removes. */
+  removed: z.array(z.string()),
   /** What is wrong with the specs of the candidate. A worker cannot correct it, because a worker may not change a spec. */
   specProblems: z.array(z.string()),
   /** The added and reworded criteria that no test names, and tests that name a criterion that does not hold. */
@@ -542,6 +546,7 @@ export function verifyWork(repository: string): Performer {
       content: contentOf(repository, candidate),
       commits: commitsOf(repository, base, candidate),
       files: changed,
+      removed: removedFiles(repository, base, candidate),
       specProblems,
       linkProblems,
       ...classify(repository, base, changed, { tests, testBasis, setup }),

@@ -25,6 +25,8 @@ A reviewer only reads, and the runtime verifies it ([DR-0018: The runtime verifi
 
 **A container is recommended as an added safeguard and is not required.** When Automa can run a worker or the checks in one, an agent may run commands there.
 
+**The runtime removes what the worker names.** Amended on December 30, 2026, approved with the plan of the change that built it. The worker still has only tools that read and change files, so it can empty a file and not remove it. Its answer lists the files to be removed, and the runtime removes them under the same rules as any other change ([removing and moving files](../change-flow.md#removing-and-moving-files)).
+
 [A worker that writes](../specs/writing-worker.md) states the behavior.
 
 ## Consequences

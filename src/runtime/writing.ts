@@ -1,9 +1,10 @@
 // A worker that writes. The runtime writes the files of a commit to a
 // directory of its own and runs an agent harness there with permission to
-// change them. The worker has no repository: when it is done, the runtime
-// reads what it changed, refuses a change to a file the task protects, and
-// makes the commit on the branch of the change itself. Nothing reaches the
-// repository when the task fails or is interrupted.
+// change them. The worker has no repository and no tool that removes a file:
+// its answer names the files to be removed. When it is done, the runtime
+// removes them, reads what was changed, refuses a change to a file the task
+// protects, and makes the commit on the branch of the change itself. Nothing
+// reaches the repository when the task fails or is interrupted.
 //
 // The directories of a run's workers are kept in a place of the run's own. An
 // attempt that was interrupted or ran out of its time leaves its directory
@@ -29,7 +30,8 @@ export const WORK_BRANCHES = 'automa/';
  * The inputs of the task name the commit the work starts from (`from`), the
  * branch of the change (`branch`), the title of the commit (`title`) and the
  * files the worker may not change, as glob patterns (`protected`). The result
- * is the worker's answer with `commit` and `files` written by the runtime.
+ * is the worker's answer with `commit` and `files` written by the runtime, and
+ * without the list `remove`, which the runtime has carried out.
  */
 export function writesChange(repository: string, harness: Harness): Worker {
   const worker = async (task: WorkerTask, { signal, report }: { signal: AbortSignal; report?: (usage: Usage) => void }): Promise<unknown> => {
@@ -57,22 +59,32 @@ export function writesChange(repository: string, harness: Harness): Worker {
       const directory = join(root, 'work');
       const unfinished = prepare(repository, start, place, root, directory, mayNot);
       const rules = [
-        'The current directory holds the files to work on. You may read and change them, and add and remove files. You may not run commands or use the network.',
-        ...(unfinished.given ? ['The files hold your own unfinished work from an earlier attempt at this task. Go on from there. A file may have been left half written.'] : []),
+        'The current directory holds the files to work on. You may read and change them, and add files. You may not run commands or use the network.',
+        'To remove a file, give its path from the root of the files under remove in your answer. The runtime removes these files when you are done. Emptying a file does not remove it. To move a file, write it under its new path and name the old one under remove.',
+        ...(unfinished.given
+          ? [
+              'The files hold your own unfinished work from an earlier attempt at this task. Go on from there. A file may have been left half written, and a file that the earlier attempt meant to remove may still be there, so name under remove every file that shall be removed.',
+            ]
+          : []),
         ...(unfinished.left.length > 0 ? [`These paths of your unfinished work were left out and are as the commit has them, because a result may not change them: ${JSON.stringify(unfinished.left)}.`] : []),
         ...(kept.length > 0 ? [`You may not change these files: ${kept.join(', ')}. A result that changes one is refused.`] : []),
         'The runtime commits your changes and runs the checks when you are done.',
       ];
       rules.push(...earlier.lines);
       // The runtime states the commit and the files itself, so the worker is not asked for them.
-      const asked = { ...task, form: withoutFields(task.form, ['commit', 'files']) };
+      const asked = { ...task, form: answerForm(task.form) };
       const answer = await harness.run({ prompt: promptFor(asked, rules), form: asked.form, directory, root, write: true, signal, report });
       if (signal.aborted) throw new Error('The worker was stopped before it was done');
       if (typeof answer !== 'object' || answer === null || Array.isArray(answer)) throw new Error('The answer is not an object');
       earlier.check(answer);
+      const { remove: named = [], ...said } = answer as Record<string, unknown>;
+      if (!Array.isArray(named) || !named.every((name) => typeof name === 'string')) {
+        throw new Error('The answer gives under remove something else than a list of paths');
+      }
 
       // The links and the repositories inside the repository that the commit holds stay as they are.
       const held = linksAt(repository, start);
+      removeNamed(repository, start, directory, named, held, mayNot);
       // A new link is found in the directory itself: Git may follow one and commit what it points to.
       const links = linksIn(directory).filter((path) => held.get(path) !== SYMLINK).map((path) => `${path} (a symbolic link)`);
       const tree = links.length > 0 ? null : treeOf(repository, start, root, directory, held);
@@ -90,7 +102,7 @@ export function writesChange(repository: string, harness: Harness): Worker {
       const commit = git(repository, ['commit-tree', tree, '-p', start, '-m', title.trim()]).trim();
       git(repository, ['update-ref', ref, commit]);
       // The runtime states what was committed. What the worker says about it does not count.
-      return { ...answer, commit, files };
+      return { ...said, commit, files };
     } finally {
       if (place === null) rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
       // A task that ran out of its time is aborted. Its directory stays, for the next attempt to go on from.
@@ -110,6 +122,45 @@ function refusedBy(kept: string[]): (file: string) => boolean {
   const always = [`${RUNS_DIRECTORY}/**`, RUNS_DIRECTORY, RUNS_DIRECTORY.slice(0, RUNS_DIRECTORY.indexOf('/'))];
   // On a file system that does not tell capitals from small letters, `.automa/Runs` is the directory of the logs.
   return (file) => always.some((pattern) => matchesPath(file.toLowerCase(), pattern)) || kept.some((pattern) => matchesPath(file, pattern));
+}
+
+/**
+ * Removes the files a worker named, with the directories they leave empty. Every name is checked before anything is
+ * removed. A name counts only when it is exactly the path of a regular file as the directory lists it, so no name
+ * leads out of the directory or through a link. A file of the start commit that is already gone counts as removed:
+ * an attempt can have been interrupted just after the runtime removed it.
+ */
+function removeNamed(repository: string, start: string, directory: string, names: string[], held: Map<string, string>, mayNot: (file: string) => boolean): void {
+  if (names.length === 0) return;
+  const found = contentsOf(directory);
+  const committed = new Set(git(repository, ['ls-tree', '-r', '-z', '--name-only', start]).split('\0').filter(Boolean));
+  const barred: string[] = [];
+  const refused: string[] = [];
+  const unknown: string[] = [];
+  const there: string[] = [];
+  for (const name of new Set(names)) {
+    const parts = name.split('/');
+    const way = parts.map((_, index) => parts.slice(0, index + 1).join('/'));
+    if (way.some((path) => found.links.has(path) || held.get(path) === SYMLINK)) barred.push(`${name} (a symbolic link, or a path through one)`);
+    else if (way.some((path) => found.repositories.has(path) || held.get(path) === GITLINK)) barred.push(`${name} (a repository inside the repository, or a path into one)`);
+    else if (mayNot(name)) refused.push(name);
+    else if (found.files.has(name)) there.push(name);
+    else if (!committed.has(name)) unknown.push(name);
+  }
+  const wrong = [
+    ...(barred.length > 0 ? [`The worker named to be removed what a worker may not remove: ${barred.sort().join(', ')}`] : []),
+    ...(refused.length > 0 ? [`The worker named to be removed files it may not change: ${refused.sort().join(', ')}`] : []),
+    ...(unknown.length > 0
+      ? [`The worker named to be removed what is not a file in its directory: ${unknown.sort().map((name) => JSON.stringify(name)).join(', ')}. A name is the path of a file from the root of the files, written exactly as the file is called`]
+      : []),
+  ];
+  if (wrong.length > 0) throw new Error(wrong.join('. '));
+  for (const name of there) {
+    // A process the harness left behind may have put a link in the way since the directory was listed.
+    wayTo(directory, dirname(name));
+    rmSync(join(directory, name), { force: true });
+    removeEmpty(directory, dirname(name));
+  }
 }
 
 // --- What is kept for a run ---
@@ -530,15 +581,23 @@ function removeEmpty(directory: string, path: string): void {
   }
 }
 
-/** The form of an answer without the fields the runtime fills in. */
-function withoutFields(form: Record<string, unknown> | null, filled: string[]): Record<string, unknown> | null {
-  if (form === null) return null;
-  const properties = typeof form.properties === 'object' && form.properties !== null ? (form.properties as Record<string, unknown>) : {};
-  const required = Array.isArray(form.required) ? form.required : [];
+/** The list in an answer that names the files to be removed. */
+const REMOVE = {
+  type: 'array',
+  items: { type: 'string' },
+  description: 'The paths, from the root of the files, of the files that shall be removed. The runtime removes them when you are done. Empty when there is none.',
+};
+
+/** The form of an answer as the worker is given it: without the fields the runtime fills in, and with the list of files to be removed. */
+function answerForm(form: Record<string, unknown> | null): Record<string, unknown> {
+  const filled = ['commit', 'files'];
+  const given = form ?? { type: 'object' };
+  const properties = typeof given.properties === 'object' && given.properties !== null ? (given.properties as Record<string, unknown>) : {};
+  const required = Array.isArray(given.required) ? given.required : [];
   return {
-    ...form,
-    properties: Object.fromEntries(Object.entries(properties).filter(([name]) => !filled.includes(name))),
-    required: required.filter((name) => !filled.includes(name)),
+    ...given,
+    properties: { ...Object.fromEntries(Object.entries(properties).filter(([name]) => !filled.includes(name))), remove: REMOVE },
+    required: [...required.filter((name) => !filled.includes(name)), 'remove'],
   };
 }
 

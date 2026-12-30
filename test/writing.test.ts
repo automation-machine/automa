@@ -101,18 +101,19 @@ test('WRITE-001: the worker works in a directory of its own, and the working tre
   assert.equal(repository.git('status', '--porcelain'), 'M value.txt\n?? untracked.txt'.trim());
 });
 
-test('WRITE-002: the runtime commits what the worker changed on the branch of the change, and states the commit itself', async () => {
+test('WRITE-002: the runtime removes the files the worker named, commits that with what it changed on the branch of the change, and states the commit itself', async () => {
   const { repository, from, perform, branch } = setting();
   const harness = agent(({ directory }) => {
     put(directory, 'value.txt', 'fixed\n');
     put(directory, 'src/new.txt', 'new\n');
-    rmSync(join(directory, 'check.mjs'));
-    return { summary: 'Fixed.', commit: 'what the worker claims', files: [] };
+    return { summary: 'Fixed.', commit: 'what the worker claims', files: [], remove: ['check.mjs'] };
   });
 
   const result = await perform(harness);
 
   assert.equal(result.summary, 'Fixed.');
+  assert.equal('remove' in result, false);
+  assert.equal(repository.git('ls-tree', '--name-only', result.commit, 'check.mjs'), '');
   assert.equal(result.commit, branch());
   assert.deepEqual(result.files, ['check.mjs', 'src/new.txt', 'value.txt']);
   assert.equal(repository.git('rev-parse', `${result.commit}^`), from);
@@ -129,8 +130,155 @@ test('WRITE-002: the agent is told what it may do and what it may not change', a
 
   const prompt = harness.requests[0]?.prompt ?? '';
   assert.match(prompt, /^Make value\.txt say fixed\./);
-  assert.match(prompt, /You may read and change them, and add and remove files\. You may not run commands or use the network\./);
+  assert.match(prompt, /You may read and change them, and add files\. You may not run commands or use the network\./);
   assert.match(prompt, /You may not change these files: docs\/specs\/\*\*, \.automa\/policies\/\*\*\./);
+});
+
+test('WRITE-018: the form of the answer has a list of the files to be removed, and the task says what the runtime does with it', async () => {
+  const { from, perform } = setting();
+  const harness = agent(({ directory }) => put(directory, 'value.txt', 'fixed\n'));
+  const form = { type: 'object', additionalProperties: false, properties: { summary: {}, commit: {}, files: {} }, required: ['summary', 'commit', 'files'] };
+
+  await perform(harness, { ...taskFor(from), form });
+
+  const given = harness.requests[0]?.form as { properties: Record<string, { type?: string; items?: unknown }>; required: string[] };
+  assert.deepEqual(Object.keys(given.properties), ['summary', 'remove']);
+  assert.deepEqual([given.properties.remove?.type, given.properties.remove?.items], ['array', { type: 'string' }]);
+  assert.deepEqual(given.required, ['summary', 'remove']);
+  const prompt = harness.requests[0]?.prompt ?? '';
+  assert.match(prompt, /The runtime removes these files when you are done\./);
+  assert.match(prompt, /Emptying a file does not remove it\./);
+  assert.match(prompt, /To move a file, write it under its new path and name the old one under remove\./);
+});
+
+/** An agent that names these files to be removed, after it has done what `act` does. */
+const removing = (remove: unknown, act: (request: HarnessRequest) => void = () => {}) =>
+  agent((request) => {
+    act(request);
+    return { summary: 'Done.', remove };
+  });
+
+test('WRITE-019: a name that is not exactly the path of a file in the directory fails the task with every such name, and nothing is removed or committed', async () => {
+  const { repository, perform, branch } = setting();
+  repository.write('dir/a.txt', 'a\n');
+  const from = repository.commit('Add a directory');
+  const names = ['missing.txt', 'dir', '../outside.txt', 'VALUE.txt', './value.txt', 'dir//a.txt', join(repository.directory, 'value.txt'), ''];
+  const task = ofRun(taskFor(from));
+  let root = '';
+  const harness = removing(['value.txt', ...names], (request) => {
+    root = request.root;
+    put(request.root, 'outside.txt', 'outside the directory of the files\n');
+  });
+  const { rmSync: remove } = fs;
+  const removed: string[] = [];
+  mock.method(fs, 'rmSync', (...args: Parameters<typeof remove>) => {
+    removed.push(String(args[0]));
+    remove(...args);
+  });
+  syncBuiltinESMExports();
+  try {
+    await assert.rejects(perform(harness, task), (error: Error) => {
+      assert.match(error.message, /not a file in its directory: /);
+      for (const name of names) assert.ok(error.message.includes(JSON.stringify(name)), name);
+      assert.equal(error.message.includes('"value.txt"'), false);
+      return true;
+    });
+  } finally {
+    mock.restoreAll();
+    syncBuiltinESMExports();
+  }
+
+  assert.equal(branch(), null);
+  // The file that was named rightly was not removed either, and nothing outside the directory was.
+  for (const path of [join(root, 'work', 'value.txt'), join(root, 'outside.txt')]) assert.equal(removed.includes(path), false, path);
+  assert.equal(read(repository.directory, 'value.txt'), 'ok\n');
+});
+
+test('WRITE-019: a file of the start commit that is already gone counts as removed, also when the attempt was interrupted after the runtime removed it', async () => {
+  const { perform } = setting();
+  const gone = removing(['check.mjs'], ({ directory }) => rmSync(join(directory, 'check.mjs')));
+  assert.deepEqual((await perform(gone)).files, ['check.mjs']);
+
+  const { from, perform: again } = setting();
+  const task = ofRun(taskFor(from));
+  interrupted(again, task, ({ directory }) => rmSync(join(directory, 'check.mjs')));
+  assert.deepEqual((await again(removing(['check.mjs', 'check.mjs']), task)).files, ['check.mjs']);
+});
+
+test('WRITE-019: a file the worker added, also in an earlier attempt, can be named and is not part of the result, and directories left empty go with it', async () => {
+  const { from, perform, repository } = setting();
+  const task = ofRun(taskFor(from));
+  interrupted(perform, task, ({ directory }) => put(directory, 'deep/er/earlier.txt', 'earlier\n'));
+
+  const harness = removing(['deep/er/earlier.txt', 'now.txt'], ({ directory }) => {
+    put(directory, 'now.txt', 'now\n');
+    put(directory, 'value.txt', 'fixed\n');
+  });
+  const result = await perform(harness, task);
+
+  assert.deepEqual(result.files, ['value.txt']);
+  assert.equal(repository.git('ls-tree', '-r', '--name-only', result.commit).includes('deep'), false);
+});
+
+test('WRITE-003: naming a protected file to be removed is refused, also one that is not there, and nothing is committed', async () => {
+  for (const path of ['docs/specs/export.md', 'docs/specs/none.md', POLICY_FILE]) {
+    const { perform, branch } = setting();
+    const harness = removing([path], ({ directory }) => put(directory, 'value.txt', 'fixed\n'));
+
+    await assert.rejects(perform(harness), new RegExp(`named to be removed files it may not change: ${path.replaceAll('.', '\\.')}$`));
+    assert.equal(branch(), null);
+  }
+});
+
+test('WRITE-004: naming a log to be removed is refused whatever the task protects, in other capitals too', async () => {
+  for (const path of ['.automa/runs/made-up.jsonl', '.AUTOMA/Runs/made-up.jsonl', '.automa']) {
+    const { from, perform, branch } = setting();
+    const harness = removing([path], ({ directory }) => put(directory, 'value.txt', 'fixed\n'));
+
+    await assert.rejects(perform(harness, taskFor(from, { protected: [] })), /named to be removed files it may not change: \.(automa|AUTOMA)/, path);
+    assert.equal(branch(), null);
+  }
+});
+
+test('WRITE-005: naming only a file of the start commit is a change, and taking back a new file is none', async () => {
+  const { perform, branch } = setting();
+  await assert.rejects(perform(removing(['new.txt'], ({ directory }) => put(directory, 'new.txt', 'new\n'))), /The worker changed nothing/);
+  assert.equal(branch(), null);
+
+  assert.deepEqual((await perform(removing(['check.mjs']))).files, ['check.mjs']);
+});
+
+test('WRITE-008: naming a link, a repository inside the repository or a path through either is refused, and no link is followed', async () => {
+  const { repository, perform, branch } = setting();
+  const target = execFileSync('git', ['hash-object', '-w', '--stdin'], { cwd: repository.directory, input: 'value.txt', encoding: 'utf8' }).trim();
+  repository.git('update-index', '--add', '--cacheinfo', `160000,1234567890123456789012345678901234567890,vendor/lib`);
+  repository.git('update-index', '--add', '--cacheinfo', `120000,${target},link.txt`);
+  repository.git('commit', '--quiet', '--message', 'Add a submodule and a link');
+  const from = repository.git('rev-parse', 'HEAD');
+  const outside = newRepository();
+  const names = ['link.txt', 'vendor/lib', 'vendor/lib/file.txt', 'linked', 'linked/value.txt', 'inner', 'inner/file.txt'];
+  const harness = removing(names, ({ directory }) => {
+    put(directory, 'inner/.git/HEAD', 'ref: refs/heads/main\n');
+    put(directory, 'inner/file.txt', 'inside\n');
+    symlinkSync(outside.directory, join(directory, 'linked'), 'junction');
+  });
+
+  await assert.rejects(perform(harness, taskFor(from)), (error: Error) => {
+    assert.match(error.message, /may not remove: /);
+    for (const name of names) assert.ok(error.message.includes(`${name} (`), name);
+    return true;
+  });
+  assert.equal(branch(), null);
+  assert.equal(read(outside.directory, 'value.txt'), 'ok\n');
+});
+
+test('WRITE-019: an answer that gives something else than a list of paths under remove has failed', async () => {
+  for (const remove of ['value.txt', [1], null]) {
+    const { perform, branch } = setting();
+
+    await assert.rejects(perform(removing(remove)), /under remove something else than a list of paths/);
+    assert.equal(branch(), null);
+  }
 });
 
 test('WRITE-003: a result that changes a file the task protects is refused, and nothing is committed', async () => {
@@ -418,6 +566,22 @@ test('WRITE-011: work that was interrupted or ran out of time is continued, more
   assert.equal(repository.git('rev-parse', `${result.commit}^`), from);
 });
 
+test('WRITE-011: no file is removed for an earlier attempt, and the removals of the finished answer are part of the one commit', async () => {
+  const { repository, from, perform } = setting();
+  const task = ofRun(taskFor(from));
+  interrupted(perform, task, ({ directory }) => put(directory, 'moved.mjs', read(directory, 'check.mjs')));
+
+  const last = removing(['check.mjs'], ({ directory }) => {
+    // The earlier attempt never answered, so the runtime removed nothing for it.
+    assert.equal(existsSync(join(directory, 'check.mjs')), true);
+    assert.equal(existsSync(join(directory, 'moved.mjs')), true);
+  });
+  const result = await perform(last, task);
+
+  assert.deepEqual(result.files, ['check.mjs', 'moved.mjs']);
+  assert.equal(repository.git('rev-parse', `${result.commit}^`), from);
+});
+
 test('WRITE-012: a worker is told that it continues its own work only when it is given some', async () => {
   const { from, perform } = setting();
   const task = ofRun(taskFor(from));
@@ -427,7 +591,7 @@ test('WRITE-012: a worker is told that it continues its own work only when it is
   await perform(third, task);
 
   for (const harness of [first, second]) assert.doesNotMatch(harness.requests[0]?.prompt ?? '', /unfinished work/);
-  assert.match(third.requests[0]?.prompt ?? '', /your own unfinished work from an earlier attempt at this task\. Go on from there\. A file may have been left half written\./);
+  assert.match(third.requests[0]?.prompt ?? '', /your own unfinished work from an earlier attempt at this task\. Go on from there\. A file may have been left half written, and a file that the earlier attempt meant to remove may still be there, so name under remove every file that shall be removed\./);
 });
 
 test('WRITE-013: a protected file in unfinished work is given back as the commit has it, and the worker is told', async () => {

@@ -51,8 +51,11 @@ export const plan = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
-/** What an implementer does in its turn. A promise that never settles is a worker that runs out of its time. */
-export type Edit = (put: (path: string, text: string) => void, directory: string, task: WorkerTask) => void | Promise<void>;
+/**
+ * What an implementer does in its turn. The paths it returns are the files it names to be removed. A promise that
+ * never settles is a worker that runs out of its time.
+ */
+export type Edit = (put: (path: string, text: string) => void, directory: string, task: WorkerTask) => void | string[] | Promise<void>;
 
 /** The work that fulfils the plan: the behavior, and a test that names the criterion. */
 export const goodWork: Edit = (put) => {
@@ -124,8 +127,8 @@ export function changeScene(options: { policy?: Record<string, unknown>; bare?: 
         mkdirSync(dirname(join(directory, path)), { recursive: true });
         writeFileSync(join(directory, path), text);
       };
-      await next<Edit>('implementer', current)(put, directory, current);
-      return { summary: 'Done.', suggestions: [] };
+      const remove = await next<Edit>('implementer', current)(put, directory, current);
+      return { summary: 'Done.', suggestions: [], ...(Array.isArray(remove) ? { remove } : {}) };
     },
   };
   let current: WorkerTask;
