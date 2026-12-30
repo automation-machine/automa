@@ -46,11 +46,11 @@ Given work in which a new criterion is named by no test, when the runtime verifi
 
 ### CHANGE-011: A failing check sends the work back, and the limit stops the run
 
-Given work on which a required check fails, when rounds are left, then the implementer gets the output of the check. When the rounds of the policy are used, the run ends as stopped, the base is unchanged and the branch of the change is removed. A run that stops says why in its last event, and the command prints it.
+Given work on which a required check fails, when failed rounds are left, then the implementer gets the output of the check. When the failed rounds of the policy are used, the run ends as stopped, the base is unchanged and the branch of the change is removed. A run that stops says why in its last event, and the command prints it.
 
 ### CHANGE-012: The workers correct faults between themselves, up to the limit
 
-Given a review that reports faults, when rounds are left, then the implementer gets the faults and the judge is not asked. When the rounds are used and faults remain, a judge is asked, with the faults as a risk, and the policy does not accept on its own. A planner or an implementer that fails its task is told again what it was asked to correct, with why the attempt failed. A code reviewer whose answer is not valid is asked again as before, because a code review has nothing to correct. A plan reviewer is told what was wrong with its answer (CHANGE-025).
+Given a review that reports faults of which at least one is not repeated (CHANGE-063), when rounds with faults are left, then the implementer gets the faults that are not repeated and the judge is not asked. When those rounds are used and faults remain, a judge is asked, with the faults as a risk, and the policy does not accept on its own. A planner or an implementer that fails its task is told again what it was asked to correct, with why the attempt failed. A code reviewer whose answer is not valid is asked again as before, because a code review has nothing to correct. A plan reviewer is told what was wrong with its answer (CHANGE-025).
 
 ### CHANGE-013: A change to the documents that frame the work asks a person
 
@@ -98,7 +98,7 @@ Given a policy that names a plan review and a code review, each with a role, whe
 
 ### CHANGE-024: A policy that names one review gives one review
 
-Given a policy that names one review, when the checks have passed on a candidate, then one review task is given out. Without a fault or a risk the result goes to acceptance, with a fault it goes back to the implementer while rounds are left, and with a fault and no rounds left a judge is asked.
+Given a policy that names one review, when the checks have passed on a candidate, then one review task is given out, and what follows does not wait for a review of another kind. Without a fault or a risk the result goes to acceptance, and with a fault it goes back to the implementer or to a judge as CHANGE-012 and CHANGE-062 say.
 
 ### CHANGE-025: A plan review gives a verdict for each criterion of the plan
 
@@ -106,7 +106,7 @@ Given a plan review, when it is answered, then the answer holds exactly one verd
 
 ### CHANGE-026: A criterion that is not shown is a fault
 
-Given a plan review whose verdict for a criterion is not shown, when the reviews are done and rounds are left, then the work goes back to the implementer with the acceptance ID and the reason, also when the review lists no other finding. When no rounds are left, it is counted among the faults a judge sees as a risk.
+Given a plan review whose verdict for a criterion is not shown, when the reviews are done, then the verdict counts as a fault, also when the review lists no other finding. When the work goes back for it, the implementer is given the acceptance ID and the reason. When a judge is asked instead, it is counted among the faults the judge sees as a risk.
 
 ### CHANGE-027: A criterion that is not verified is a risk
 
@@ -122,7 +122,7 @@ Given a policy that names several reviews, when a review task is given out after
 
 ### CHANGE-030: The faults of all reviews go back together
 
-Given several reviews of which at least one reports a fault, when rounds are left, then the work goes back to the implementer only after every review has been returned, with the faults of all of them, and this uses one round. When a judge asks for a change, the faults that every review still reported go along in the same way.
+Given several reviews of which at least one reports a fault that is not repeated, when rounds with faults are left, then the work goes back to the implementer only after every review has been returned, with the faults of all of them that are not repeated, and this uses one round with faults. When a judge asks for a change, every fault the reviews still reported goes along in the same way, the repeated ones included.
 
 ### CHANGE-031: Every review runs again on a new candidate
 
@@ -130,7 +130,7 @@ Given a candidate that a worker made to replace one that was reviewed, when the 
 
 ### CHANGE-032: A review that fails is asked for again alone
 
-Given several reviews of which one gives no valid result, when rounds are left, then only that review is asked for again, this uses a round, and the reviews of the same candidate that were returned are kept. When no rounds are left, the run ends as stopped, and its reason says which review gave no valid result.
+Given several reviews of which one gives no valid result, when failed rounds are left, then only that review is asked for again, this uses a failed round, and the reviews of the same candidate that were returned are kept. When no failed rounds are left, the run ends as stopped, and its reason says which review gave no valid result.
 
 ### CHANGE-033: A judge is given every review and not who made it
 
@@ -239,3 +239,23 @@ Given work in which a test still names a criterion the plan retired, or no test 
 ### CHANGE-059: A plan review gives a verdict for each reworded criterion
 
 Given an approved plan that rewords criteria, when the plan review is answered, then the answer holds exactly one verdict for each reworded criterion, held against its new text, beside those for the criteria the plan added. An answer that lacks one or gives one twice is not a valid review. A retired criterion gets no verdict.
+
+### CHANGE-060: Failed rounds and rounds with faults are counted apart
+
+Given a policy with one limit for failed rounds and one for rounds with faults, when something goes wrong after the plan was approved, then it uses a round of one limit only. Work that is not valid or is refused, a verification that does not hold, a failing check and a review without a valid result each use a failed round. Reviews of a candidate that send the work back for a fault use a round with faults. A run that has used all but the last of one kind still has every round of the other. A judge who asks for a change gives the rounds of both kinds again.
+
+### CHANGE-061: The policy holds a limit for plans, for failed rounds and for rounds with faults
+
+Given a policy that lacks the limit for plans, the limit for failed rounds or the limit for rounds with faults, or gives one that is not a whole number of at least one, when a run is started, then the policy is not valid and no run goes on under it. The limit for plans does not limit the rounds of work, and the two limits for rounds do not limit the plans.
+
+### CHANGE-062: A repeated fault is not sent back
+
+Given reviews of a candidate that report a repeated fault, as CHANGE-063 defines it, when every review has been returned, then the implementer is not given that fault again on account of the reviews. When every fault they report is repeated, a judge is asked at once, also when rounds with faults are left. When they also report a fault that is not repeated and such rounds are left, the work goes back with only the faults that are not repeated.
+
+### CHANGE-063: The runtime tells from the recorded events whether a fault is repeated
+
+Given a fault that a review reported on the previous candidate that was reviewed, and that the implementer was given then or earlier, when any review reports a fault on the next candidate that is reviewed, then the fault is repeated in three cases: it names the same file, no round of work and no moved base has changed that file between the two candidates, and the two reports do not name different lines; it names the same file and has the same text apart from capitals and spacing; or it is a verdict of not shown for the same acceptance ID. Every other fault is not repeated, also one with another text in a file that was changed. No worker is asked, and a replay of the log gives the same answer.
+
+### CHANGE-064: A judge is told which faults the worker could not correct
+
+Given a result with a repeated fault, when a judge is asked to accept it, then the request lists each repeated fault as a risk of its own that says the worker could not correct it, with the file and the text of the finding, or with the acceptance ID and the reason of the verdict. Faults that are not repeated are not named as such.
