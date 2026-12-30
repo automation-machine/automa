@@ -639,6 +639,14 @@ function feedbackOf(context: Context, event: Event): string[] {
   return [];
 }
 
+/** Why a run stops on a check that still fails, with what the test report did not show when that is what failed. */
+function checkStop(event: Event): string {
+  const reason = 'A required check still fails, and the rounds the policy allows are used.';
+  if (event.type !== 'checks.finished' || event.evidence === undefined) return reason;
+  const told = notShown(event.evidence, event.results[event.evidence.check]?.exitCode ?? null);
+  return [reason, ...told].join('\n');
+}
+
 /** Another round of work after one that failed, when there is one left. */
 const again = { guard: 'failedRoundsLeft', target: 'implementing', reenter: true, actions: 'nextFailedRound' } as const;
 const stop = (reason: string) => ({ target: 'discarding', actions: { type: 'stopWith', params: reason } }) as const;
@@ -979,7 +987,7 @@ const machine = setup({
             }),
           },
           { ...again, description: 'a check failed, failed rounds left' },
-          { ...stop('A required check still fails, and the rounds the policy allows are used.'), description: 'a check failed, limit of failed rounds reached' },
+          { target: 'discarding', actions: { type: 'stopWith', params: ({ event }) => checkStop(event) }, description: 'a check failed, limit of failed rounds reached' },
         ],
       },
     },

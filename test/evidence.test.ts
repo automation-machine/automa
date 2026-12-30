@@ -16,9 +16,6 @@ import { ada, changePolicy, changeScene, faulty, fine, goodWork, plan } from './
 import type { Edit } from './helpers/change-scene.ts';
 import { eventsIn } from './helpers/scene.ts';
 
-// A runner that a test starts would otherwise report to the runner of these tests and write no report of its own.
-delete process.env.NODE_TEST_CONTEXT;
-
 type Scene = ReturnType<typeof changeScene>;
 
 /** The check of the scene writes what the work put into report.json, and ends as that says. */
@@ -164,9 +161,14 @@ describe('EXPORT-001 group', () => {
 test('EXPORT-002: skipped', { skip: 'not here' }, () => {});
 test('EXPORT-003: to do', { todo: true }, () => {});
 test('EXPORT-004: a < b > c & "d" -- e', (t) => { t.diagnostic('a note -- with dashes'); });
+describe('EXPORT-005 group to do', { todo: true }, () => { test('passes inside', () => {}); });
+describe('EXPORT-006 group skipped', { skip: true }, () => { test('never runs', () => {}); });
 `,
   );
 
+  // A runner that a test starts would otherwise report to the runner of these tests and write no report of its own.
+  // The variable is removed here and not when the file is loaded, where it would take these tests out of the report too.
+  delete process.env.NODE_TEST_CONTEXT;
   const ran = await runTests('node --test --test-reporter=junit --test-reporter-destination=report.xml cases.test.mjs', directory, 60_000, { form: 'junit', path: 'report.xml' });
 
   assert.equal(ran.problem, null);
@@ -179,6 +181,9 @@ test('EXPORT-004: a < b > c & "d" -- e', (t) => { t.diagnostic('a note -- with d
       ['EXPORT-002: skipped', 'skipped'],
       ['EXPORT-003: to do', 'todo'],
       ['EXPORT-004: a < b > c & "d" -- e', 'passed'],
+      // A test in a group that is marked as still to be done, or skipped, has not passed.
+      ['EXPORT-005 group to do > passes inside', 'todo'],
+      ['EXPORT-006 group skipped', 'skipped'],
     ],
   );
 });
@@ -192,6 +197,32 @@ test('EVIDENCE-004: a report that is missing, cut off or in another form fails a
     ['<html></html>', /The test report report\.xml cannot be read: it is not a JUnit report/],
   ];
   for (const [xml, told] of bad) assert.match(await sentBack(work(xml === undefined ? {} : { xml })), told);
+});
+
+test('EVIDENCE-002: a run that stops on a criterion the report does not show says which one', async () => {
+  const made = scene({ checkRounds: 1 });
+  await approved(made);
+
+  await made.steps({ implementer: [work({ xml: xmlOf(['EXPORT-002: a', 'skipped']) })] });
+
+  assert.equal(made.run.snapshot().value, 'stopped');
+  assert.match(String(eventsIn(made.file).at(-1)?.reason), /^A required check still fails, and the rounds the policy allows are used\.\n.*\n- EXPORT-002: "EXPORT-002: a" skipped$/);
+});
+
+test('EVIDENCE-002: a reworded criterion whose test did not pass sends the work back, and its tests are recorded', async () => {
+  const reword = { id: 'EXPORT-001', title: 'Every invoice has a line', text: 'Each invoice of the month has one line.', reason: 'A line is what is promised.' };
+  const reworded = plan({ criteria: [], rewords: [reword], refers: [] });
+  // The plan adds no criterion, so no test may name a new one, as that of the good work does.
+  const made = (cases: Case[]): Edit => (put) => {
+    put('export.mjs', 'export const lines = [];\n');
+    put('report.json', JSON.stringify({ xml: xmlOf(...cases) }));
+  };
+  const run = scene({ checkRounds: 2 });
+
+  const correct = await sentBack(made([['EXPORT-001: a line', 'skipped']]), reworded, made([['EXPORT-001: a line']]), run);
+
+  assert.match(correct, /- EXPORT-001: "EXPORT-001: a line" skipped/);
+  assert.deepEqual(checksOf(run).at(-1).evidence.criteria, [{ id: 'EXPORT-001', tests: [{ name: 'EXPORT-001: a line', outcome: 'passed' }] }]);
 });
 
 test('EVIDENCE-004: a command that failed and left no report gives its output and no complaint about the report', async () => {

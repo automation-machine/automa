@@ -1,9 +1,9 @@
 ---
-status: proposed
+status: accepted
 ---
 # DR-0027: The runtime reads the report of the tests
 
-Proposed on December 30, 2026, with the change that built it.
+Proposed on December 30, 2026, with the change that built it, and accepted the same day.
 
 ## Context
 
