@@ -155,6 +155,8 @@ test('CHANGE-029: a later review is given the same candidate and base, and nothi
   assert.equal(second?.inputs.base, first?.inputs.base);
   assert.deepEqual(Object.keys(second?.inputs ?? {}).sort(), ['base', 'candidate', 'checks', 'commits', 'files', 'goal', 'plan', 'referred', 'removed']);
   assert.doesNotMatch(JSON.stringify(second?.inputs), /secret|fault|verdict|The test shows it/i);
+  // The judge is told of the fault that is left, and of no other risk: the work altered nothing the checks rest on.
+  assert.deepEqual(pendingDecision(scene.run)?.risks, ['The reviews report 1 fault that the rounds of work did not correct.']);
 });
 
 test('CHANGE-030: the faults of all reviews go back together after the last review, and use one round with faults', async () => {

@@ -266,6 +266,8 @@ test('CHANGE-071: the review and the judge are given the removed files, a moved 
     assert.deepEqual(given.removed, ['old.txt']);
     assert.deepEqual(given.files, ['docs/specs/export.md', 'export.mjs', 'new.txt', 'old.txt', 'test/empty-month.test.mjs']);
   }
+  // A moved file that is neither setup nor test is listed as removed, and is no risk.
+  assert.deepEqual(pendingDecision(scene.run)?.risks, []);
 });
 
 test('CHANGE-071: a review of a correction is given what went away since the last reviewed candidate, and the judge what went away since the base', async () => {
@@ -285,6 +287,7 @@ test('CHANGE-071: a review of a correction is given what went away since the las
   assert.deepEqual(first?.inputs.removed, ['old.txt']);
   assert.deepEqual(second?.inputs.removed, ['leftover.txt']);
   assert.deepEqual(evidenceOf(pendingDecision(scene.run)).removed, ['old.txt']);
+  assert.deepEqual(pendingDecision(scene.run)?.risks, []);
 });
 
 test('CHANGE-010: a new criterion without a test that names it sends the work back, with what is missing', async () => {

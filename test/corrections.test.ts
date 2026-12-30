@@ -186,6 +186,8 @@ test('CHANGE-065: a verdict is not kept when a file it names, or a test that nam
   const scene = changeScene({ policy: asked });
   await approved(scene);
   await scene.steps({ implementer: [first], reviewer: [review()] });
+  // The work only added files, so the judge is told of no risk.
+  assert.deepEqual(pendingDecision(scene.run)?.risks, []);
   const since = String(tasksOf(scene, 'reviewer')[0]?.inputs.candidate);
   const { repository } = scene;
   const verdicts = [{ id: 'EXPORT-002', candidate: since, files: ['export.mjs', 'side.mjs'] }];
