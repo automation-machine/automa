@@ -78,8 +78,8 @@ type Case = {
   identity: string;
   /** The text apart from the name. */
   rest: string;
-  /** The names apart from acceptance IDs, or null when its own name is nothing but IDs. */
-  plain: string | null;
+  /** The names apart from acceptance IDs. A name of nothing but IDs leaves an empty one. */
+  plain: string;
 };
 
 type Snapshot = { files: Map<string, string>; cases: Case[] };
@@ -107,17 +107,14 @@ function snapshot(repository: string, commit: string, patterns: string[]): Snaps
     .filter(([path]) => isCode(path))
     .flatMap(([file, raw]) => {
       const text = raw.startsWith('\uFEFF') ? raw.slice(1) : raw;
-      return testsOf(withoutTypes(file, text) ?? text, text).map((test): Case => {
-        const own = withoutIds(test.names.at(-1) ?? '');
-        return {
-          file,
-          line: test.line,
-          name: test.names.join(' > '),
-          identity: JSON.stringify([test.names.slice(0, -1), test.text]),
-          rest: test.rest,
-          plain: own === '' ? null : test.names.map(withoutIds).join(' > '),
-        };
-      });
+      return testsOf(withoutTypes(file, text) ?? text, text).map((test): Case => ({
+        file,
+        line: test.line,
+        name: test.names.join(' > '),
+        identity: JSON.stringify([test.names.slice(0, -1), test.text]),
+        rest: test.rest,
+        plain: test.names.map(withoutIds).join(' > '),
+      }));
     });
   return { files, cases };
 }
@@ -165,9 +162,12 @@ function standsFor(before: Case[], after: Case[], first: Set<Case>): Map<Case, C
   // One that equals a test of the base is no other form of a test.
   const known = new Set(before.map(({ identity }) => identity));
   const others = after.filter(({ identity }) => !known.has(identity));
-  const sameName = (old: Case, now: Case) => old.name === now.name || (old.plain !== null && old.plain === now.plain);
+  // The name as it is goes before the name apart from IDs, which several tests can share.
+  const sameName = (old: Case, now: Case) => old.name === now.name;
+  const samePlain = (old: Case, now: Case) => old.plain === now.plain;
   const sameRest = (old: Case, now: Case) => old.rest === now.rest;
-  for (const alike of [(old: Case, now: Case) => sameName(old, now) && sameRest(old, now), sameName, sameRest]) {
+  const both = (name: typeof sameName) => (old: Case, now: Case) => name(old, now) && sameRest(old, now);
+  for (const alike of [both(sameName), both(samePlain), sameName, samePlain, sameRest]) {
     pair(others, (old, now) => sameFile(old, now) && alike(old, now));
     pair(others, alike);
   }
@@ -187,7 +187,13 @@ export function changedTests(repository: string, base: string, candidate: string
   const first = new Set(changes.flatMap(({ id }) => naming(before, id).flatMap(({ test }) => (test === undefined ? [] : [test]))));
   const counterpart = standsFor(before.cases, after.cases, first);
   const taken = new Set(counterpart.values());
-  const baseContents = new Set(before.files.values());
+  // A file that was only moved here holds what a file of the base no longer holds.
+  const movedHere = (path: string, text: string) => !before.files.has(path) && [...before.files].some(([from, old]) => old === text && after.files.get(from) !== text);
+  // A file in place of its tests is enough when it is new or its content changed.
+  const isNewFile = (path: string) => {
+    const text = after.files.get(path) ?? '';
+    return before.files.get(path) !== text && !movedHere(path, text);
+  };
   const baseRests = new Set(before.cases.map(({ rest }) => rest));
 
   const became = (id: string, old: Named): TestRecord[number]['tests'][number] => {
@@ -227,7 +233,7 @@ export function changedTests(repository: string, base: string, candidate: string
     const now = naming(after, id);
     const stands = new Set(tests.flatMap((each) => (each.name === undefined && each.now !== undefined ? [each.now.file] : [])));
     const added = now.filter((each) => (each.test === undefined ? !stands.has(each.file) : !taken.has(each.test))).map(placeOf);
-    const isNew = ({ file, test }: Named) => (test === undefined ? !baseContents.has(after.files.get(file) ?? '') : !baseRests.has(test.rest));
+    const isNew = ({ file, test }: Named) => (test === undefined ? isNewFile(file) : !baseRests.has(test.rest));
     if (behavior === 'changes' && now.length > 0 && !now.some(isNew)) {
       const listed = now.map(placeOf).map(({ file, line, name }) => (name === undefined ? file : `"${name}" in ${file}, line ${line}`));
       problems.push(`${id}: ${BEHAVIOR_UNTESTED}, apart from its name, the text of a test of the base: ${listed.join('; ')}`);
@@ -237,8 +243,8 @@ export function changedTests(repository: string, base: string, candidate: string
   return { record, problems };
 }
 
-/** How the problem of a changed behavior without a new test reads, so that a run that stops on it can say so. */
-export const BEHAVIOR_UNTESTED = 'the plan says that its behavior changes, and every test that names it has';
+/** How the problem of a changed behavior without a new test reads. */
+const BEHAVIOR_UNTESTED = 'the plan says that its behavior changes, and every test that names it has';
 
 /** One risk for each criterion of which a test was removed or no longer names it. */
 export function droppedRisks(record: TestRecord): string[] {

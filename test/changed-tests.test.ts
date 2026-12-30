@@ -156,6 +156,41 @@ test('CHANGE-074: a file in place of a test gets its outcome by its path, its co
   }
 });
 
+test('CHANGE-074: a name of nothing but IDs is the same name apart from acceptance IDs', async () => {
+  const group = (...lines: string[]) => `describe('group', () => {\n  ${lines.join('\n  ')}\n});\n`;
+  // Each keeps the body of neither, and the new ones stand in the other order, so that the exact name decides first.
+  const made = scene({ [FILE]: group(one('EXPORT-001', 'a'), one('EXPORT-002', 'b')) }, ['EXPORT-001', 'EXPORT-002', 'EXPORT-003']);
+  await approved(made, retiring());
+
+  await made.steps({ implementer: [work({ [FILE]: group(one('EXPORT-002', 'b2'), one('EXPORT-003', 'a2')) })], reviewer: [fine] });
+
+  const [found] = eventsOf(made, 'work.verified')[0].tests;
+  assert.deepEqual(found.tests, [
+    {
+      file: FILE,
+      line: 2,
+      name: 'group > EXPORT-001',
+      outcome: 'no longer names it',
+      now: { file: FILE, line: 3, name: 'group > EXPORT-003' },
+      text: "test('EXPORT-001', () => { a(); })",
+      dropped: { named: [], untested: [], names: ['EXPORT-003'] },
+    },
+  ]);
+});
+
+test('CHANGE-058: a run that stops on a test of a retired criterion says so, and not that a new criterion lacks a test', async () => {
+  const made = scene({ [FILE]: file(one('EXPORT-001: a line', 'a')) }, ['EXPORT-001'], { ...asked, checkRounds: 1 });
+  await approved(made, retiring());
+
+  await made.steps({ implementer: [work()] });
+
+  assert.equal(made.run.snapshot().value, 'stopped');
+  assert.equal(
+    eventsIn(made.file).at(-1)?.reason,
+    `The tests still do not follow the criteria, and the rounds the policy allows are used.\n${FILE} names EXPORT-001, which is retired`,
+  );
+});
+
 test('CHANGE-075: a rewording that changes the behavior goes back while every test has the text of one of the base, also under a new name', async () => {
   const made = scene({ [FILE]: file(one('EXPORT-001: a line', 'a')) });
   await approved(made, rewording('changes'));
@@ -178,9 +213,14 @@ test('CHANGE-075: a file in place of its tests is enough when it is new or chang
     ['changes', work({ [PLAIN]: 'EXPORT-001 more\n' }), 0],
     ['changes', work({ 'test/new.txt': 'EXPORT-001 new\n' }), 0],
     ['text only', work(), 0],
+    // Changed to what another test file of the base holds, or added as a copy of one: both are enough.
+    ['changes', work({ [PLAIN]: 'EXPORT-001 other\n' }), 0],
+    ['changes', work({ 'test/copy.txt': 'EXPORT-001\n' }), 0],
+    // Only moved: a new name alone is not enough.
+    ['changes', work({ 'test/moved.txt': 'EXPORT-001\n' }, [PLAIN]), 1],
   ];
   for (const [behavior, edit, problems] of cases) {
-    const made = scene({ [FILE]: '// nothing\n', [PLAIN]: 'EXPORT-001\n' }, ['EXPORT-001'], { ...asked, checkRounds: 1 });
+    const made = scene({ [FILE]: '// nothing\n', [PLAIN]: 'EXPORT-001\n', 'test/other.txt': 'EXPORT-001 other\n' }, ['EXPORT-001'], { ...asked, checkRounds: 1 });
     await approved(made, rewording(behavior));
 
     await made.steps({ implementer: [edit], reviewer: [fine] });

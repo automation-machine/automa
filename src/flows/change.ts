@@ -16,7 +16,7 @@ import {
   plannedCriterion, refersOf, retirement, rewording, rolesEffect, SETUP, specEffect, specWritten, verifyEffect, workDiscarded, workersFound, workVerified,
 } from '../runtime/change.ts';
 import type { ListedSpec } from '../runtime/change.ts';
-import { BEHAVIOR_UNTESTED, changesOf, droppedRisks } from '../runtime/changed-tests.ts';
+import { changesOf, droppedRisks } from '../runtime/changed-tests.ts';
 import type { NamingTests, TestRecord } from '../runtime/changed-tests.ts';
 import { checksEffect, checksFinished, fullOutputs, hasFailed, reportingCheck, withoutOutputs } from '../runtime/checks.ts';
 import { faultsEffect, faultsFinished, faultsSetting, lineBelongs, REASONS } from '../runtime/mutation.ts';
@@ -378,10 +378,10 @@ function changedOf(context: Context) {
 const testsOfChanged = (tests: NamingTests | TestRecord) => (tests.length > 0 ? { testsOfChanged: tests } : {});
 
 /** Why a run stops on tests that still do not follow the criteria. */
-function linkStop(event: Event): string {
+function linkStop({ plan }: Context, event: Event): string {
   const problems = event.type === 'work.verified' ? event.linkProblems : [];
-  const unchanged = problems.filter((problem) => problem.includes(BEHAVIOR_UNTESTED));
-  return unchanged.length === 0
+  const untestedNew = new Set((plan?.criteria ?? []).map(({ id }) => `${id}: no test names this criterion`));
+  return problems.every((problem) => untestedNew.has(problem))
     ? 'A new criterion still has no test that names it, and the rounds the policy allows are used.'
     : ['The tests still do not follow the criteria, and the rounds the policy allows are used.', ...problems].join('\n');
 }
@@ -1084,7 +1084,7 @@ const machine = setup({
             actions: ['nextFailedRound', 'keepRecord'],
             description: 'a criterion without a test, failed rounds left',
           },
-          { target: 'discarding', actions: { type: 'stopWith', params: ({ event }) => linkStop(event) }, description: 'a criterion without a test, limit of failed rounds reached' },
+          { target: 'discarding', actions: { type: 'stopWith', params: ({ context, event }) => linkStop(context, event) }, description: 'a criterion without a test, limit of failed rounds reached' },
         ],
       },
     },
