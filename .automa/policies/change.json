@@ -12,7 +12,7 @@
   ],
   "checks": [
     { "name": "install", "run": "npm ci", "timeoutMs": 300000 },
-    { "name": "check", "run": "npm run check", "timeoutMs": 900000 }
+    { "name": "check", "run": "npm run check", "timeoutMs": 900000, "report": { "form": "junit", "path": "test-report.xml" } }
   ],
   "tests": ["test/**"],
   "testBasis": ["package.json", "package-lock.json", "tsconfig.json", "scripts/test.ts", ".github/workflows/**"],

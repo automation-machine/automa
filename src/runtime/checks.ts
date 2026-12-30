@@ -2,14 +2,17 @@
 // in a directory of its own and runs each command line there, so the result
 // says something about the candidate and nothing about the files a worker
 // left in the working tree. The result is recorded as the command returned it.
+// A check can name a report of its tests, which the runtime reads as well.
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { z } from 'zod';
 import { limitAwake } from '../kernel/limit.ts';
 import type { Performer } from '../kernel/runner.ts';
 import { git } from './git.ts';
+import { evidence, READERS, report, shows, testsNaming } from './report.ts';
+import type { Report, ReportedTest } from './report.ts';
 
 /** How much of the end of an output a prompt, a decision request and the event's results hold. */
 const OUTPUT_LIMIT = 4000;
@@ -26,7 +29,19 @@ export const check = z.strictObject({
   timeoutMs: z.int().positive().describe('How long the command may run, in milliseconds.'),
 });
 
-const Params = z.strictObject({ candidate: z.string().min(1), checks: z.array(check) });
+/** A check that can name a report of its tests. */
+export const reportingCheck = check.extend({
+  report: report
+    .describe('The report of the tests that the command writes. The check then passes only when it ended with 0 and the report shows that the tests of every added and reworded acceptance criterion ran and passed. At most one check names a report.')
+    .optional(),
+});
+
+const Params = z.strictObject({
+  candidate: z.string().min(1),
+  checks: z.array(reportingCheck),
+  /** The acceptance criteria a report has to show. */
+  criteria: z.array(z.string()).optional(),
+});
 
 /** The fields of the event this effect returns: the evidence, with what it was produced from. */
 export const checksFinished = z
@@ -51,6 +66,8 @@ export const checksFinished = z
    * what holds the results, such as a prompt or a decision request, does not hold the full output.
    */
   outputs: z.array(z.string()),
+  /** What the report of the tests shows, when the check that names one was run. */
+  evidence: evidence.optional(),
 })
   // An event with a result that lacks its output is refused, so that no file is called full that is not.
   .refine((finished) => finished.outputs.length === finished.results.length, { path: ['outputs'], error: 'expected one output for each result, in the same order' });
@@ -63,11 +80,19 @@ export function fullOutputs(finished: Finished | null): { check: string; output:
   return finished?.results.map((result, index) => ({ check: result.name, output: finished.outputs[index]! })) ?? [];
 }
 
-/** The evidence as a judge is given it: with the end of each output and not the full one. */
-export function withoutOutputs(finished: Finished | null): Omit<Finished, 'outputs'> | null {
+/**
+ * The checks as a judge is given them: with the end of each output and not the full one. What a report shows is
+ * given apart from them.
+ */
+export function withoutOutputs(finished: Finished | null): Omit<Finished, 'outputs' | 'evidence'> | null {
   if (finished === null) return null;
-  const { outputs: _, ...rest } = finished;
+  const { outputs: _, evidence: __, ...rest } = finished;
   return rest;
+}
+
+/** Whether the result at an index did not pass: its command did not end with 0, or its report does not show every criterion. */
+export function hasFailed(finished: Pick<Finished, 'results' | 'evidence'>, index: number): boolean {
+  return finished.results[index]?.exitCode !== 0 || (finished.evidence?.check === index && !shows(finished.evidence));
 }
 
 /** The effect by which a state asks for the checks to be run. */
@@ -77,7 +102,7 @@ export const checksEffect = {
 
 export function runChecks(repository: string): Performer {
   return async (params) => {
-    const { candidate, checks } = Params.parse(params);
+    const { candidate, checks, criteria = [] } = Params.parse(params);
     const root = mkdtempSync(join(tmpdir(), 'automa-checks-'));
     const directory = join(root, 'candidate');
     try {
@@ -87,17 +112,24 @@ export function runChecks(repository: string): Performer {
       git(repository, ['worktree', 'add', '--quiet', '--detach', directory, candidate]);
       const results: Result[] = [];
       const outputs: string[] = [];
-      for (const { name, run, timeoutMs } of checks) {
+      let shown: Finished['evidence'];
+      let failed: string | null = null;
+      for (const [index, { name, run, timeoutMs, report }] of checks.entries()) {
+        let ran: Ran;
         // A check after one that failed proves nothing, so it is not run and does not pass.
-        const earlier = results.find((result) => result.exitCode !== 0);
-        const { exitCode, timedOut, output } =
-          earlier === undefined
-            ? await runCommand(run, directory, timeoutMs)
-            : { exitCode: null, timedOut: false, output: `Not run, because the check "${earlier.name}" failed.` };
+        if (failed !== null) ran = { exitCode: null, timedOut: false, output: `Not run, because the check "${failed}" failed.` };
+        else if (report === undefined) ran = await runCommand(run, directory, timeoutMs);
+        else {
+          const { tests, problem, ...command } = await runTests(run, directory, timeoutMs, report);
+          ran = command;
+          shown = { check: index, problem, criteria: problem === null ? testsNaming(tests, criteria) : [] };
+        }
+        const { exitCode, timedOut, output } = ran;
         results.push({ name, run, exitCode, timedOut, output: withoutHalves(output.slice(-OUTPUT_LIMIT)) });
         outputs.push(output);
+        if (failed === null && hasFailed({ results, evidence: shown }, index)) failed = name;
       }
-      return { type: 'checks.finished', candidate, isolated: false, results, outputs };
+      return { type: 'checks.finished', candidate, isolated: false, results, outputs, ...(shown === undefined ? {} : { evidence: shown }) };
     } finally {
       try {
         git(repository, ['worktree', 'remove', '--force', directory]);
@@ -110,7 +142,64 @@ export function runChecks(repository: string): Performer {
   };
 }
 
-function runCommand(run: string, directory: string, timeoutMs: number): Promise<Pick<Result, 'exitCode' | 'timedOut' | 'output'>> {
+type Ran = Pick<Result, 'exitCode' | 'timedOut' | 'output'>;
+
+/**
+ * Runs a command in a directory and reads the report of the tests it writes. `problem` says why the report cannot
+ * be read, and there are then no tests. A file that was at the path before the command does not count.
+ */
+export async function runTests(run: string, directory: string, timeoutMs: number, { form, path }: Report): Promise<Ran & { tests: ReportedTest[]; problem: string | null }> {
+  const left = removeOld(directory, path);
+  const ran = await runCommand(run, directory, timeoutMs);
+  try {
+    if (left) throw new Error('what was at its path before the check could not be removed');
+    const tests = READERS[form](readReport(directory, path)).map((test) => (test.file === undefined ? test : { ...test, file: fromRoot(directory, test.file) }));
+    return { ...ran, tests, problem: null };
+  } catch (error) {
+    return { ...ran, tests: [], problem: `The test report ${path} cannot be read: ${error instanceof Error ? error.message : String(error)}.` };
+  }
+}
+
+function within(root: string, file: string): boolean {
+  const path = relative(root, file);
+  return path !== '..' && !path.startsWith(`..${sep}`) && !isAbsolute(path);
+}
+
+/** Removes what is at the path of a report, and says whether something may be left there. */
+function removeOld(directory: string, path: string): boolean {
+  const file = join(directory, path);
+  try {
+    // The candidate decides what its links lead to. Removing through one could remove a file of the machine.
+    if (!within(realpathSync(directory), realpathSync(dirname(file)))) return true;
+    rmSync(file, { force: true });
+    return false;
+  } catch (error) {
+    const { code } = error as NodeJS.ErrnoException;
+    return code !== 'ENOENT' && code !== 'ENOTDIR';
+  }
+}
+
+function readReport(directory: string, path: string): string {
+  let file: string;
+  try {
+    file = realpathSync(join(directory, path));
+  } catch {
+    throw new Error('there is no file at this path');
+  }
+  if (!within(realpathSync(directory), file)) throw new Error('the path leads out of the checkout');
+  // Reading what is no file, such as a pipe, might never end.
+  if (!statSync(file).isFile()) throw new Error('what is at this path is not a file');
+  return readFileSync(file, 'utf8');
+}
+
+/** A file a report names, from the root of the checkout when it lies in it. The checkout is gone afterwards. */
+function fromRoot(directory: string, file: string): string {
+  if (!isAbsolute(file)) return file;
+  const root = [realpathSync(directory), directory].find((each) => within(each, file));
+  return root === undefined ? file : relative(root, file).split(sep).join('/');
+}
+
+function runCommand(run: string, directory: string, timeoutMs: number): Promise<Ran> {
   return new Promise((resolve) => {
     // On POSIX the shell leads a process group of its own, so everything it started can be stopped with it.
     const child = spawn(run, { cwd: directory, shell: true, windowsHide: true, detached: process.platform !== 'win32', stdio: ['ignore', 'pipe', 'pipe'] });

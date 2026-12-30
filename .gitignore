@@ -1,2 +1,4 @@
 node_modules/
 dist/
+# The report of the tests, which scripts/test.ts writes.
+test-report.xml

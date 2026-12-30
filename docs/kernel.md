@@ -106,6 +106,8 @@ The evidence is the event the checks return. It names the commit, and for each c
 
 **What a check prints becomes part of the repository.** The log is committed with the branch, so a secret that a check prints anywhere in its recorded output is committed with it, and the logs grow with what the checks write. Keep secrets out of what a check prints.
 
+In the change flow, one check can name a report of its tests. The runtime then reads that report itself, and the event also holds under `evidence` which check it was, what is wrong with the report when it cannot be read, and the tests that name each acceptance criterion with their outcomes. Such a check has passed only when it ended with 0 and the report shows every criterion; the recorded exit code stays what the command returned ([evidence from the tests](change-flow.md#evidence-from-the-tests)).
+
 A check that fails, does not finish in time or was not run has not passed. What a worker says about a result is not evidence: a flow moves on only from the runtime's own event.
 
 The evidence also says whether the commands were isolated from the rest of the machine. They are not yet, and the record says so.
@@ -183,6 +185,7 @@ The check is given the names of the candidate and the base. It reads every log t
 | The run was accepted for the content that is integrated | A candidate that changed after the approval |
 | The run followed the policy that the base holds now | A run that a worker made against a base of its own with a looser policy, and a policy that changed on the base since the run |
 | What the log says about the repository is what the repository says | A log in which the policy or the changed files were rewritten |
+| Where the policy of a change names a test report, the recorded evidence agrees with the plan, the policy and the candidate | A log that lacks the evidence, or shows a criterion without a test that passed or that no test file names |
 
 A flow names its accepted state and what an accepted run is bound to. For the PR review flow that is `approved`, the content of the candidate and the version of the policy.
 

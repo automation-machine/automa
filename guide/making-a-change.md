@@ -116,6 +116,8 @@ The policy has three limits:
 
 With 3, the third such round is not sent back. All three are required.
 
+One check can also name the report of your tests, such as `"report": { "form": "junit", "path": "test-report.xml" }`. The check then passes only when the tests of every new and reworded criterion ran and passed, by that report. Without it, Automa knows that a test names each criterion and that the checks passed, and the request to accept the result says so. [Evidence from the tests](../docs/change-flow.md#evidence-from-the-tests) says how to have the report written.
+
 [The commands](../docs/commands.md#what-a-project-needs-first) says more about both files, and [the formats](../docs/formats/) have a schema for each.
 
 ## 1. Start the change

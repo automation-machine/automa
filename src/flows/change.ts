@@ -16,7 +16,8 @@ import {
   plannedCriterion, refersOf, retirement, rewording, rolesEffect, SETUP, specEffect, specWritten, verifyEffect, workDiscarded, workersFound, workVerified,
 } from '../runtime/change.ts';
 import type { ListedSpec } from '../runtime/change.ts';
-import { check, checksEffect, checksFinished, fullOutputs, withoutOutputs } from '../runtime/checks.ts';
+import { checksEffect, checksFinished, fullOutputs, hasFailed, reportingCheck, withoutOutputs } from '../runtime/checks.ts';
+import { notShown } from '../runtime/report.ts';
 import { suggestions } from '../runtime/suggestions.ts';
 import { faultName, faultsOf, fileOf, sameFault, writtenFault } from './faults.ts';
 import type { Fault, Finding } from './faults.ts';
@@ -62,7 +63,10 @@ export const policy = z.strictObject({
   workTimeoutMs: z.int().positive().describe('How long one round of work may take, in milliseconds.'),
   reviewTimeoutMs: z.int().positive().describe('How long one review may take, in milliseconds.'),
   reviews,
-  checks: z.array(check).describe('The checks that must pass on the result, in the order they are run.'),
+  checks: z
+    .array(reportingCheck)
+    .refine((checks) => checks.filter(({ report }) => report !== undefined).length <= 1, 'at most one check names a test report')
+    .describe('The checks that must pass on the result, in the order they are run.'),
   tests: z
     .array(z.string())
     .describe('The files of tests, as glob patterns. A new acceptance criterion needs a test among them that names its ID. A change that alters or removes a test the base already had is a risk a judge sees; a test it adds is not.'),
@@ -356,6 +360,11 @@ function changedOf(context: Context) {
 /** The criteria that need a test and a verdict: those the plan adds and those it rewords. */
 const promisedBy = (plan: Plan | null) => [...(plan?.criteria ?? []), ...(plan?.rewords ?? [])].map(({ id }) => id);
 
+/** What the test report shows about each criterion, with the candidate the tests ran on, or null without a report. */
+function testsOf({ checks }: Context) {
+  return checks?.evidence === undefined ? null : { candidate: checks.candidate, criteria: checks.evidence.criteria };
+}
+
 /** The task of the review that is next. It holds nothing of what another review said (CHANGE-029). */
 function reviewTask(context: Context): Task {
   const next = nextReview(context);
@@ -387,7 +396,9 @@ function reviewTask(context: Context): Task {
           `Review a correction of the code of the candidate for what is wrong in the code itself: faults in correctness, faults in security, and faults in how the changes fit the code around them. ${corrects}`,
           earlierRule,
         ];
-  const objective = [...(correction === null ? whole : part), ...asksFor, report, suggest].join(' ');
+  const tests = testsOf(context);
+  const shownBy = tests === null ? [] : ['Under tests in the inputs is each acceptance criterion the plan added or reworded, with every test that names it and its outcome, as the runtime read them from the report of the tests.'];
+  const objective = [...(correction === null ? whole : part), ...asksFor, ...shownBy, report, suggest].join(' ');
   const candidate = context.verified?.candidate ?? '';
   const earlier = earlierFor(context, kind).map(({ file, line, text, answered: notCorrected }, index) => ({
     fault: faultName(index),
@@ -423,6 +434,8 @@ function reviewTask(context: Context): Task {
       commits: correction === null ? commits : commits.slice(commits.findIndex(({ commit }) => commit === correction.since) + 1),
       files: correction?.files ?? context.verified?.files ?? [],
       checks: context.checks?.results ?? [],
+      // Every criterion, also one whose earlier verdict is kept.
+      ...(tests === null ? {} : { tests }),
       // A review has nothing of the candidate to correct, but it is told what was wrong with its answer where the answer
       // is held against what the task asked for: every plan review, and a code review of a correction.
       ...((kind === 'plan' || correction !== null) && context.reviewFeedback.length > 0 ? { correct: context.reviewFeedback } : {}),
@@ -437,7 +450,9 @@ function reviewTask(context: Context): Task {
   };
 }
 
-const failedChecks = (event: Event) => (event.type === 'checks.finished' ? event.results.filter((result) => result.exitCode !== 0) : []);
+/** Whether every check of the event passed on the candidate that was verified. */
+const passedOn = (context: Context, event: Event) =>
+  event.type === 'checks.finished' && event.candidate === context.verified?.candidate && event.results.every((_, index) => !hasFailed(event, index));
 
 function planRequest(context: Context): DecisionRequest {
   const { plan, checked } = context;
@@ -511,6 +526,7 @@ function acceptanceRequest(context: Context): DecisionRequest {
     ...reserved,
   ];
   const checks = context.checks?.results.map((result) => result.name) ?? [];
+  const tests = testsOf(context);
   const correction = correctionIn(context);
   const held = heldFor(context);
   // After a correction, each finding and verdict says which candidate it was made on, the kept ones among them.
@@ -542,6 +558,7 @@ function acceptanceRequest(context: Context): DecisionRequest {
         for: [
           checks.length > 0 ? `Every required check passed: ${checks.join(', ')}.` : 'No check failed, because the policy requires none.',
           'Every new and every reworded acceptance criterion has a test that names it.',
+          ...(tests === null ? [] : ['The report of the tests shows that every test that names one of these criteria ran and passed on this candidate.']),
           ...(faults.length === 0 ? [`${several ? 'The reviewers' : 'The reviewer'} found nothing that must be corrected.`] : []),
         ],
         against: [...risks, `A test that names a criterion need not show it, and ${several ? 'a review' : 'one reviewer'} can be wrong.`],
@@ -577,6 +594,8 @@ function acceptanceRequest(context: Context): DecisionRequest {
       // Each review under its kind, without who made it.
       reviews: Object.fromEntries(returned.map(({ kind, answer }) => [kind, shownAs(kind, answer)])),
       checks: withoutOutputs(context.checks),
+      // Said also when there is nothing to show, and not as a risk: a project without a report goes on as before.
+      tests: tests ?? 'No check of the policy names a test report, so no report shows that the tests of the criteria ran.',
       policy: context.policy,
     },
     risks,
@@ -610,7 +629,13 @@ function judgesOf(judges: ('person' | 'agent')[], reserved: string[]): ('person'
 function feedbackOf(context: Context, event: Event): string[] {
   if (event.type === 'task.failed') return event.issues;
   if (event.type === 'work.verified') return event.linkProblems;
-  if (event.type === 'checks.finished') return failedChecks(event).map((result) => `The check "${result.name}" (${result.run}) failed:\n${result.output}`);
+  if (event.type === 'checks.finished') {
+    return event.results.flatMap((result, index) => {
+      if (!hasFailed(event, index)) return [];
+      const missing = event.evidence?.check === index ? notShown(event.evidence, result.exitCode) : [];
+      return [[`The check "${result.name}" (${result.run}) failed:\n${result.output}`, ...missing].join('\n')];
+    });
+  }
   return [];
 }
 
@@ -686,8 +711,8 @@ const machine = setup({
     workHolds: ({ event }) => event.type === 'work.verified' && event.specProblems.length === 0 && event.linkProblems.length === 0,
     specsBroken: ({ event }) => event.type === 'work.verified' && event.specProblems.length > 0,
     rejectedByJudge: ({ context }) => context.outcome === 'rejected',
-    checksPassed: ({ context, event }) => event.type === 'checks.finished' && event.candidate === context.verified?.candidate && failedChecks(event).length === 0,
-    carries: ({ context, event }) => context.carry !== null && event.type === 'checks.finished' && event.candidate === context.verified?.candidate && failedChecks(event).length === 0,
+    checksPassed: ({ context, event }) => passedOn(context, event),
+    carries: ({ context, event }) => context.carry !== null && passedOn(context, event),
     // A log that says something else was carried over than the run had is refused when it is replayed.
     carriedAsRecorded: ({ context, event }) =>
       event.type === 'acceptance.carried' &&
@@ -706,7 +731,7 @@ const machine = setup({
   },
 }).createMachine({
   id: 'change',
-  version: '10',
+  version: '11',
   description: 'Takes a change from a request to an integrated result.',
   context: ({ input }) => ({
     input, base: '', branch: '', policy: unread, policyVersion: '', goals: [], vision: null, strategy: null, specs: [], plan: null, checked: null,
@@ -932,7 +957,7 @@ const machine = setup({
     },
     testing: {
       description: 'runs the required checks on the candidate and records the evidence',
-      entry: { type: 'checks', params: ({ context }) => ({ candidate: context.verified?.candidate ?? '', checks: context.policy.checks }) },
+      entry: { type: 'checks', params: ({ context }) => ({ candidate: context.verified?.candidate ?? '', checks: context.policy.checks, criteria: promisedBy(context.plan) }) },
       on: {
         'checks.finished': [
           {

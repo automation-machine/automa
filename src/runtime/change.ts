@@ -550,10 +550,20 @@ export function verifyWork(repository: string): Performer {
   };
 }
 
-function linkOf(repository: string, commit: string, specs: Spec[], tests: string[]) {
+function testFilesAt(repository: string, commit: string, tests: string[]): { path: string; text: string }[] {
   const all = git(repository, ['ls-tree', '-r', '-z', '--name-only', commit]).split('\0').filter(Boolean);
-  const testFiles = all.filter((path) => tests.some((pattern) => matchesPath(path, pattern))).map((path) => ({ path, text: git(repository, ['cat-file', 'blob', `${commit}:${path}`]) }));
-  return linkTests(specs, testFiles);
+  return all.filter((path) => tests.some((pattern) => matchesPath(path, pattern))).map((path) => ({ path, text: git(repository, ['cat-file', 'blob', `${commit}:${path}`]) }));
+}
+
+function linkOf(repository: string, commit: string, specs: Spec[], tests: string[]) {
+  return linkTests(specs, testFilesAt(repository, commit, tests));
+}
+
+/** The acceptance IDs that the test files of a commit name. The integration check holds recorded evidence against them. */
+export function testedAt(repository: string, commit: string, tests: string[]): Set<string> {
+  // A name can come from a log that is being checked, so only the full hash of a commit reaches Git, never an option.
+  if (!COMMIT_HASH.test(commit)) throw new Error(`"${commit}" is not the full hash of a commit.`);
+  return new Set(testFilesAt(repository, commit, tests).flatMap(({ text }) => [...namedIds(text)]));
 }
 
 /** The changed files that a judge has to know of, by what they are. The integration check computes the same. */

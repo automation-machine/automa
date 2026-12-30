@@ -91,6 +91,29 @@
             "exclusiveMinimum": 0,
             "maximum": 9007199254740991,
             "description": "How long the command may run, in milliseconds."
+          },
+          "report": {
+            "type": "object",
+            "properties": {
+              "form": {
+                "type": "string",
+                "enum": [
+                  "junit"
+                ],
+                "description": "The form of the report. \"junit\" is JUnit XML, which the test runner of Node writes with its junit reporter."
+              },
+              "path": {
+                "type": "string",
+                "minLength": 1,
+                "description": "The file the command writes the report to, from the root of the checkout of the candidate."
+              }
+            },
+            "required": [
+              "form",
+              "path"
+            ],
+            "additionalProperties": false,
+            "description": "The report of the tests that the command writes. The check then passes only when it ended with 0 and the report shows that the tests of every added and reworded acceptance criterion ran and passed. At most one check names a report."
           }
         },
         "required": [

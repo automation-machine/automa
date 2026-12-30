@@ -95,7 +95,7 @@ export type Workers = { planner?: unknown[]; implementer?: Edit[]; reviewer?: Re
  * `oneWorker` names the reviewing roles that the implementer's worker also takes; `true` is the role `reviewer`.
  * `reviewing` is a harness that makes every review as a real worker does, in place of the scripted turns.
  */
-export function changeScene(options: { policy?: Record<string, unknown>; bare?: boolean; request?: string; oneWorker?: boolean | string[]; reviewing?: Harness } = {}) {
+export function changeScene(options: { policy?: Record<string, unknown>; bare?: boolean; request?: string; oneWorker?: boolean | string[]; reviewing?: Harness; files?: Record<string, string> } = {}) {
   const repository: Repository = newRepository(null);
   repository.write('.automa/policies/change.json', JSON.stringify({ ...changePolicy, ...options.policy }, null, 2));
   repository.write('.gitignore', '.automa/runs/\n');
@@ -106,6 +106,7 @@ export function changeScene(options: { policy?: Record<string, unknown>; bare?: 
     repository.write('docs/vision.md', '# Vision\n\nMonth end without waiting.\n');
     repository.write('docs/goals/fast-month-end.md', '# The month end takes a day\n\n**Success:** The books close in a day.\n');
   }
+  for (const [path, text] of Object.entries(options.files ?? {})) repository.write(path, text);
   const base = repository.commit('A project');
 
   const tasks: WorkerTask[] = [];

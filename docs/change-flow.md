@@ -104,6 +104,34 @@ A base that moves again is handled the same way. A correction ends the carry-ove
 
 **What is accepted as a risk:** the base can change the behavior of a file that the change uses and does not touch. No reviewer sees that combination, and only the checks can catch it. The vision and the strategy do not count, because the reviews are not given them. Comparing only the referred texts, and not whole files, would repeat fewer reviews and would miss a new criterion in a referred spec that contradicts the change. Repeating the reviews when an incoming file is used by a file of the change would need the runtime to know the dependencies of every language.
 
+## Evidence from the tests
+
+That a test file names a criterion and that every check ended with 0 does not show that the test ran: it can be skipped, filtered out or never picked up. One check of the policy can therefore name the report of the tests, and [the spec](specs/test-evidence.md) states what follows as acceptance criteria.
+
+```json
+{ "name": "check", "run": "npm run check", "timeoutMs": 900000, "report": { "form": "junit", "path": "test-report.xml" } }
+```
+
+The path is from the root of the checkout the runtime makes of the candidate, and may not lead out of it. At most one check names a report. The runtime removes what is at the path before it starts the check, and reads the file when the check has ended. No agent takes part ([DR-0027: The runtime reads the report of the tests](decisions/DR-0027-the-runtime-reads-the-report-of-the-tests.md)).
+
+The check then passes only when it ended with 0 and the report shows every criterion the plan added or reworded: at least one test names it, and every test that names it passed. A skipped test and one marked as still to be done have not passed. A test names a criterion by the acceptance ID in its own name or in that of a group around it. A check that does not pass in this way is a failing check like any other: it uses a failed round, later checks are not run, and the implementer gets the output and, for each criterion that is not shown, the tests that name it. A report that is missing or cannot be read fails a check that ended with 0.
+
+The event of the checks records, under `evidence`, the tests of each criterion with their outcomes. The reviews and the judge are given them under `tests`, with the candidate they ran on, and the integration check holds them to the plan, the policy and the candidate. Without a report in the policy a check passes on its exit code, and the request to accept the result says that no report shows that the tests ran. That is not a risk.
+
+**The form is JUnit XML.** The test runner of Node writes it with its `junit` reporter, beside its usual output:
+
+```
+node --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=test-report.xml
+```
+
+Keep the file out of Git, so that a worker's copy of it is not committed.
+
+**What the report does not show:**
+
+- A test that the runner never picked up is not seen as missing when another test of the same criterion ran and passed.
+- The report of Node has no result of its own for a group that holds tests. A failure of the group itself shows only in the exit code, which the check still needs to be 0. A group without any test looks in that report like a test.
+- The checks are not isolated and run code that the implementer wrote, so a candidate can write a report of its own making. The integration check runs no test and cannot tell whether a recorded outcome is what happened.
+
 ## The reviews
 
 One reviewer can miss what another finds. The policy therefore lists the reviews of a result under `reviews`, each with a kind and the role that does it. There is at least one, and each kind occurs at most once.
@@ -208,7 +236,7 @@ The behavior is taken over and written again ([DR-0006: Start from scratch and c
 - **The implementer cannot change what it is measured by.** The runtime writes the approved criteria, rewordings and retirements itself. A result that edits a spec or a log is refused, and so is one that edits the setup when the plan did not say so.
 - **The implementer works in a directory of its own.** The runtime commits the result. The user's working tree is not touched until the accepted change is integrated.
 - **What the runtime makes, it removes.** The directory of a worker is gone when its task ends, except after a time-out or an interruption, when [its work is kept](#unfinished-work) until a later attempt has ended or the run ends. The branch of a change is removed when the change is integrated, rejected or stopped.
-- **Every new and every reworded criterion has a test that names it, and no test names a retired one.** The runtime checks the link. Whether the test shows the behavior is a question for the plan review, which gives a verdict for each.
+- **Every new and every reworded criterion has a test that names it, and no test names a retired one.** The runtime checks the link. Where the policy names [a test report](#evidence-from-the-tests), it also checks that these tests ran and passed. Whether the test shows the behavior is a question for the plan review, which gives a verdict for each.
 - **A judge gets the whole basis for a decision.** The runtime writes out the goal, the criteria and the decisions that a plan refers to, with their titles and text. A plan that had alternatives gives the arguments for and against each ([DR-0007: A judge decides from a decision request](decisions/DR-0007-a-judge-decides-from-a-decision-request.md)).
 - **A reviewer that is the implementer is a risk.** A project chooses its workers, and the same agent can be named for both roles. The runtime compares who did the work with who made each review, lists each match as a risk by the kind of the review, and the policy then does not accept on its own. A review gets the plan together with the changes.
 
@@ -271,7 +299,7 @@ Every worker of the flow, each review among them, is asked for [suggestions](glo
 
 ## Hard cases
 
-Each is a test with simulated workers, in `test/change.test.ts`, `test/moved-base.test.ts`, `test/reviews.test.ts`, `test/corrections.test.ts`, `test/rounds.test.ts` and `test/writing.test.ts`, before a real agent runs the flow. A decision request with an option that lacks arguments is refused by the kernel for every flow, and `test/run-log-schema.test.ts` has that case. The cases of [the first trial](strategy.md#the-first-trial) also apply.
+Each is a test with simulated workers, in `test/change.test.ts`, `test/moved-base.test.ts`, `test/reviews.test.ts`, `test/corrections.test.ts`, `test/rounds.test.ts`, `test/evidence.test.ts` and `test/writing.test.ts`, before a real agent runs the flow. A decision request with an option that lacks arguments is refused by the kernel for every flow, and `test/run-log-schema.test.ts` has that case. The cases of [the first trial](strategy.md#the-first-trial) also apply.
 
 | Case | Expected behavior |
 |---|---|
@@ -324,6 +352,8 @@ Each is a test with simulated workers, in `test/change.test.ts`, `test/moved-bas
 | The policy names no plan review | A judge is asked, with that as a risk |
 | A review names a suggestion of its own run as repeated | It is not a valid result |
 | A role has no worker | The run stops with a fault before any task, and goes on when the role has one |
+| Every check ends with 0, and a test of a new criterion was skipped or did not run | The result goes back to the implementer with the criterion and its tests |
+| The candidate holds a report that the check does not write anew | The report counts as missing, and the check fails |
 
 ## Left out of the first version
 
@@ -332,7 +362,7 @@ Each is a test with simulated workers, in `test/change.test.ts`, `test/moved-bas
 - A way to start a change from an accepted suggestion.
 - Investigations that end without a delivery.
 - A choice between several workers for the same role. `.automa/workers.json` names one worker for each role, so the planner, the implementer and each review can already be different agents.
-- Evidence for each criterion from a test report. The first version knows that a test names the criterion and that all the checks passed.
+- Other forms of a test report than JUnit XML, and more than one check with a report. [Evidence from the tests](#evidence-from-the-tests) says what is built.
 - Help to write a first vision and first goals. An agent can ask and suggest, and only the owner can state them.
 - A container for the worker and the checks, and with it an agent that runs commands. [What this does not cover](#what-this-does-not-cover) says what is open until then.
 - A limit on what a run may cost, and numbers across runs. What a task used is in the log when its harness reported it, and `automa runs` shows the sum for a run. A task that was stopped or ran out of time records none.

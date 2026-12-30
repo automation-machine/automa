@@ -56,7 +56,7 @@ A test that shows a criterion names its ID, for example in the name of the test.
 - a criterion in use that no test names,
 - a test that names a criterion that is retired or does not exist. A name with a prefix that no spec has is left alone, because it may stand for something else.
 
-It reads the text of the test files. It does not know whether the test ran, or whether it shows the behavior. The required checks answer the first question and a reviewer the second.
+It reads the text of the test files. It does not know whether the test ran, or whether it shows the behavior. A reviewer answers the second question. The required checks answer the first, and do so for each criterion when the policy of the change flow names [a report of the tests](../change-flow.md#evidence-from-the-tests): the ID then has to be in the name of a test or of a group around it, and an ID that stands only in a comment does not count.
 
 ## Checking
 

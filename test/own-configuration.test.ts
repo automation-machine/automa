@@ -24,6 +24,11 @@ test("Automa's own policy of the change flow is valid, and a person approves the
 
   assert.deepEqual(own.checks.map((check) => check.run), ['npm ci', 'npm run check']);
   assert.equal(own.planApproval.mode, 'ask');
+  // The check that runs the tests names their report, the script writes it there, and Git leaves it out.
+  assert.deepEqual(own.checks.map((check) => check.report), [undefined, { form: 'junit', path: 'test-report.xml' }]);
+  const text = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
+  assert.match(text('scripts/test.ts'), /'--test-reporter=junit', '--test-reporter-destination=test-report\.xml'/);
+  assert.match(text('.gitignore'), /^test-report\.xml$/m);
   // The flows of Automa are its own setup: a change to one says so in its plan and is accepted by a person.
   assert.deepEqual(own.setup, ['src/flows/**']);
 });

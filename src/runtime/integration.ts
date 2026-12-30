@@ -8,9 +8,10 @@ import type { Flow } from '../kernel/flow.ts';
 import { checkRun } from '../kernel/integration.ts';
 import { parseLog } from '../kernel/log.ts';
 import type { FlowEvent, LogEntry } from '../kernel/log.ts';
-import { classify, correctionOf, movedFiles, refersOf, SETUP, textsAt } from './change.ts';
+import { classify, correctionOf, movedFiles, refersOf, SETUP, testedAt, textsAt } from './change.ts';
 import { COMMIT_HASH, git, resolveCommit } from './git.ts';
 import { changedFiles, commitsOf, contentOf, logFilesAt, RUNS_DIRECTORY } from './runs.ts';
+import { namedIds } from './specs.ts';
 
 export type IntegrationOptions = {
   repository: string;
@@ -98,12 +99,23 @@ function checkLog(
     // The candidate that was brought up to date and has not been verified yet.
     let updated: unknown = null;
     const reviewed = reviewedCandidates(repository);
+    // The checks of the candidate that was verified last, and whether their evidence has been compared.
+    let checks: FlowEvent | null = null;
+    let compared = false;
+    // A review or a carry-over is what a run goes on to from its checks, so their evidence is compared there.
+    const wentOn = (): string[] => {
+      if (compared) return [];
+      compared = true;
+      return verifyEvidence(repository, checks, { policy, verified, plan });
+    };
     const verify = (event: FlowEvent): string[] => {
       if (event.type === 'plan.proposed') plan = event;
       if (event.type === 'work.returned') updated = null;
+      if (event.type === 'checks.finished') [checks, compared] = [event, false];
+      if (event.type === 'acceptance.carried') return wentOn();
       // A carry-over names the candidate each review was made on, so a review has to name the one that was verified.
       if (event.type === 'plan-review.returned' || event.type === 'code-review.returned') {
-        return [...(event.candidate === verified ? [] : ['the review was not made on the candidate that was verified']), ...reviewed.returned(event, plan, policy)];
+        return [...(event.candidate === verified ? [] : ['the review was not made on the candidate that was verified']), ...reviewed.returned(event, plan, policy), ...wentOn()];
       }
       if (event.type === 'candidate.recorded') return verifyCandidate(repository, policyPath, event);
       if (event.type === 'base.recorded') {
@@ -124,6 +136,8 @@ function checkLog(
       const replaced = updated !== null && event.candidate !== updated ? ['the candidate that was verified is not the one that was brought up to date'] : [];
       updated = null;
       verified = event.candidate;
+      // The checks of an earlier candidate are no evidence for this one.
+      [checks, compared] = [null, false];
       // A log that names another base than its run recorded could make every comparison below come out empty.
       return [...replaced, ...(event.base === base ? [...verifyWork(repository, event, policy), ...reviewed.verified(event, policy)] : ['the base is not the one the run recorded'])];
     };
@@ -142,6 +156,39 @@ function checkLog(
   } catch (error) {
     return { problems: [messageOf(error)], binding: null };
   }
+}
+
+/**
+ * Holds the evidence of a test report to the plan, the policy and the candidate, when the policy names a report.
+ * No test is run, so a recorded outcome is taken as the log gives it.
+ */
+function verifyEvidence(repository: string, checks: FlowEvent | null, run: { policy: unknown; verified: unknown; plan: FlowEvent | null }): string[] {
+  const list = (value: unknown): any[] => (Array.isArray(value) ? value : []);
+  const index = list((run.policy as { checks?: unknown } | null)?.checks).findIndex((each) => each?.report !== undefined);
+  if (index === -1) return [];
+  const evidence = checks?.evidence as { check?: unknown; problem?: unknown; criteria?: unknown } | undefined;
+  if (evidence === undefined || evidence.check !== index || evidence.problem !== null) return ['the checks the run went on from lack the evidence of the test report'];
+  const problems = checks?.candidate === run.verified ? [] : ['the evidence names another candidate than the one that was verified'];
+  const criteria = list(evidence.criteria);
+  const promised = [...list(run.plan?.criteria), ...list(run.plan?.rewords)].map((each) => String(each?.id));
+  if (!isDeepStrictEqual(criteria.map((each) => String(each?.id)).sort(), promised.sort())) {
+    problems.push('the criteria of the evidence are not the ones the plan adds and rewords');
+  }
+  let tested: Set<string>;
+  try {
+    tested = testedAt(repository, String(run.verified), patternsOf(run.policy, 'tests'));
+  } catch {
+    return [...problems, 'the test files of the candidate cannot be read from the repository'];
+  }
+  for (const criterion of criteria) {
+    const id = String(criterion?.id);
+    const tests = list(criterion?.tests);
+    if (tests.length === 0) problems.push(`the evidence shows ${id} without a test`);
+    if (tests.some((test) => !namedIds(String(test?.name)).has(id))) problems.push(`the evidence lists a test for ${id} whose names do not hold the ID`);
+    if (tests.some((test) => test?.outcome !== 'passed')) problems.push(`the evidence shows ${id} with a test that did not pass`);
+    if (!tested.has(id)) problems.push(`no test file of the candidate names ${id}, which the evidence shows`);
+  }
+  return problems;
 }
 
 /** Compares what a `candidate.recorded` event says about the repository with the repository. */
