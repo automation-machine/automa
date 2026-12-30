@@ -34,3 +34,4 @@ For the undecided tests that run only files the policy leaves out, a note in pla
 - Only created and altered tests claim a line. When the test that is about a line was left alone, another test can still be sent back for it.
 - A line is the smallest unit. A weak test on a line that a test of another criterion covers is not sent back.
 - A new or altered test whose only changed code is in files that are left out always asks a judge.
+- The rule was looked at again after the run `df8991e7`, which discarded finished work on a surviving test, and kept. That run no longer stops there, and more files are given faults. A run under these rules that still sends tests back for code they are not about is the reason to reopen this decision.

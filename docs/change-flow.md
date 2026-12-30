@@ -17,11 +17,10 @@ flowchart TB
   C -- "not in order, failed rounds left" --> I
   C -- "in order" --> M["Runtime: tries controlled faults on the new and altered tests, when the policy turns them on"]
   M -- "a test survived a fault in the code it is about, failed rounds left" --> I
-  M -- "no test is sent back" --> R["Workers: the reviews the policy names are made of the result, one after the other"]
+  M -- "no test survived, or one did and no failed round is left" --> R["Workers: the reviews the policy names are made of the result, one after the other"]
   R -- "new faults, rounds with faults left" --> I
   R -- "no faults, only repeated faults, or no rounds with faults left" --> J{{"Judge: accepts the result"}}
   C -- "limit of failed rounds reached" --> T(["stopped"])
-  M -- "a test survived a fault in the code it is about, limit of failed rounds reached" --> T
   J -- "change" --> I
   J -- "reject" --> X
   J -- "accept" --> G["Runtime: integrates the candidate that was accepted, and removes the branch of the change"]
@@ -179,6 +178,7 @@ A test that ran and passed can still assert nothing. When the policy has the set
   "run": "node scripts/test.ts --one",
   "prepare": "npm ci",
   "files": ["src/**"],
+  "except": ["src/adapters/**", "src/runtime/git.ts"],
   "runTimeoutMs": 60000,
   "timeoutMs": 900000,
   "faultsPerTest": 15
@@ -188,6 +188,7 @@ A test that ran and passed can still assert nothing. When the policy has the set
 - `run` runs one test and writes the test report that a check of the policy names, so a check has to name one. `AUTOMA_TEST_FILE` holds the file of the test, and `AUTOMA_TEST_NAME` its name with the names of the groups around it before it, with a space between them. Neither is put into the command line. With the runner of Node, a script passes the name to `--test-name-pattern`, with the characters of a pattern escaped, as `scripts/test.ts` of Automa does.
 - `prepare`, which may be left out, prepares the checkout, such as by installing the dependencies.
 - `files` names the files that may be given faults. Tests and the test basis never are.
+- `except`, which may be left out, names files that are never given faults. It wins over `files`, so a file that both match is left out. A new file that `files` matches is given faults at once, and a run follows the policy of its base: a new file in which a fault could do harm has to be excepted before the change that adds it.
 - The three numbers limit one run, the whole step and the faults tried on one test.
 
 **The tests** are found in the two commits: each call of `test` or `it` in a JavaScript or TypeScript file of tests, with the groups around it. A test is new or altered when no test file of the base holds one with the same text under the same groups, so a test that was only moved is left alone. A test inside another belongs to the outer one.
@@ -199,10 +200,16 @@ A test that ran and passed can still assert nothing. When the policy has the set
 | Outcome | When | What follows |
 |---|---|---|
 | Shown | A fault made it fail on an assertion | Nothing |
-| Survived | Every fault it exercises was tried, none made an assertion fail, and at least one left it passing on a line that [belongs to it](#what-a-test-is-about) | A failing check: the work goes back with each such test and the faults on its lines that left it passing, in one failed round |
+| Survived | Every fault it exercises was tried, none made an assertion fail, and at least one left it passing on a line that [belongs to it](#what-a-test-is-about) | While failed rounds are left, the work goes back with each such test and the faults on its lines that left it passing, in one failed round. [At the limit](#a-test-that-survives-at-the-limit), a judge is asked |
 | Not decided | For one of [these reasons](#tests-that-are-not-decided) | A risk, which the judges of the policy may answer. The policy does not accept on its own |
 
 **Only a failed assertion counts.** A run in which the code does not load, that runs out of time, that leaves no result or in which the test fails on another error is recorded as such. A test that only calls the code would otherwise be credited when a fault makes the code throw.
+
+### A test that survives at the limit
+
+A surviving test is a doubt about a test and no broken build, so it does not stop a run that has used its failed rounds. The reviews follow as usual, and are given the record that says the test survived. The request to accept the result lists one risk for each such test, by file and name, with the faults on its lines that left it passing. The policy does not accept on its own, and the judges it names may answer. When the work goes back after all, for a fault of a review or because the judge asks for a change, the implementer is given these tests with their faults beside what it goes back for.
+
+A failing check, and a criterion the test report does not show, still stop the run at the limit. So does a review without a valid result: a run that reaches the reviews at the limit has no spare attempt for that. **What is accepted as a risk:** a judge can accept a change with a test that no fault could make fail.
 
 ### What a test is about
 
@@ -220,7 +227,7 @@ Naming more criteria makes a test answer for more code. Naming an unrelated one 
 ### Tests that are not decided
 
 - Every fault that left the test passing is on a line that belongs only to other criteria.
-- The only changed code it runs that has a place for a fault is in files that `files` leaves out. These files are named.
+- The only changed code it runs that has a place for a fault is in files the policy leaves out: ones `files` does not match, or `except` does. These files are named.
 - It runs no place that can be given a fault in any file.
 - A limit was reached before every fault was tried, or before it was known whether a line belongs to it.
 - No fault left it passing and none made an assertion fail.
@@ -232,7 +239,7 @@ The judge's request holds one risk for each reason, with the reason, the number 
 
 ### The record of the faults
 
-The record names the candidate the faults were made in. The log holds it in the event `faults.finished`, the reviews and the judge are given it under `controlledFaults`, and it is carried over with the reviews after [a moved base](#a-moved-base). The integration check computes the tests, the criteria they name and the possible faults from the commits and the policy and holds the record to them, including the two reasons of other criteria and of files that are left out. It runs no test. A change that creates or alters no test makes no checkout. Without the setting the reviews follow the checks, and the request to accept the result says that it was not tried whether the tests can fail.
+The record names the candidate the faults were made in. The log holds it in the event `faults.finished`, the reviews and the judge are given it under `controlledFaults`, and it is carried over with the reviews after [a moved base](#a-moved-base). The integration check computes the tests, the criteria they name and the possible faults from the commits and the policy and holds the record to them, including the two reasons of other criteria and of files that are left out. It refuses a record that gives another outcome to a test that survived, and a run that went on to the reviews with such a test while a failed round was left. It runs no test. A change that creates or alters no test makes no checkout. Without the setting the reviews follow the checks, and the request to accept the result says that it was not tried whether the tests can fail.
 
 ### What controlled faults do not do
 
@@ -300,7 +307,7 @@ The policy has three limits. `attempts` limits how often a plan is asked for. Th
 
 | Limit | What uses a round | When it is used up |
 |---|---|---|
-| `checkRounds` | What the runtime finds wrong itself: work that is refused or not valid, a verification that does not hold, a failing check, and a review without a valid result | The run stops |
+| `checkRounds` | What the runtime finds wrong itself: work that is refused or not valid, a verification that does not hold, a failing check, a [surviving test](#a-test-that-survives-at-the-limit) and a review without a valid result | The run stops, except for a surviving test, which a judge is asked about |
 | `reviewRounds` | Reviews that send the work back for a fault | A judge is asked |
 
 With a limit of 3, the third such round is not sent back. A run that has used all but the last round of one kind still has every round of the other. Both start again when a judge asks for a change and after [a moved base](#a-moved-base). With one common limit, failing checks could leave no round for the faults of a review.
@@ -505,6 +512,8 @@ Each is a test with simulated workers, in `test/change.test.ts`, `test/moved-bas
 | Every check ends with 0, and a test of a new criterion was skipped or did not run | The result goes back to the implementer with the criterion and its tests |
 | The candidate holds a report that the check does not write anew | The report counts as missing, and the check fails |
 | A new test calls the code and asserts nothing | No fault makes it fail on an assertion, and it goes back to the implementer |
+| A test survives when no failed round is left | The reviews follow, and a judge is asked, with one risk for each such test |
+| The work goes back while a test has survived at the limit | The implementer is given the test and its faults too |
 | A new test runs only code the change did not touch | It is not decided, and a judge is asked |
 | A new test survives only faults on lines where a test of another criterion found one | It is not sent back, and a judge is asked |
 | Several new tests run only files the policy leaves out | A judge is asked, with one risk that names the files and the tests |

@@ -394,21 +394,29 @@ function testsOf({ checks }: Context) {
   return checks?.evidence === undefined ? null : { candidate: checks.candidate, criteria: checks.evidence.criteria };
 }
 
-/** The tests that survived the faults in code they are about. Each sends the work back. */
+/** The tests that survived the faults in code they are about. */
 const survivedIn = (tests: TriedTest[]) => tests.filter(({ outcome }) => outcome === 'survived');
+
+/** The faults that left a survivor passing, on the lines that belong to it, each in words. */
+const passedFaults = (test: TriedTest, tests: TriedTest[]) =>
+  test.faults
+    .filter((fault) => fault.ended === 'passed' && lineBelongs(test, fault, tests))
+    .map((fault) => `${fault.file}, line ${fault.line}: \`${fault.before}\` became \`${fault.after}\``);
 
 /** What the implementer is told about those tests. */
 function survivors(tests: TriedTest[]): string {
   return [
     'These tests could not be made to fail: every fault in the code they run was tried, and none made an assertion of theirs fail. Each fault below is on a line that belongs to what its test is about, and left the test passing:',
-    ...survivedIn(tests).flatMap((test) => [
-      `- "${test.name}" in ${test.file}:`,
-      ...test.faults
-        .filter((fault) => fault.ended === 'passed' && lineBelongs(test, fault, tests))
-        .map((fault) => `  - ${fault.file}, line ${fault.line}: \`${fault.before}\` became \`${fault.after}\``),
-    ]),
+    ...survivedIn(tests).flatMap((test) => [`- "${test.name}" in ${test.file}:`, ...passedFaults(test, tests).map((fault) => `  - ${fault}`)]),
   ].join('\n');
 }
+
+/**
+ * The risks of the tests that survived at the limit of failed rounds: one for each. While a failed round is left they
+ * send the work back, so a result that reaches a judge holds them only at the limit.
+ */
+const survivorRisks = (tests: TriedTest[]) =>
+  survivedIn(tests).map((test) => `No fault could make the test "${test.name}" in ${test.file} fail, and no failed round is left. These left it passing: ${passedFaults(test, tests).join('; ')}.`);
 
 /** The risks of the tests that were not decided: one for each reason, however many tests have it. */
 function undecided(tests: TriedTest[]): string[] {
@@ -426,6 +434,12 @@ function undecided(tests: TriedTest[]): string[] {
 
 /** The record of the faults that the reviews and the judge of this candidate are given, or null without the setting. */
 const triedFor = (context: Context) => (context.policy.faults === undefined ? null : context.tried);
+
+/** What goes along, beside what the work goes back for, about the tests that survived at the limit. */
+function survivorsAlong(context: Context): string[] {
+  const tests = triedFor(context)?.tests ?? [];
+  return survivedIn(tests).length === 0 ? [] : [survivors(tests)];
+}
 
 /** What the judge is told about the faults. */
 function faultsEvidence(context: Context) {
@@ -471,7 +485,9 @@ function reviewTask(context: Context): Task {
   const faulted =
     tried === null
       ? []
-      : ['Under controlledFaults in the inputs is each test the change creates or alters, with whether a fault in the code made it fail on an assertion, or why that was not decided, and each fault that was tried on it.'];
+      : [
+          'Under controlledFaults in the inputs is each test the change creates or alters, with whether a fault in the code made it fail on an assertion, whether it survived, or why that was not decided, and each fault that was tried on it. A test that survived could not be made to fail by a fault in code it is about, and no failed round is left to correct it.',
+        ];
   const record = context.verified?.tests ?? [];
   const followed =
     record.length === 0
@@ -615,6 +631,7 @@ function acceptanceRequest(context: Context): DecisionRequest {
     ...context.repeated.map((fault) => `The worker could not correct this fault: ${writtenFault(fault)}`),
     ...unverified.map(({ id }) => `The plan review could not verify ${id}, so it is not shown that the criterion holds.`),
     ...droppedRisks(verified?.tests ?? []),
+    ...survivorRisks(triedFor(context)?.tests ?? []),
     ...undecided(triedFor(context)?.tests ?? []),
     ...reserved,
   ];
@@ -744,12 +761,6 @@ function checkStop(event: Event): string {
   return [reason, ...told].join('\n');
 }
 
-/** Why a run stops on a test that still cannot be made to fail. */
-function faultStop(event: Event): string {
-  const reason = 'A test still cannot be made to fail, and the rounds the policy allows are used.';
-  return event.type === 'faults.finished' ? [reason, survivors(event.tests)].join('\n') : reason;
-}
-
 /** Another round of work after one that failed, when there is one left. */
 const again = { guard: 'failedRoundsLeft', target: 'implementing', reenter: true, actions: 'nextFailedRound' } as const;
 const stop = (reason: string) => ({ target: 'discarding', actions: { type: 'stopWith', params: reason } }) as const;
@@ -800,7 +811,7 @@ const machine = setup({
     sendFaults: assign(({ context, event }) => {
       const { reported, fresh } = parted(context, event);
       return {
-        faultRounds: context.faultRounds + 1, feedback: fresh.map(writtenFault), given: reported, changed: [], repeated: [],
+        faultRounds: context.faultRounds + 1, feedback: [...fresh.map(writtenFault), ...survivorsAlong(context)], given: reported, changed: [], repeated: [],
         previous: reviewedNow(context, returnedWith(context, event)), judgeReason: null,
       };
     }),
@@ -849,7 +860,7 @@ const machine = setup({
   },
 }).createMachine({
   id: 'change',
-  version: '15',
+  version: '16',
   description: 'Takes a change from a request to an integrated result.',
   context: ({ input }) => ({
     input, base: '', branch: '', policy: unread, policyVersion: '', goals: [], vision: null, strategy: null, specs: [], plan: null, checked: null, baseTests: [], record: null,
@@ -1143,15 +1154,16 @@ const machine = setup({
           {
             guard: 'faultsOfCandidate',
             target: 'reviewing',
-            description: 'no test is sent back',
+            description: 'no test survived',
             actions: assign(({ event }) => (event.type === 'faults.finished' ? { tried: ownFields(event) } : {})),
           },
-          // A test that survived a fault in the code it is about counts as a failing check.
+          // A test that survived a fault in the code it is about sends the work back, while a failed round is left.
           { guard: 'survivedOnCandidate', target: 'implementing', actions: 'nextFailedRound', description: 'a test survived a fault in the code it is about, failed rounds left' },
+          // At the limit it is a doubt about a test and no broken build: the reviews follow, and a judge is asked.
           {
             guard: 'survivedAtLimit',
-            target: 'discarding',
-            actions: { type: 'stopWith', params: ({ event }) => faultStop(event) },
+            target: 'reviewing',
+            actions: assign(({ event }) => (event.type === 'faults.finished' ? { tried: ownFields(event) } : {})),
             description: 'a test survived a fault in the code it is about, limit of failed rounds reached',
           },
         ],
@@ -1220,7 +1232,7 @@ const machine = setup({
               repeated: [],
               previous: reviewedNow(context, context.reviews),
               judgeReason: event.type === 'decision.answered' ? event.reason : null,
-              feedback: event.type === 'decision.answered' ? [`The judge asked for a change: ${event.reason}`, ...faultsIn(context).map(writtenFault)] : [],
+              feedback: event.type === 'decision.answered' ? [`The judge asked for a change: ${event.reason}`, ...faultsIn(context).map(writtenFault), ...survivorsAlong(context)] : [],
             })),
           },
           { target: 'discarding', description: 'reject', actions: assign({ outcome: 'rejected' as const, reason: 'A judge rejected the result.' }) },

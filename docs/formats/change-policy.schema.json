@@ -147,6 +147,14 @@
           },
           "description": "The files that may be given faults, as glob patterns. Tests and the test basis are never given one."
         },
+        "except": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "The files that are never given faults, as glob patterns. A file that matches both this and `files` is left out."
+        },
         "runTimeoutMs": {
           "type": "integer",
           "minimum": 1,
