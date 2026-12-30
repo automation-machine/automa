@@ -1,6 +1,8 @@
 {
   "format": 1,
   "attempts": 3,
+  "checkRounds": 3,
+  "reviewRounds": 3,
   "planTimeoutMs": 1200000,
   "workTimeoutMs": 1800000,
   "reviewTimeoutMs": 1200000,

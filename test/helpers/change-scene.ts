@@ -20,6 +20,8 @@ import type { Repository } from './repository.ts';
 export const changePolicy = {
   format: 1,
   attempts: 3,
+  checkRounds: 3,
+  reviewRounds: 3,
   planTimeoutMs: 30_000,
   workTimeoutMs: 30_000,
   reviewTimeoutMs: 30_000,

@@ -18,6 +18,8 @@ import {
 import type { ListedSpec } from '../runtime/change.ts';
 import { check, checksEffect, checksFinished, fullOutputs, withoutOutputs } from '../runtime/checks.ts';
 import { suggestions } from '../runtime/suggestions.ts';
+import { faultsOf, sameFault, writtenFault } from './faults.ts';
+import type { Fault } from './faults.ts';
 import { review } from './pr-review.ts';
 
 /** Where a project keeps the policy of this flow. */
@@ -50,7 +52,12 @@ const reviews = z
 /** What a project chooses for this flow. */
 export const policy = z.strictObject({
   format: z.literal(1).describe('The version of this policy format.'),
-  attempts: z.int().min(1).describe('How many times a plan may be asked for, and how many rounds of work a change may take, before the run stops or asks a judge.'),
+  attempts: z.int().min(1).describe('How many times a plan may be asked for before the run stops.'),
+  checkRounds: z
+    .int()
+    .min(1)
+    .describe('How many rounds may fail before the run stops: work that is refused or not valid, a verification that does not hold, a failing check, or a review without a valid result.'),
+  reviewRounds: z.int().min(1).describe('How many rounds the reviews may report a fault in before a judge is asked.'),
   planTimeoutMs: z.int().positive().describe('How long the planner may take, in milliseconds.'),
   workTimeoutMs: z.int().positive().describe('How long one round of work may take, in milliseconds.'),
   reviewTimeoutMs: z.int().positive().describe('How long one review may take, in milliseconds.'),
@@ -186,9 +193,16 @@ type Context = {
   reviewFeedback: string[];
   /** Who did the last round of work, as the runtime recorded it. */
   implementedBy: WorkerIdentity | null;
-  /** How many attempts at a plan, and how many rounds of work, did not hold. */
+  /** How many attempts at a plan did not hold, how many rounds failed, and in how many the reviews reported a fault. */
   plans: number;
-  rounds: number;
+  failedRounds: number;
+  faultRounds: number;
+  /** The faults of the last candidate that was reviewed that the implementer has been given, then or earlier. */
+  given: Fault[];
+  /** The files that rounds of work and moved bases have changed since that candidate. */
+  changed: string[];
+  /** The faults of the candidate the judge is asked about that are repeated. */
+  repeated: Fault[];
   /** How the run ends when its work is given up, and why. */
   outcome: 'rejected' | 'stopped';
   reason: string;
@@ -197,7 +211,7 @@ type Context = {
 type Event = EventOf<typeof events>;
 
 const unread: Policy = {
-  format: 1, attempts: 1, planTimeoutMs: 1, workTimeoutMs: 1, reviewTimeoutMs: 1, reviews: [], checks: [], tests: [], testBasis: [], setup: [],
+  format: 1, attempts: 1, checkRounds: 1, reviewRounds: 1, planTimeoutMs: 1, workTimeoutMs: 1, reviewTimeoutMs: 1, reviews: [], checks: [], tests: [], testBasis: [], setup: [],
   planApproval: { mode: 'ask', judges: [] }, acceptance: { mode: 'ask', judges: [] },
 };
 
@@ -220,11 +234,13 @@ const inOrder = (context: Context, returned: Reviews) =>
   });
 
 /** What the reviews say must be corrected: each fault they report, and each criterion that is not shown. */
-function faultsIn(context: Context, returned: Reviews = context.reviews): string[] {
-  return inOrder(context, returned).flatMap(({ answer }) => [
-    ...answer.findings.filter((finding) => finding.severity === 'fault').map((finding) => `${finding.file}${finding.line === undefined ? '' : `:${finding.line}`}: ${finding.text}`),
-    ...(answer.verdicts ?? []).filter((each) => each.verdict === 'not shown').map((each) => `${each.id} is not shown: ${each.reason}`),
-  ]);
+const faultsIn = (context: Context, returned: Reviews = context.reviews): Fault[] => inOrder(context, returned).flatMap(({ answer }) => faultsOf(answer));
+
+/** The faults of the reviews, with the one an event returns, parted into those that are repeated and those that are not. */
+function parted(context: Context, event: Event) {
+  const reported = faultsIn(context, returnedWith(context, event));
+  const isRepeated = (fault: Fault) => context.given.some((earlier) => sameFault(earlier, fault, context.changed));
+  return { reported, repeated: reported.filter(isRepeated), fresh: reported.filter((fault) => !isRepeated(fault)) };
 }
 
 /** The review to ask for next: the first the policy names that was not returned. */
@@ -359,6 +375,7 @@ function acceptanceRequest(context: Context): DecisionRequest {
     ...(context.policy.reviews.some(({ kind }) => kind === 'plan') ? [] : ['No review held the result against the approved plan, because the policy names no plan review.']),
     ...own.map(({ kind }) => `The ${REVIEWS[kind].name} was made by the same worker as the implementer, so it is no second pair of eyes.`),
     ...(faults.length > 0 ? [`${several ? 'The reviews report' : 'The review reports'} ${faults.length} ${faults.length === 1 ? 'fault' : 'faults'} that the rounds of work did not correct.`] : []),
+    ...context.repeated.map((fault) => `The worker could not correct this fault: ${writtenFault(fault)}`),
     ...unverified.map(({ id }) => `The plan review could not verify ${id}, so it is not shown that the criterion holds.`),
     ...reserved,
   ];
@@ -383,7 +400,13 @@ function acceptanceRequest(context: Context): DecisionRequest {
         id: 'change',
         label: 'Change',
         effect: `The implementer does another round from your reason, and the checks and the ${several ? 'reviews' : 'review'} run again.`,
-        for: [faults.length > 0 ? 'The faults can still be corrected.' : `You may see something that the checks and ${several ? 'the reviewers' : 'the reviewer'} did not.`],
+        for: [
+          faults.length === 0
+            ? `You may see something that the checks and ${several ? 'the reviewers' : 'the reviewer'} did not.`
+            : context.repeated.length > 0
+              ? 'Your reason may show the implementer how to correct what it could not.'
+              : 'The faults can still be corrected.',
+        ],
         against: ['It takes another round of work.'],
       },
       { id: 'reject', label: 'Reject', effect: 'The run ends as rejected, and the branch of the change is removed.', for: ['The change should not be integrated.'], against: ['The work that was done is given up.'] },
@@ -437,13 +460,11 @@ function feedbackOf(context: Context, event: Event): string[] {
   if (event.type === 'task.failed') return event.issues;
   if (event.type === 'work.verified') return event.linkProblems;
   if (event.type === 'checks.finished') return failedChecks(event).map((result) => `The check "${result.name}" (${result.run}) failed:\n${result.output}`);
-  // The last review sends the work back, with the faults of all of them.
-  if (event.type === 'plan-review.returned' || event.type === 'code-review.returned') return faultsIn(context, returnedWith(context, event));
   return [];
 }
 
-/** Another round of work, when there is one left. */
-const again = { guard: 'roundsLeft', target: 'implementing', reenter: true, actions: 'nextRound' } as const;
+/** Another round of work after one that failed, when there is one left. */
+const again = { guard: 'failedRoundsLeft', target: 'implementing', reenter: true, actions: 'nextFailedRound' } as const;
 const stop = (reason: string) => ({ target: 'discarding', actions: { type: 'stopWith', params: reason } }) as const;
 
 /**
@@ -462,16 +483,20 @@ function afterMove(context: Context, event: Event): Partial<Context> {
           incoming: [...new Set([...(context.carry?.incoming ?? []), ...event.incoming])].sort(),
         };
   // The work was accepted, so the workers have their rounds again for what the new base brings.
-  return { base: event.base, from: event.candidate, verified: null, checks: null, reviews: {}, reviewFeedback: [], rounds: 0, carry, checked: event.texts ?? context.checked };
+  return {
+    base: event.base, from: event.candidate, verified: null, checks: null, reviews: {}, reviewFeedback: [], failedRounds: 0, faultRounds: 0,
+    changed: [...context.changed, ...event.incoming], repeated: [], carry, checked: event.texts ?? context.checked,
+  };
 }
 
 /** What follows when a review is returned. Every review is made before anything goes back. */
 const afterReview = (name: string) => [
   { guard: 'moreReviews', target: 'reviewing', reenter: true, description: `${name}: another review follows`, actions: 'keepReview' } as const,
-  { guard: 'noFaults', target: 'accepting', description: `${name}, the last: no faults`, actions: 'keepReview' } as const,
-  { ...again, description: `${name}, the last: faults, rounds left` } as const,
+  { guard: 'noFaults', target: 'accepting', description: `${name}, the last: no faults`, actions: ['keepReview', 'judgeReviews'] } as const,
+  { guard: 'allRepeated', target: 'accepting', description: `${name}, the last: only repeated faults`, actions: ['keepReview', 'judgeReviews'] } as const,
+  { guard: 'faultRoundsLeft', target: 'implementing', description: `${name}, the last: new faults, rounds with faults left`, actions: 'sendFaults' } as const,
   // The workers did not agree within the limit, so a judge sees the result with its faults.
-  { target: 'accepting', description: `${name}, the last: faults, round limit reached`, actions: 'keepReview' } as const,
+  { target: 'accepting', description: `${name}, the last: new faults, limit of rounds with faults reached`, actions: ['keepReview', 'judgeReviews'] } as const,
 ];
 
 const machine = setup({
@@ -479,13 +504,27 @@ const machine = setup({
   actions: {
     ...effects, ...baseEffect, ...rolesEffect, ...planEffect, ...specEffect, ...verifyEffect, ...checksEffect, ...carryEffect, ...integrateEffect, ...discardEffect,
     // A worker that failed its task still has to correct what it was asked to, so that is kept.
-    nextRound: assign(({ context, event }) => ({ rounds: context.rounds + 1, feedback: event.type === 'task.failed' ? [...context.feedback, ...feedbackOf(context, event)] : feedbackOf(context, event) })),
+    nextFailedRound: assign(({ context, event }) => ({ failedRounds: context.failedRounds + 1, feedback: event.type === 'task.failed' ? [...context.feedback, ...feedbackOf(context, event)] : feedbackOf(context, event) })),
+    // The last review sends the work back, with the faults of all of them that are not repeated. Every fault it
+    // reports has then been given to the implementer, now or earlier.
+    sendFaults: assign(({ context, event }) => {
+      const { reported, fresh } = parted(context, event);
+      return { faultRounds: context.faultRounds + 1, feedback: fresh.map(writtenFault), given: reported, changed: [], repeated: [] };
+    }),
+    // The reviews go to a judge. What they report for the first time was not given to the implementer.
+    judgeReviews: assign(({ context, event }) => {
+      // The last review was kept before this, and is counted once.
+      const { repeated } = parted(context, event);
+      return { given: repeated, changed: [], repeated };
+    }),
     keepReview: assign(({ context, event }) => ({ reviews: returnedWith(context, event), reviewFeedback: [] })),
     stopWith: assign((_, reason: string) => ({ outcome: 'stopped' as const, reason })),
   },
   guards: {
     plansLeft: ({ context }) => context.plans + 1 < context.policy.attempts,
-    roundsLeft: ({ context }) => context.rounds + 1 < context.policy.attempts,
+    failedRoundsLeft: ({ context }) => context.failedRounds + 1 < context.policy.checkRounds,
+    faultRoundsLeft: ({ context }) => context.faultRounds + 1 < context.policy.reviewRounds,
+    allRepeated: ({ context, event }) => parted(context, event).fresh.length === 0,
     planHolds: ({ event }) => event.type === 'plan.checked' && event.problems.length === 0,
     workHolds: ({ event }) => event.type === 'work.verified' && event.specProblems.length === 0 && event.linkProblems.length === 0,
     specsBroken: ({ event }) => event.type === 'work.verified' && event.specProblems.length > 0,
@@ -510,11 +549,11 @@ const machine = setup({
   },
 }).createMachine({
   id: 'change',
-  version: '8',
+  version: '9',
   description: 'Takes a change from a request to an integrated result.',
   context: ({ input }) => ({
     input, base: '', branch: '', policy: unread, policyVersion: '', goals: [], vision: null, strategy: null, specs: [], plan: null, checked: null,
-    carry: null, feedback: [], reasons: [], from: '', verified: null, checks: null, reviews: {}, reviewFeedback: [], implementedBy: null, plans: 0, rounds: 0, outcome: 'stopped', reason: '',
+    carry: null, feedback: [], reasons: [], from: '', verified: null, checks: null, reviews: {}, reviewFeedback: [], implementedBy: null, plans: 0, failedRounds: 0, faultRounds: 0, given: [], changed: [], repeated: [], outcome: 'stopped', reason: '',
   }),
   initial: 'recording',
   states: {
@@ -687,11 +726,13 @@ const machine = setup({
           target: 'verifying',
           description: 'the runtime committed the changes',
           // A new candidate of a worker was neither reviewed nor accepted, whatever was carried over before it.
-          actions: assign(({ event }) => (event.type === 'work.returned' ? { from: event.commit, implementedBy: event.worker ?? null, carry: null } : {})),
+          actions: assign(({ context, event }) =>
+            event.type === 'work.returned' ? { from: event.commit, implementedBy: event.worker ?? null, carry: null, changed: [...context.changed, ...event.files] } : {},
+          ),
         },
         'task.failed': [
-          { ...again, description: 'no valid result, rounds left' },
-          { ...stop('The implementer gave no valid result within the rounds the policy allows.'), description: 'no valid result, round limit reached' },
+          { ...again, description: 'no valid result, failed rounds left' },
+          { ...stop('The implementer gave no valid result within the rounds the policy allows.'), description: 'no valid result, limit of failed rounds reached' },
         ],
       },
     },
@@ -720,8 +761,8 @@ const machine = setup({
             }),
           },
           { guard: 'specsBroken', ...stop('The specs of the candidate do not hold, and a worker may not change a spec.'), description: 'the specs do not hold' },
-          { ...again, description: 'a criterion without a test, rounds left' },
-          { ...stop('A new criterion still has no test that names it, and the rounds the policy allows are used.'), description: 'a criterion without a test, round limit reached' },
+          { ...again, description: 'a criterion without a test, failed rounds left' },
+          { ...stop('A new criterion still has no test that names it, and the rounds the policy allows are used.'), description: 'a criterion without a test, limit of failed rounds reached' },
         ],
       },
     },
@@ -748,8 +789,8 @@ const machine = setup({
               return { checks: ownFields(event) };
             }),
           },
-          { ...again, description: 'a check failed, rounds left' },
-          { ...stop('A required check still fails, and the rounds the policy allows are used.'), description: 'a check failed, round limit reached' },
+          { ...again, description: 'a check failed, failed rounds left' },
+          { ...stop('A required check still fails, and the rounds the policy allows are used.'), description: 'a check failed, limit of failed rounds reached' },
         ],
       },
     },
@@ -776,19 +817,19 @@ const machine = setup({
         'code-review.returned': afterReview('the code review'),
         'task.failed': [
           {
-            guard: 'roundsLeft',
+            guard: 'failedRoundsLeft',
             target: 'reviewing',
             reenter: true,
-            description: 'no valid review, rounds left: it is asked for again',
+            description: 'no valid review, failed rounds left: it is asked for again',
             // Only the review that failed is asked for again: those that were returned are kept.
             actions: assign(({ context, event }) => ({
-              rounds: context.rounds + 1,
+              failedRounds: context.failedRounds + 1,
               reviewFeedback: event.type === 'task.failed' && event.reason !== 'worker-failed' ? event.issues : context.reviewFeedback,
             })),
           },
           {
             target: 'discarding',
-            description: 'no valid review, round limit reached',
+            description: 'no valid review, limit of failed rounds reached',
             actions: {
               type: 'stopWith',
               params: ({ context }) => `The ${REVIEWS[nextReview(context)?.kind ?? 'plan'].name} gave no valid result within the rounds the policy allows.`,
@@ -810,8 +851,11 @@ const machine = setup({
             // A judge who asks for a change gives the workers their rounds again.
             // The faults the reviews still reported go along, so the implementer knows what the judge read.
             actions: assign(({ context, event }) => ({
-              rounds: 0,
-              feedback: event.type === 'decision.answered' ? [`The judge asked for a change: ${event.reason}`, ...faultsIn(context)] : [],
+              failedRounds: 0,
+              faultRounds: 0,
+              given: faultsIn(context),
+              repeated: [],
+              feedback: event.type === 'decision.answered' ? [`The judge asked for a change: ${event.reason}`, ...faultsIn(context).map(writtenFault)] : [],
             })),
           },
           { target: 'discarding', description: 'reject', actions: assign({ outcome: 'rejected' as const, reason: 'A judge rejected the result.' }) },

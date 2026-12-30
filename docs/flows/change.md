@@ -1,7 +1,7 @@
 <!-- Generated from src/flows/change.ts by `npm run docs`. Do not edit. -->
 # The change flow
 
-Takes a change from a request to an integrated result. Flow `change`, version 8.
+Takes a change from a request to an integrated result. Flow `change`, version 9.
 
 ```mermaid
 flowchart TB
@@ -35,27 +35,29 @@ flowchart TB
   approving -- "reject" --> discarding
   specifying -- "written" --> implementing
   implementing -- "the runtime committed the changes" --> verifying
-  implementing -- "no valid result, rounds left" --> implementing
-  implementing -- "no valid result, round limit reached" --> discarding
+  implementing -- "no valid result, failed rounds left" --> implementing
+  implementing -- "no valid result, limit of failed rounds reached" --> discarding
   verifying -- "in order" --> testing
   verifying -- "the specs do not hold" --> discarding
-  verifying -- "a criterion without a test, rounds left" --> implementing
-  verifying -- "a criterion without a test, round limit reached" --> discarding
+  verifying -- "a criterion without a test, failed rounds left" --> implementing
+  verifying -- "a criterion without a test, limit of failed rounds reached" --> discarding
   testing -- "every check passed, and the reviews are carried over" --> carrying
   testing -- "every check passed" --> reviewing
-  testing -- "a check failed, rounds left" --> implementing
-  testing -- "a check failed, round limit reached" --> discarding
+  testing -- "a check failed, failed rounds left" --> implementing
+  testing -- "a check failed, limit of failed rounds reached" --> discarding
   carrying -- "carried over" --> integrating
   reviewing -- "the plan review: another review follows" --> reviewing
   reviewing -- "the plan review, the last: no faults" --> accepting
-  reviewing -- "the plan review, the last: faults, rounds left" --> implementing
-  reviewing -- "the plan review, the last: faults, round limit reached" --> accepting
+  reviewing -- "the plan review, the last: only repeated faults" --> accepting
+  reviewing -- "the plan review, the last: new faults, rounds with faults left" --> implementing
+  reviewing -- "the plan review, the last: new faults, limit of rounds with faults reached" --> accepting
   reviewing -- "the code review: another review follows" --> reviewing
   reviewing -- "the code review, the last: no faults" --> accepting
-  reviewing -- "the code review, the last: faults, rounds left" --> implementing
-  reviewing -- "the code review, the last: faults, round limit reached" --> accepting
-  reviewing -- "no valid review, rounds left: it is asked for again" --> reviewing
-  reviewing -- "no valid review, round limit reached" --> discarding
+  reviewing -- "the code review, the last: only repeated faults" --> accepting
+  reviewing -- "the code review, the last: new faults, rounds with faults left" --> implementing
+  reviewing -- "the code review, the last: new faults, limit of rounds with faults reached" --> accepting
+  reviewing -- "no valid review, failed rounds left: it is asked for again" --> reviewing
+  reviewing -- "no valid review, limit of failed rounds reached" --> discarding
   accepting -- "accept" --> integrating
   accepting -- "change" --> implementing
   accepting -- "reject" --> discarding

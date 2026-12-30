@@ -185,7 +185,7 @@ test('CHANGE-008: the runtime writes the approved criteria, and a worker that ch
 });
 
 test('CHANGE-009: a worker may not change the setup unless the approved plan says so', async () => {
-  const scene = changeScene({ policy: { attempts: 1 } });
+  const scene = changeScene({ policy: { checkRounds: 1 } });
   await approved(scene);
   const loosensPolicy: Edit = (put) => {
     goodWork(put, '', scene.tasks[0]!);
@@ -235,8 +235,8 @@ test('CHANGE-010: a new criterion without a test that names it sends the work ba
   assert.deepEqual(scene.tasks.map((task) => task.role), ['planner', 'implementer', 'implementer', 'reviewer']);
 });
 
-test('CHANGE-011: a failing check sends the work back with its output, and the run stops at the limit with the branch removed', async () => {
-  const scene = changeScene({ policy: { attempts: 2 } });
+test('CHANGE-011: a failing check sends the work back with its output, and the run stops at the limit of failed rounds with the branch removed', async () => {
+  const scene = changeScene({ policy: { checkRounds: 2 } });
   await approved(scene);
   const breaks: Edit = (put) => {
     goodWork(put, '', scene.tasks[0]!);
@@ -302,7 +302,7 @@ test('WRITE-015: nothing that was kept for a run is left when it is integrated, 
   await rejected.steps();
   assert.equal(rejected.run.snapshot().value, 'rejected');
 
-  const stopped = changeScene({ policy: { attempts: 1 } });
+  const stopped = changeScene({ policy: { checkRounds: 1 } });
   await approved(stopped);
   const third = keep(stopped.run.id);
   await stopped.steps({ implementer: [() => {}] });
@@ -323,12 +323,14 @@ test('CHANGE-012: the workers correct faults between themselves, and a judge see
   assert.deepEqual(scene.tasks.map((task) => task.role), ['planner', 'implementer', 'reviewer', 'implementer', 'reviewer']);
 });
 
-test('CHANGE-012: when the workers never agree, the flow stops trying at the limit and asks a person', async () => {
-  const scene = changeScene({ policy: { attempts: 2 } });
+test('CHANGE-012: when the workers never agree, the flow stops trying at the limit of rounds with faults and asks a person', async () => {
+  const scene = changeScene({ policy: { reviewRounds: 2 } });
   await approved(scene);
   const more: Edit = (put) => put('export.mjs', 'export const lines = []; // again\n');
+  // Another fault than the first, so it is not repeated and only the limit ends the rounds.
+  const another = (task: Parameters<typeof faulty>[0]) => ({ ...faulty(task), findings: [{ severity: 'fault', file: 'export.mjs', line: 1, text: 'The lines are not exported.' }] });
 
-  assert.equal(await scene.steps({ implementer: [goodWork, more], reviewer: [faulty, faulty] }), 'waiting');
+  assert.equal(await scene.steps({ implementer: [goodWork, more], reviewer: [faulty, another] }), 'waiting');
 
   const request = pendingDecision(scene.run);
   assert.equal(scene.run.snapshot().value, 'accepting');
@@ -467,7 +469,7 @@ test('CHANGE-005: a new acceptance ID that is not above the numbers the prefix h
 });
 
 test('CHANGE-011: a run that stops says why in its last event', async () => {
-  const scene = changeScene({ policy: { attempts: 1 } });
+  const scene = changeScene({ policy: { checkRounds: 1 } });
   await approved(scene);
 
   await scene.steps({ implementer: [(put) => put('value.txt', 'broken\n')] });
@@ -573,7 +575,7 @@ test('CHANGE-013: a change to the strategy or to a decision record asks a person
 test('CHANGE-021: a change to the setup, the checks or the framing documents is for a person, and any other risk is for the judges of the policy', async () => {
   const agents = { mode: 'ask', judges: ['agent'] };
   const agent = (option: string) => ({ option, by: { kind: 'agent' as const, name: 'judge-agent' }, through: 'test', reason: 'Looks fine.' });
-  const policy = { attempts: 1, planApproval: agents, acceptance: agents };
+  const policy = { reviewRounds: 1, planApproval: agents, acceptance: agents };
 
   // A plan that names no goal, and faults the workers did not correct, are risks an agent may settle.
   const faults = changeScene({ policy });
@@ -934,7 +936,7 @@ test('CHANGE-005: the rules for acceptance IDs are checked also when a spec of t
 });
 
 test('CHANGE-012: a judge who asks for a change after the workers did not agree sends the faults along', async () => {
-  const scene = changeScene({ policy: { attempts: 1, acceptance: { mode: 'ask', judges: ['person'] } } });
+  const scene = changeScene({ policy: { reviewRounds: 1, acceptance: { mode: 'ask', judges: ['person'] } } });
   await approved(scene);
   await scene.steps({ implementer: [goodWork], reviewer: [faulty] });
   answerDecision(scene.run, ada('change', 'Correct the faults.'));
@@ -974,7 +976,7 @@ test('CHANGE-016: a working tree whose directory is gone does not stand in the w
 });
 
 test('CHANGE-009: a protected file in other capitals and small letters is protected and listed all the same', async () => {
-  const scene = changeScene({ policy: { attempts: 1 } });
+  const scene = changeScene({ policy: { checkRounds: 1 } });
   await approved(scene);
 
   await scene.steps({ implementer: [(put, directory) => { goodWork(put, directory, scene.tasks[0]!); put('.automa/Workers.json', '{}'); put('docs/Specs/export.md', '# Other\n'); }] });
@@ -1002,7 +1004,7 @@ test('CHANGE-004: a goal is named as the project keeps it, with capitals or in a
 });
 
 test('CHANGE-014: after the base moved, the workers have their rounds again', async () => {
-  const scene = changeScene({ policy: { attempts: 2, acceptance: { mode: 'ask', judges: ['person'] } } });
+  const scene = changeScene({ policy: { reviewRounds: 2, acceptance: { mode: 'ask', judges: ['person'] } } });
   await approved(scene);
   const better: Edit = (put) => put('export.mjs', 'export const lines = []; // no header\n');
   // The one round the policy allows is used before the result is accepted.
@@ -1262,7 +1264,7 @@ test('CHANGE-058: a reworded criterion needs a test that names it, also when it 
 });
 
 test('CHANGE-059: a plan review gives exactly one verdict for each added and reworded criterion, and none for a retired one', async () => {
-  const scene = editable({ policy: { attempts: 4 } });
+  const scene = editable({ policy: { checkRounds: 4 } });
   await approved(scene, edit());
   const answering = (ids: string[]) => (task: Parameters<typeof fine>[0]) => ({ ...fine(task), verdicts: ids.map((id) => ({ id, verdict: 'shown', reason: 'The test shows it.' })) });
 

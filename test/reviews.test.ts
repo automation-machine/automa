@@ -70,7 +70,7 @@ test('CHANGE-024: a policy with one review gives one review task, and the result
   assert.equal(back.run.snapshot().value, 'accepting');
   assert.deepEqual(rolesOf(back), ['planner', 'implementer', 'code-reviewer', 'implementer', 'code-reviewer']);
 
-  const asked = changeScene({ policy: { reviews: [codeReview], attempts: 1 } });
+  const asked = changeScene({ policy: { reviews: [codeReview], reviewRounds: 1 } });
   await approved(asked);
   assert.equal(await asked.steps({ implementer: [goodWork], 'code-reviewer': [faulty] }), 'waiting');
   assert.equal(asked.run.snapshot().value, 'accepting');
@@ -90,7 +90,7 @@ test('CHANGE-025: a plan review without exactly one verdict for each criterion o
   assert.deepEqual(asked[1]?.inputs.correct, ['verdicts: the criterion EXPORT-002 has no verdict']);
   assert.deepEqual(asked[2]?.inputs.correct, ['verdicts: "EXPORT-001" is not a criterion the plan added or reworded']);
 
-  const twice = changeScene({ policy: { attempts: 1 } });
+  const twice = changeScene({ policy: { checkRounds: 1 } });
   await approved(twice);
   await twice.steps({ implementer: [goodWork], reviewer: [answering([shown, shown])] });
   assert.equal(twice.run.snapshot().value, 'stopped');
@@ -104,7 +104,7 @@ test('CHANGE-026: a criterion that is not shown goes back with its ID and the re
   assert.equal(scene.run.snapshot().value, 'integrated');
   assert.deepEqual(scene.tasks[3]?.inputs.correct, ['EXPORT-002 is not shown: The test checks nothing.']);
 
-  const limit = changeScene({ policy: { attempts: 1 } });
+  const limit = changeScene({ policy: { reviewRounds: 1 } });
   await approved(limit);
   assert.equal(await limit.steps({ implementer: [goodWork], reviewer: [judged('not shown', 'The test checks nothing.')] }), 'waiting');
   assert.deepEqual(pendingDecision(limit.run)?.risks, ['The review reports 1 fault that the rounds of work did not correct.']);
@@ -123,7 +123,7 @@ test('CHANGE-027: a criterion that is not verified is a risk a judge of the poli
 });
 
 test('CHANGE-028: a code review is asked for faults in the code itself and answers without verdicts', async () => {
-  const scene = changeScene({ policy: { reviews: [codeReview], attempts: 1 } });
+  const scene = changeScene({ policy: { reviews: [codeReview], checkRounds: 1 } });
   await approved(scene);
   const withVerdicts = (task: WorkerTask) => ({ ...fine(task), verdicts: [] });
 
@@ -137,7 +137,7 @@ test('CHANGE-028: a code review is asked for faults in the code itself and answe
 });
 
 test('CHANGE-029: a later review is given the same candidate and base, and nothing of what the earlier one said', async () => {
-  const scene = changeScene({ policy: { ...both, attempts: 1 } });
+  const scene = changeScene({ policy: { ...both, reviewRounds: 1 } });
   await approved(scene);
 
   await scene.steps({ implementer: [goodWork], reviewer: [found('A secret fault.', 'A secret summary.')], 'code-reviewer': [fine] });
@@ -149,8 +149,8 @@ test('CHANGE-029: a later review is given the same candidate and base, and nothi
   assert.doesNotMatch(JSON.stringify(second?.inputs), /secret|fault|verdict|The test shows it/i);
 });
 
-test('CHANGE-030: the faults of all reviews go back together after the last review, and use one round', async () => {
-  const scene = changeScene({ policy: { ...both, attempts: 2 } });
+test('CHANGE-030: the faults of all reviews go back together after the last review, and use one round with faults', async () => {
+  const scene = changeScene({ policy: { ...both, reviewRounds: 2 } });
   await approved(scene);
 
   await scene.steps({ implementer: [goodWork, better], reviewer: [found('The first fault.'), fine], 'code-reviewer': [found('The second fault.'), fine] });
@@ -161,7 +161,7 @@ test('CHANGE-030: the faults of all reviews go back together after the last revi
 });
 
 test('CHANGE-030: when a judge asks for a change, the faults every review still reported go along', async () => {
-  const scene = changeScene({ policy: { ...both, attempts: 1 } });
+  const scene = changeScene({ policy: { ...both, reviewRounds: 1 } });
   await approved(scene);
   await scene.steps({ implementer: [goodWork], reviewer: [found('The first fault.')], 'code-reviewer': [found('The second fault.')] });
   answerDecision(scene.run, ada('change', 'Correct them.'));
@@ -191,20 +191,26 @@ test('CHANGE-031: every review runs again on a corrected candidate and after the
   assert.equal(evidenceOf(scene).reviews.code.candidate, evidenceOf(scene).candidate);
 });
 
-test('CHANGE-032: only the review that failed is asked for again, and it uses a round', async () => {
-  const scene = changeScene({ policy: { ...both, attempts: 2 } });
-  await approved(scene);
+test('CHANGE-032: only the review that failed is asked for again, and it uses a failed round', async () => {
+  const invalid = () => ({ nothing: true });
+  const kept = changeScene({ policy: { ...both, checkRounds: 2, reviewRounds: 1 } });
+  await approved(kept);
 
-  assert.equal(await scene.steps({ implementer: [goodWork], reviewer: [fine], 'code-reviewer': [() => ({ nothing: true }), faulty] }), 'waiting');
+  assert.equal(await kept.steps({ implementer: [goodWork], reviewer: [fine], 'code-reviewer': [invalid, faulty] }), 'waiting');
 
-  assert.deepEqual(rolesOf(scene), ['planner', 'implementer', 'reviewer', 'code-reviewer', 'code-reviewer']);
-  // The one round was used on the failed review, so the fault goes to a judge, with the plan review that was kept.
-  assert.equal(scene.run.snapshot().value, 'accepting');
-  assert.deepEqual(Object.keys(evidenceOf(scene).reviews), ['plan', 'code']);
+  assert.deepEqual(rolesOf(kept), ['planner', 'implementer', 'reviewer', 'code-reviewer', 'code-reviewer']);
+  assert.equal(kept.run.snapshot().value, 'accepting');
+  assert.deepEqual(Object.keys(evidenceOf(kept).reviews), ['plan', 'code']);
+
+  // The failed round was used, so a second answer that is not valid stops the run.
+  const used = changeScene({ policy: { ...both, checkRounds: 2 } });
+  await approved(used);
+  await used.steps({ implementer: [goodWork], reviewer: [fine], 'code-reviewer': [invalid, invalid] });
+  assert.equal(used.run.snapshot().value, 'stopped');
 });
 
-test('CHANGE-032: when no rounds are left, the run stops and says which review gave no valid result', async () => {
-  const scene = changeScene({ policy: { ...both, attempts: 1 } });
+test('CHANGE-032: when no failed rounds are left, the run stops and says which review gave no valid result', async () => {
+  const scene = changeScene({ policy: { ...both, checkRounds: 1 } });
   await approved(scene);
 
   await scene.steps({ implementer: [goodWork], reviewer: [fine], 'code-reviewer': [() => ({ nothing: true })] });

@@ -32,8 +32,8 @@ flowchart TB
   checks -- "passed" --> review
   checks -- "failed, rounds left" --> work
   checks -- "failed, no rounds left" --> discard
-  review -- "faults, rounds left" --> work
-  review -- "faults, no rounds left" --> accept
+  review -- "new faults, rounds left" --> work
+  review -- "only repeated faults, or no rounds left" --> accept
   review -- "no faults" --> risk
   risk -- "no: the policy accepts" --> integrate
   risk -- "yes" --> accept
@@ -64,7 +64,7 @@ Blue steps are Automa's, yellow steps are an agent's, and red steps are yours. T
 Three things, all committed to the repository:
 
 - **The workers**, in `.automa/workers.json`: which agent and model takes each role. The change flow needs a `planner`, an `implementer` and one role for each review. A harness is `claude-code` or `opencode`, and it must be installed on the computer where you start the run.
-- **The policy**, in `.automa/policies/change.json`: the checks to run, how many rounds a change gets, how long each step may take, which reviews are made, and who decides.
+- **The policy**, in `.automa/policies/change.json`: the checks to run, how many plans and rounds a change gets, how long each step may take, which reviews are made, and who decides.
 - **A vision and goals**, in `docs/`. Automa recommends them and does not require them. A plan is held against them, and without them you are told that it could not be.
 
 A workers file with two reviews, made by other models than the one that does the work:
@@ -87,6 +87,8 @@ A policy that runs two checks, asks you about every plan and accepts a result by
 {
   "format": 1,
   "attempts": 3,
+  "checkRounds": 3,
+  "reviewRounds": 3,
   "planTimeoutMs": 1200000,
   "workTimeoutMs": 1800000,
   "reviewTimeoutMs": 1200000,
@@ -105,6 +107,14 @@ A policy that runs two checks, asks you about every plan and accepts a result by
   "acceptance": { "mode": "auto", "judges": ["person"] }
 }
 ```
+
+The policy has three limits:
+
+- `attempts`: how often a plan is asked for.
+- `checkRounds`: how many rounds may fail, through a failing check, work that is refused or not valid, a verification that does not hold or a review without a valid result. At the limit the run stops.
+- `reviewRounds`: how many rounds the reviews may report a fault in. At the limit you are asked about the result.
+
+With 3, the third such round is not sent back. All three are required.
 
 [The commands](../docs/commands.md#what-a-project-needs-first) says more about both files, and [the formats](../docs/formats/) have a schema for each.
 
@@ -140,7 +150,7 @@ With `revise`, the planner makes a new plan from your reason and you are asked a
 
 ## 3. Wait
 
-The implementer writes the code and its tests in a directory of its own, without access to your repository. Automa commits what it wrote on a branch named `automa/<run>`, runs your checks and has the reviews made. A failed check or a fault that a reviewer finds sends the work back to the implementer, up to the number of rounds in your policy.
+The implementer writes the code and its tests in a directory of its own, without access to your repository. Automa commits what it wrote on a branch named `automa/<run>`, runs your checks and has the reviews made. A failed check or a fault that a reviewer finds sends the work back to the implementer, up to the number of rounds in your policy. A fault the implementer was already given is not sent back again. When the reviews report only such faults, you are asked about the result at once. [The same fault twice](../docs/change-flow.md#the-same-fault-twice) says how Automa tells.
 
 This can take from a few minutes to an hour. You do not have to keep watching:
 
@@ -158,7 +168,7 @@ A result without a risk is accepted by the policy and integrated, and you are no
 
 - it changes what later changes are judged by: the files your policy lists as `setup`, the configuration of the checks, or the vision, a goal, the strategy or a decision record,
 - it alters or removes a test that the base already had,
-- a reviewer reported a fault that the rounds did not correct.
+- a reviewer reported a fault that the rounds did not correct. A fault the implementer could not correct is listed by itself.
 
 The request then holds the plan, the verdict of the plan review for each criterion (`shown`, `not shown` or `not verified`, with a reason), the findings of each review, the results of the checks, the files that changed and the risks:
 

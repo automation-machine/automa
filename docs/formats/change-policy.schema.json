@@ -12,7 +12,19 @@
       "type": "integer",
       "minimum": 1,
       "maximum": 9007199254740991,
-      "description": "How many times a plan may be asked for, and how many rounds of work a change may take, before the run stops or asks a judge."
+      "description": "How many times a plan may be asked for before the run stops."
+    },
+    "checkRounds": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991,
+      "description": "How many rounds may fail before the run stops: work that is refused or not valid, a verification that does not hold, a failing check, or a review without a valid result."
+    },
+    "reviewRounds": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991,
+      "description": "How many rounds the reviews may report a fault in before a judge is asked."
     },
     "planTimeoutMs": {
       "type": "integer",
@@ -175,6 +187,8 @@
   "required": [
     "format",
     "attempts",
+    "checkRounds",
+    "reviewRounds",
     "planTimeoutMs",
     "workTimeoutMs",
     "reviewTimeoutMs",

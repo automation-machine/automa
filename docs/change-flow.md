@@ -14,11 +14,11 @@ flowchart TB
   A -- "approve" --> S["Runtime: writes the approved criteria, rewordings and retirements into the specs, on a branch of its own"]
   S --> I["Worker: implements the plan with its tests"]
   I --> C["Runtime: verifies what the worker changed, commits it and runs the checks"]
-  C -- "not in order, attempts left" --> I
+  C -- "not in order, failed rounds left" --> I
   C -- "in order" --> R["Workers: the reviews the policy names are made of the result, one after the other"]
-  R -- "faults, attempts left" --> I
-  R -- "no faults, or no attempts left" --> J{{"Judge: accepts the result"}}
-  C -- "attempt limit reached" --> T(["stopped"])
+  R -- "new faults, rounds with faults left" --> I
+  R -- "no faults, only repeated faults, or no rounds with faults left" --> J{{"Judge: accepts the result"}}
+  C -- "limit of failed rounds reached" --> T(["stopped"])
   J -- "change" --> I
   J -- "reject" --> X
   J -- "accept" --> G["Runtime: integrates the candidate that was accepted, and removes the branch of the change"]
@@ -33,7 +33,7 @@ flowchart TB
   class A,J judge
 ```
 
-The agents correct faults between themselves. A judge sees the result when the reviews have no faults left to report, or when the attempts are used up.
+The agents correct faults between themselves. A judge sees the result when the reviews have no faults left to report, when they only [repeat faults](#the-same-fault-twice) the implementer was given, or when the rounds with faults are used up.
 
 The diagram shows the design. [The generated page of the flow](flows/change.md) shows every step and transition as the code has them, and [the spec](specs/change-flow.md) states the behavior as acceptance criteria.
 
@@ -121,7 +121,7 @@ A finding is a fault or a remark. A plan review that lacks a verdict, gives one 
 
 - **Every review is made before anything goes back.** They run one after another on the same candidate, and the implementer gets the faults of all of them in one round. A review is given nothing of what another one said. After a correction, or when [the base moved](#a-moved-base) and touched what the reviews rest on, every review runs again.
 - **A criterion that is not shown is a fault. One that is not verified is a risk**, and is not sent back: the implementer may have nothing to correct. The policy then does not accept on its own, and a judge of the policy reads the verdict.
-- **A review that fails is asked for again alone**, which uses a round. The reviews that were returned are kept.
+- **A review that fails is asked for again alone**, which uses a failed round. The reviews that were returned are kept.
 
 Other choices were not taken. An optional list with today's single review as the default would not say in the policy what runs. Sending the work back at the first review with a fault would cost more rounds. Running the reviews at the same time needs a step with more than one effect, which the kernel does not have; it can be added later without changing what the reviews mean.
 
@@ -130,6 +130,31 @@ A policy may name only a code review. Nobody then holds the result against the a
 The planner and the implementer are given all the suggestions made before. A review is given only those of other runs, as if the log of its own run did not exist: a suggestion of another review, or a count it raised, would show that it spoke.
 
 Automa's own policy asks for both kinds ([the commands](commands.md#automa-changes-itself-through-the-change-flow)). The role of the code review has a neutral name, because the judge sees the policy.
+
+## Rounds and their limits
+
+The policy has three limits. `attempts` limits how often a plan is asked for. The rounds of work after the approval have two, counted apart:
+
+| Limit | What uses a round | When it is used up |
+|---|---|---|
+| `checkRounds` | What the runtime finds wrong itself: work that is refused or not valid, a verification that does not hold, a failing check, and a review without a valid result | The run stops |
+| `reviewRounds` | Reviews that send the work back for a fault | A judge is asked |
+
+With a limit of 3, the third such round is not sent back. A run that has used all but the last round of one kind still has every round of the other. Both start again when a judge asks for a change and after [a moved base](#a-moved-base). With one common limit, failing checks could leave no round for the faults of a review.
+
+### The same fault twice
+
+A worker is sometimes given a fault it cannot correct, such as a file it cannot delete. Sending it back again costs a round and changes nothing. A repeated fault is therefore left out of what the implementer is given. When every fault the reviews report is repeated, a judge is asked at once, also when rounds are left. When there is a new fault as well, the work goes back for the new ones alone.
+
+The runtime tells from the log alone, without asking a worker. It compares each fault with those of the previous candidate that was reviewed that the implementer was given, then or earlier. A fault is repeated when:
+
+- it is in the same file, no round of work or moved base has changed that file since, and the two reports do not name different lines,
+- it is in the same file and has the same text, apart from capitals and spacing, or
+- it is a verdict of not shown for the same acceptance ID.
+
+The judge's request lists each repeated fault as a risk that says the worker could not correct it. When the judge chooses `change`, the repeated faults go to the implementer with the judge's reason.
+
+**What is accepted as a risk:** a fault that is worded differently in a file that was changed counts as new, and can go back until `reviewRounds` is used. A new fault without a line, in a file the worker left alone, can count as repeated; the judge sees it and can choose `change`. A criterion that is still not shown after one correction goes to the judge, also when the worker made progress.
 
 ## The frame around a change
 
@@ -204,7 +229,7 @@ Work that was interrupted may have cost much time and many tokens. When the proc
 - **A new directory for every attempt.** It gets the files of the commit and then the unfinished changes, and the worker is told that it continues its own work. The new directory is written through to the disk before the runtime records it as the one that holds the work, and the old directory is removed only after that, so an interruption during the hand-over loses nothing, also when the computer stops.
 - **An earlier process that still runs keeps its own directory.** An agent process can outlive the run that started it. The runtime does not look for it and does not stop it. What it writes after the hand-over does not reach the new attempt, which has another directory. While the runtime copies from the old directory, the process can still write there, and such a write can reach the new attempt. It is then still the same worker's unfinished work, and the same rules apply to it.
 - **The rules apply before the hand-over.** A protected file, a log of a run, a link or an inner repository is left as the commit has it, and the worker is told which paths were left out of the work it is given. No link is followed, and when a directory is replaced by a link while the work is read, the work is not continued. A new link or repository also keeps what the commit has under the same name in other capitals and small letters. The finished result is verified as any other.
-- **Only finished work is committed.** A time-out still uses a round, and the continued attempt has the full time limit.
+- **Only finished work is committed.** A time-out still uses a failed round, and the continued attempt has the full time limit.
 - **Other failures discard the work:** an error of the harness, an answer that is not valid and a refused result. If a stopping session ends the harness first and the runtime has time to record that, it counts as one of these. Work whose commit was made just before an interruption, and not yet recorded, is done again.
 - **Work that cannot be continued**, because it is gone, cannot be read, started from another commit or was not completely written out, starts again from the commit.
 - **What is kept is removed when the run is integrated, rejected or stopped.** While another program holds the files, the run stops with a fault, and they are removed when it is taken up. Files that are read-only or closed to their owner are given access first, without following a link. On macOS, a directory its owner may not read cannot be given access in this way, and the run stops with a fault until someone has done so. A run that is never taken up has not ended, so its files stay on the computer.
@@ -230,7 +255,7 @@ Every worker of the flow, each review among them, is asked for [suggestions](glo
 
 ## Hard cases
 
-Each is a test with simulated workers, in `test/change.test.ts`, `test/moved-base.test.ts`, `test/reviews.test.ts` and `test/writing.test.ts`, before a real agent runs the flow. A decision request with an option that lacks arguments is refused by the kernel for every flow, and `test/run-log-schema.test.ts` has that case. The cases of [the first trial](strategy.md#the-first-trial) also apply.
+Each is a test with simulated workers, in `test/change.test.ts`, `test/moved-base.test.ts`, `test/reviews.test.ts`, `test/rounds.test.ts` and `test/writing.test.ts`, before a real agent runs the flow. A decision request with an option that lacks arguments is refused by the kernel for every flow, and `test/run-log-schema.test.ts` has that case. The cases of [the first trial](strategy.md#the-first-trial) also apply.
 
 | Case | Expected behavior |
 |---|---|
@@ -250,8 +275,11 @@ Each is a test with simulated workers, in `test/change.test.ts`, `test/moved-bas
 | One of several reviews reports a fault | The other reviews are made first, and the faults of all go back together |
 | A plan review leaves out a criterion, or names one the plan did not add or reword | It is asked for again with what was wrong |
 | A criterion is not verified, and no review reports a fault | A judge is asked, with the criterion as a risk |
-| One of several reviews gives no valid result | Only that one is asked for again; at the limit the run stops and says which |
-| The implementer and the reviewers never agree | The flow stops trying at the limit and asks a judge; the policy does not accept on its own |
+| One of several reviews gives no valid result | Only that one is asked for again; at the limit of failed rounds the run stops and says which |
+| The implementer and the reviewers never agree | The flow stops trying at the limit of rounds with faults and asks a judge; the policy does not accept on its own |
+| The reviews report only faults the implementer was already given | A judge is asked at once, with each as a risk the worker could not correct |
+| The reviews report a repeated fault and a new one | The work goes back with the new one alone |
+| Failing checks have used all failed rounds but one | A fault a review reports is still sent back |
 | The plan is revised after an approval | The earlier approval does not apply |
 | Two changes use the same acceptance ID | The second is refused before it is integrated: the run stops, and its branch is removed |
 | The base moves and touches nothing the reviews rest on | The checks run on the updated candidate, and it is integrated under the earlier reviews and acceptance |
