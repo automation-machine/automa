@@ -525,7 +525,9 @@ export function tryFaults(repository: string): Performer {
         for (const { place, own, other } of lines) {
           const mine = lineBelongs(result, place, results);
           const shared = results.some((each) => sharesCriterion(each, result) && foundOn(each, place));
-          const missing = shared ? null : (own ?? (mine ? other : null));
+          // A line that is the survivor's own as far as recorded can only be taken from it by a test of another
+          // criterion, and one that is not can only be given back by a test of its own.
+          const missing = shared ? null : mine ? other : own;
           if (missing !== null) unknown = missing;
           else if (mine) belongs = true;
         }

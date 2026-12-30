@@ -526,7 +526,12 @@ test('MUTATION-013: a line is not about a test only when a test of another crite
   const grouped = `import { describe } from 'node:test';\ndescribe('EXPORT-003', () => { ${calls('calls')} });`;
   assert.deepEqual(verdictOf((await aboutOf([FIRST, grouped]))['EXPORT-003 > calls']), other);
 
-  // A test of the same criterion finds a fault there too.
+  // A test of the same criterion and one of another both find a fault there: its own keeps the line.
+  const few = (id: string) => `test('${id}: few', () => { assert.equal(label([]), 'few'); });`;
+  const both = await aboutOf([few('EXPORT-001'), few('EXPORT-002'), calls('EXPORT-002: calls')]);
+  assert.deepEqual([both['EXPORT-001: few'].outcome, both['EXPORT-002: few'].outcome], ['shown', 'shown']);
+  assert.deepEqual(verdictOf(both['EXPORT-002: calls']), survived);
+  // No test of another criterion is known to find a fault there, though one of the same criterion was tried.
   assert.deepEqual(verdictOf((await aboutOf([FIRST, calls('EXPORT-002: calls')]))['EXPORT-002: calls']), survived);
   // No ID, a retired one and one no spec has: every line the test runs belongs to it.
   for (const name of ['calls', 'EXPORT-004: calls', 'EXPORT-009: calls']) {
@@ -540,6 +545,22 @@ test('MUTATION-013: a line is not about a test only when a test of another crite
   const unclaimed = await aboutOf([runsOnly, calls('EXPORT-003: calls')]);
   assert.deepEqual(verdictOf(unclaimed['EXPORT-003: calls']), survived);
   assert.deepEqual(runsOf(unclaimed['EXPORT-002: shown']), [[2, 'assertion'], [5, 'passed'], [5, 'passed']]);
+});
+
+test('MUTATION-007: a limit on a test of the same criterion leaves a survivor undecided only when another criterion found a fault on the line', async () => {
+  const survivor = 'EXPORT-002: calls';
+  // Both of its faults on line 2 are made on it, so one of the three is left for the two on line 5.
+  const late = `test('EXPORT-002: late', () => { label([]); assert.notEqual(isEmpty([1]), true); });`;
+
+  const runsOnly = `test('EXPORT-001: runs', () => { assert.equal(isEmpty([]), true); label([]); });`;
+  const own = await aboutOf([late, runsOnly, calls(survivor)], { faultsPerTest: 3 });
+  assert.deepEqual(runsOf(own['EXPORT-002: late']), [[2, 'passed'], [2, 'assertion'], [5, 'passed']]);
+  assert.deepEqual(runsOf(own['EXPORT-001: runs']), [[2, 'assertion'], [5, 'passed'], [5, 'passed']]);
+  assert.deepEqual(verdictOf(own[survivor]), ['survived', undefined]);
+
+  const asserts = `test('EXPORT-001: few', () => { assert.equal(label([]), 'few'); });`;
+  const claimed = await aboutOf([late, asserts, calls(survivor)], { faultsPerTest: 3 });
+  assert.deepEqual(verdictOf(claimed[survivor]), ['not decided', 'limit']);
 });
 
 test('MUTATION-007: a survivor is sent back with the faults on the lines that belong to it, and no other', async () => {
