@@ -70,4 +70,4 @@ Given unfinished work that is gone, cannot be read, belongs to another start com
 
 ### WRITE-017: An earlier attempt cannot write into the one that continues it
 
-Given an agent process of an earlier attempt that still runs when the task is given again, when it changes files in the directory it was given after the new attempt has started, then the files and the result of the new attempt do not hold those changes.
+Given an agent process of an earlier attempt that still runs when the task is given again, when it changes files in the directory it was given after the runtime has handed the unfinished work over, then the files and the result of the new attempt do not hold those changes, because the new attempt has a directory of its own. The runtime does not look for such a process and does not stop it. What it writes while the runtime copies from its directory can reach the new attempt, and is held against the rules like the rest of the unfinished work (WRITE-013).

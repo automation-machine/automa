@@ -21,7 +21,7 @@ const fake = [process.execPath, fileURLToPath(new URL('./helpers/fake-harness.mj
 const claude = (options = {}) => claudeCode({ command: [...fake, 'claude'], ...options });
 const opencode = (options = {}) => openCode({ command: [...fake, 'opencode'], model: 'openrouter/z-ai/glm-5.3', ...options });
 
-type Recorded = { kind: string; args: string[]; prompt: string; files: string[]; value: string | null;environment: { disable: string | null; config: string | null }; configuration: { agents: Record<string, { permissions: unknown[] }> } | null };
+type Recorded = { kind: string; args: string[]; prompt: string; files: string[]; value: string | null; environment: { disable: string | null; config: string | null }; configuration: { agents: Record<string, { permissions: unknown[] }> } | null };
 
 /** Makes the stand-in behave in a way, and returns how to read what it recorded. */
 function behave(behavior: string): () => Recorded {

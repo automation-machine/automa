@@ -887,7 +887,7 @@ test('WRITE-013: a directory that becomes a link while its files are given acces
   }
 });
 
-test('WRITE-015: the removal of what was kept is written through to the disk',async (context) => {
+test('WRITE-015: the removal of what was kept is written through to the disk', async (context) => {
   if (process.platform === 'win32') return context.skip('Windows cannot write out a directory by itself');
   const { from, perform } = setting();
   const task = ofRun(taskFor(from));

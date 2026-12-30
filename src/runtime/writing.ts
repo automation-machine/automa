@@ -413,7 +413,7 @@ function giveBack(repository: string, start: string, old: string, directory: str
       const empty = found.directories.has(path) && readInside(old, path, () => readdirSync(join(old, path))).length === 0;
       same = empty || (now === undefined && !found.files.has(path) && !found.links.has(path) && !found.directories.has(path) && !found.repositories.has(path));
     } else if (now?.isSymbolicLink() === true) {
-      same = found.links.has(path) && readInside(old, dirname(path), () => readlinkSync(join(old, path))) ===readlinkSync(join(directory, path));
+      same = found.links.has(path) && readInside(old, dirname(path), () => readlinkSync(join(old, path))) === readlinkSync(join(directory, path));
     } else {
       // A system without symbolic links has a file that names the target.
       same = found.files.has(path) && !altered(path);
