@@ -16,7 +16,8 @@ if (files[0] === '--one') {
   if (file === undefined || name === undefined) throw new Error('--one needs AUTOMA_TEST_FILE and AUTOMA_TEST_NAME');
   // The name is a name and no pattern.
   named = [`--test-name-pattern=^${name.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')}$`];
-  files = [file];
+  // A path is a path and no option of the runner.
+  files = [file.startsWith('-') ? `./${file}` : file];
 }
 let status: number | null = 1;
 try {

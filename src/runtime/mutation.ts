@@ -134,7 +134,7 @@ export function createdTests(repository: string, base: string, candidate: string
 /** The lines of a file of the candidate that the change added or altered, or null when all of them are new. */
 function changedLines(repository: string, before: string, after: string): Set<number> {
   // The difference must not depend on how Git is set up on the computer, because the integration check computes it too.
-  const diff = git(repository, ['diff', '--no-color', '--no-ext-diff', '--no-textconv', '--text', '--diff-algorithm=myers', '--no-indent-heuristic', '--unified=0', before, after]);
+  const diff = git(repository, ['diff', '--no-color', '--no-ext-diff', '--no-textconv', '--text', '--diff-algorithm=myers', '--no-indent-heuristic', '--unified=0', '--inter-hunk-context=0', before, after]);
   const lines = new Set<number>();
   for (const [, from, count = '1'] of diff.matchAll(/^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/gm)) {
     for (let line = Number(from); line < Number(from) + Number(count); line += 1) lines.add(line);

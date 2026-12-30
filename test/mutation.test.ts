@@ -199,6 +199,17 @@ export const g = (a) => a < 2;
   assert.deepEqual(list(), list());
 });
 
+test('MUTATION-003: the changed lines do not depend on how Git is set up to show a difference', () => {
+  const code = (first: number, last: number) => `export function f(a) {\n  const x = a > ${first};\n  const y = a > 2;\n  const z = a > ${last};\n  return [x, y, z];\n}\n`;
+  const made = commits({ 'src/a.mjs': code(1, 3) }, { 'src/a.mjs': code(10, 30) });
+  // With this setting Git joins the two changes and shows the line between them as part of one.
+  made.repository.git('config', 'diff.interHunkContext', '5');
+
+  const faults = possibleFaults(made.repository.directory, made.base, made.candidate, { files: ['src/**'], tests: [], testBasis: [] });
+
+  assert.deepEqual(faults.map(({ line, after }) => `${line} ${after}`), ['2 const x = a <= 10;', '4 const z = a <= 30;']);
+});
+
 test('MUTATION-003: a return whose value ends in a type returns nothing, and the type goes with the value', () => {
   const code = `type T = number;
 export function f(x: any) {

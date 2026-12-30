@@ -21,6 +21,7 @@ flowchart TB
   R -- "new faults, rounds with faults left" --> I
   R -- "no faults, only repeated faults, or no rounds with faults left" --> J{{"Judge: accepts the result"}}
   C -- "limit of failed rounds reached" --> T(["stopped"])
+  M -- "a test that cannot fail, limit of failed rounds reached" --> T
   J -- "change" --> I
   J -- "reject" --> X
   J -- "accept" --> G["Runtime: integrates the candidate that was accepted, and removes the branch of the change"]
@@ -176,6 +177,8 @@ The record names the candidate the faults were made in. The log holds it in the 
 - Other languages than JavaScript and TypeScript, JSX, and code that is compiled or bundled into other files before the tests run. Such tests are not decided.
 - Faults in arithmetic, numbers, texts, removed calls and code outside any function, and for lines a change only removed.
 - Noticing that a test was altered through a helper outside it.
+- Finding a test that is not a plain call of `test` or `it`, or of their `skip`, `only` and `todo` forms: one made with `test.each`, called through a namespace or under another name. Such a test is not found, so it is not tried and not listed as not decided.
+- Faults in a TypeScript file that Node cannot run by removing its types, such as one with an `enum`, a namespace or a parameter property. No fault is made in such a file, and a test that exercises only that file is not decided.
 - Telling a fault that changes no behavior from one a test should have found.
 - Telling a flaky failure from one the fault caused, or a load failure in a program that the test starts itself from a failed assertion.
 - Isolation: a candidate can still forge a report. A test that was shown can fail for one fault and still miss others.
