@@ -10,7 +10,7 @@ import { parseLog } from '../kernel/log.ts';
 import type { FlowEvent, LogEntry } from '../kernel/log.ts';
 import { classify, correctionOf, movedFiles, refersOf, SETUP, testedAt, textsAt } from './change.ts';
 import { COMMIT_HASH, git, resolveCommit } from './git.ts';
-import { createdTests, possibleFaults, recorded } from './mutation.ts';
+import { createdTests, criteriaNamedIn, leftOutFaults, lineBelongs, possibleFaults, recorded } from './mutation.ts';
 import { changedFiles, commitsOf, contentOf, logFilesAt, removedFiles, RUNS_DIRECTORY } from './runs.ts';
 import { namedIds } from './specs.ts';
 
@@ -204,8 +204,8 @@ function verifyEvidence(repository: string, checks: FlowEvent | null, run: { pol
 
 /**
  * Holds the record of the controlled faults to the repository, when the policy turns them on: the created and altered
- * tests and the possible faults follow from the commits and the policy. No test is run, so how a run ended, and which
- * functions a test ran, are taken as the log gives them.
+ * tests, the criteria they name and the possible faults follow from the commits and the policy. No test is run, so how
+ * a run ended, and which functions a test ran, are taken as the log gives them.
  */
 function verifyFaults(repository: string, record: FlowEvent | null, run: { policy: unknown; base: unknown; verified: unknown }): string[] {
   const setting = (run.policy as { faults?: { files?: unknown; faultsPerTest?: unknown } } | null)?.faults;
@@ -223,9 +223,18 @@ function verifyFaults(repository: string, record: FlowEvent | null, run: { polic
       problems.push('the tests of the record of the controlled faults are not the ones the change creates and alters');
     }
     const possible = new Set(possibleFaults(repository, base, candidate, patterns).map((fault) => JSON.stringify(recorded(fault))));
-    for (const test of tests) {
-      const faults = list(test?.faults);
+    const criteriaNamed = criteriaNamedIn(repository, candidate);
+    const leftOut = new Set(leftOutFaults(repository, base, candidate, patterns).map((fault) => fault.file));
+    // What says whom a line belongs to: the criteria come from the commits, how each run ended from the record.
+    const judged = tests.map((test) => ({ test, criteria: criteriaNamed(String(test?.name)), faults: list(test?.faults).map((fault) => fault ?? {}) }));
+    for (const each of judged) {
+      const { test, faults } = each;
       const name = `"${String(test?.name)}"`;
+      if (!isDeepStrictEqual(test?.criteria, each.criteria)) problems.push(`the record gives ${name} other criteria than its names hold`);
+      if (test?.reason === 'files-left-out') {
+        const files = list(test.leftOut);
+        if (files.length === 0 || files.some((file) => !leftOut.has(file))) problems.push(`the record says ${name} exercises only files the policy leaves out, and does not name such files`);
+      }
       const asserted = faults.some((fault) => fault?.ended === 'assertion');
       if (faults.some((fault) => !possible.has(JSON.stringify(recorded(fault ?? {}))))) problems.push(`the record holds a fault for ${name} that is not among the possible ones`);
       if (faults.length > Number(setting.faultsPerTest)) problems.push(`the record holds more faults for ${name} than the policy allows`);
@@ -234,7 +243,14 @@ function verifyFaults(repository: string, record: FlowEvent | null, run: { polic
       // A limit, or a file that could not be given a fault, ends a test before every fault was tried.
       const cutShort = test?.reason === 'limit' || test?.reason === 'not-prepared';
       const leftPassing = test?.outcome === 'not decided' && !cutShort && !asserted && faults.some((fault) => fault?.ended === 'passed');
-      if (test?.outcome === 'survived' || leftPassing) problems.push(`the record holds ${name}, which no fault could make fail and which is sent back`);
+      const sentBack = `the record holds ${name}, which no fault could make fail and which is sent back`;
+      if (test?.outcome === 'survived') problems.push(sentBack);
+      else if (test?.reason === 'other-criteria') {
+        const passing = faults.filter((fault) => fault.ended === 'passed');
+        if (asserted || passing.length === 0 || passing.some((fault) => lineBelongs(each, fault, judged))) {
+          problems.push(`the record says ${name} survived only on lines of other criteria, which its results do not give`);
+        }
+      } else if (leftPassing) problems.push(sentBack);
     }
   } catch {
     problems.push('the record of the controlled faults cannot be held to the repository');

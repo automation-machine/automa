@@ -165,12 +165,38 @@ A test that ran and passed can still assert nothing. When the policy has the set
 | Outcome | When | What follows |
 |---|---|---|
 | Shown | A fault made it fail on an assertion | Nothing |
-| Survived | Every fault it exercises was tried, none made an assertion fail, and at least one left it passing | A failing check: the work goes back with each such test and the faults that left it passing, in one failed round |
-| Not decided | It exercises no place that can be given a fault, a limit was reached, no fault left it passing and none made an assertion fail, it does not pass alone, its name is computed, or the checkout could not be prepared or a file in it could no longer be given a fault, such as one that a command removed or made read-only | A risk with the reason, which the judges of the policy may answer. The policy does not accept on its own |
+| Survived | Every fault it exercises was tried, none made an assertion fail, and at least one left it passing on a line that [belongs to it](#what-a-test-is-about) | A failing check: the work goes back with each such test and the faults on its lines that left it passing, in one failed round |
+| Not decided | For one of [these reasons](#tests-that-are-not-decided) | A risk, which the judges of the policy may answer. The policy does not accept on its own |
 
 **Only a failed assertion counts.** A run in which the code does not load, that runs out of time, that leaves no result or in which the test fails on another error is recorded as such. A test that only calls the code would otherwise be credited when a fault makes the code throw.
 
-The record names the candidate the faults were made in. The log holds it in the event `faults.finished`, the reviews and the judge are given it under `controlledFaults`, and it is carried over with the reviews after [a moved base](#a-moved-base). The integration check computes the tests and the possible faults from the commits and the policy and holds the record to them. It runs no test. A change that creates or alters no test makes no checkout. Without the setting the reviews follow the checks, and the request to accept the result says that it was not tried whether the tests can fail.
+### What a test is about
+
+A test can run code it says nothing about. It is therefore held only to the lines that belong to what it is about ([DR-0029: A test is held to the code it is about](decisions/DR-0029-a-test-is-held-to-the-code-it-is-about.md)). The criteria a test is about are the accepted ones whose ID its name, or that of a group around it, holds. A retired criterion does not count.
+
+- A changed line belongs to the criteria named by the tests that a fault on it made fail on an assertion.
+- A line on which no such test found a fault belongs to every test that runs it.
+- A line therefore does not belong to a test only when a fault on it made another test that names a criterion fail on an assertion, and none made a test fail that shares a criterion with this one.
+- To a test that names no accepted criterion, every changed line it runs belongs.
+
+A test stops at the first fault that shows it, so it may not have been tried on the line in question. The faults that left a survivor passing are then also tried on the shown tests that run them, as far as is needed. These runs count towards the same limits and are recorded with the test they are made on. The answer follows from the recorded results, and no agent is asked.
+
+Naming more criteria makes a test answer for more code. Naming an unrelated one helps only where a test of another criterion finds a fault on the same line, and the test is then still a risk by name.
+
+### Tests that are not decided
+
+- Every fault that left the test passing is on a line that belongs only to other criteria.
+- The only changed code it runs that has a place for a fault is in files that `files` leaves out. These files are named.
+- It runs no place that can be given a fault in any file.
+- A limit was reached before every fault was tried, or before it was known whether a line belongs to it.
+- No fault left it passing and none made an assertion fail.
+- It does not pass alone without a fault.
+- Its name is computed.
+- The checkout could not be prepared, or a file in it could no longer be given a fault, such as one that a command removed or made read-only.
+
+The judge's request holds one risk for each reason, with the reason, the number of the tests and each by file and name. Files that are left out stay a risk and not a note: otherwise a test could avoid the step by touching nothing else.
+
+The record names the candidate the faults were made in. The log holds it in the event `faults.finished`, the reviews and the judge are given it under `controlledFaults`, and it is carried over with the reviews after [a moved base](#a-moved-base). The integration check computes the tests, the criteria they name and the possible faults from the commits and the policy and holds the record to them, including the two reasons of other criteria and of files that are left out. It runs no test. A change that creates or alters no test makes no checkout. Without the setting the reviews follow the checks, and the request to accept the result says that it was not tried whether the tests can fail.
 
 **What is not built:**
 
@@ -180,6 +206,8 @@ The record names the candidate the faults were made in. The log holds it in the 
 - Finding a test that is not a plain call of `test` or `it`, or of their `skip`, `only` and `todo` forms: one made with `test.each`, called through a namespace or under another name. Such a test is not found, so it is not tried and not listed as not decided.
 - Faults in a TypeScript file that Node cannot run by removing its types, such as one with an `enum`, a namespace or a parameter property. No fault is made in such a file, and a test that exercises only that file is not decided.
 - Telling a fault that changes no behavior from one a test should have found.
+- Asking a test the change left alone what a line is about. Only created and altered tests are run, so when the test that is about a changed line was not altered, nobody claims the line, and another test can be sent back for it.
+- Anything smaller than a line. A weak test on a line that a test of another criterion covers is a risk and is not sent back.
 - Telling a flaky failure from one the fault caused, or a load failure in a program that the test starts itself from a failed assertion.
 - Isolation: a candidate can still forge a report. A test that was shown can fail for one fault and still miss others.
 
@@ -437,6 +465,8 @@ Each is a test with simulated workers, in `test/change.test.ts`, `test/moved-bas
 | The candidate holds a report that the check does not write anew | The report counts as missing, and the check fails |
 | A new test calls the code and asserts nothing | No fault makes it fail on an assertion, and it goes back to the implementer |
 | A new test runs only code the change did not touch | It is not decided, and a judge is asked |
+| A new test survives only faults on lines where a test of another criterion found one | It is not sent back, and a judge is asked |
+| Several new tests run only files the policy leaves out | A judge is asked, with one risk that names the files and the tests |
 
 ## Left out of the first version
 

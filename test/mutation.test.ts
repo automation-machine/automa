@@ -410,9 +410,9 @@ test('MUTATION-008: a test that could not be decided is a risk with its reason, 
   assert.equal(made.run.snapshot().value, 'accepting');
   assert.equal(implementerTasks(made).length, 1);
   assert.deepEqual(pendingDecision(made.run)?.risks, [
-    'It is not shown that the test "untouched EXPORT-002" in test/empty-month.test.mjs can fail, because it exercises no place that can be given a fault.',
-    'It is not shown that the test "`computed ${n}`" in test/empty-month.test.mjs can fail, because its name is computed, so it cannot be run alone.',
-    'It is not shown that the test "only in all" in test/empty-month.test.mjs can fail, because it did not pass alone without a fault.',
+    'It is not shown that 1 test can fail. For each, it exercises no place that can be given a fault in any file. The test: "untouched EXPORT-002" in test/empty-month.test.mjs.',
+    'It is not shown that 1 test can fail. For each, its name is computed, so it cannot be run alone. The test: "`computed ${n}`" in test/empty-month.test.mjs.',
+    'It is not shown that 1 test can fail. For each, it did not pass alone without a fault. The test: "only in all" in test/empty-month.test.mjs.',
   ]);
 
   const two = commits({}, { 'export.mjs': CODE, 'test/a.test.mjs': testFile(WEAK) });
@@ -448,6 +448,198 @@ test('MUTATION-008: a test whose file can no longer be given a fault is not deci
   const [first, second] = await tried(two, { run: BREAKS });
   assert.deepEqual([first.outcome, first.reason, first.faults.map((fault: any) => fault.ended)], ['not decided', 'not-prepared', ['passed']]);
   assert.deepEqual([second.outcome, second.reason, second.faults], ['not decided', 'not-prepared', []]);
+});
+
+// --- What a test is about ---
+
+const SPEC = `# Export
+
+For the accountant.
+
+## Acceptance criteria
+
+### EXPORT-001: Every invoice of the month is in the file
+
+It holds.
+
+### EXPORT-002: A month without invoices is empty
+
+It holds.
+
+### EXPORT-003: A month is labelled
+
+It holds.
+
+### EXPORT-004 (retired): A month has a header
+
+It holds.
+`;
+
+/** Two functions, each with its two faults: on line 2 and on line 5. */
+const LABELLED = `export function isEmpty(month) {
+  return month.length === 0;
+}
+export function label(month) {
+  return month.length > 1 ? 'many' : 'few';
+}
+`;
+
+/** Shown by a fault on line 2, and asserts what the faults on line 5 break. */
+const FIRST = `test('EXPORT-002: shown', () => { assert.equal(isEmpty([]), true); assert.equal(label([]), 'few'); });`;
+/** Asserts nothing, and runs line 5 only. */
+const calls = (name: string) => `test('${name}', () => { label([]); });`;
+
+async function aboutOf(tests: string[], setting: Record<string, unknown> = {}) {
+  const made = commits({}, { 'docs/specs/export.md': SPEC, 'export.mjs': LABELLED, 'test/a.test.mjs': testFile(tests.join('\n'), 'isEmpty, label') });
+  return byName(await tried(made, setting));
+}
+
+const runsOf = (result: any) => result.faults.map((fault: any) => [fault.line, fault.ended]);
+const verdictOf = (result: any) => [result.outcome, result.reason];
+
+test('MUTATION-005: the faults that left a test passing are also tried on the shown tests that exercise them, within the limits', async () => {
+  const survivor = 'EXPORT-003: calls';
+
+  // The shown test stopped at line 2. One more run, recorded with it, tells whose line 5 is.
+  const found = await aboutOf([FIRST, calls(survivor)]);
+  assert.deepEqual(runsOf(found['EXPORT-002: shown']), [[2, 'assertion'], [5, 'assertion']]);
+  assert.equal(found['EXPORT-002: shown'].outcome, 'shown');
+  assert.deepEqual(runsOf(found[survivor]), [[5, 'passed'], [5, 'passed']]);
+
+  // A survivor that names no accepted criterion needs no further run.
+  const unnamed = await aboutOf([FIRST, calls('calls')]);
+  assert.deepEqual(runsOf(unnamed['EXPORT-002: shown']), [[2, 'assertion']]);
+
+  // The further runs count towards the faults of the test they are made on.
+  const late = `test('EXPORT-002: shown', () => { label([]); assert.notEqual(isEmpty([1]), true); });`;
+  const limited = await aboutOf([late, calls(survivor)], { faultsPerTest: 2 });
+  assert.deepEqual(runsOf(limited['EXPORT-002: shown']), [[2, 'passed'], [2, 'assertion']]);
+  assert.deepEqual(verdictOf(limited[survivor]), ['not decided', 'limit']);
+});
+
+test('MUTATION-013: a line is not about a test only when a test of another criterion found a fault on it and none of its own did', async () => {
+  const other = ['not decided', 'other-criteria'];
+  const survived = ['survived', undefined];
+
+  assert.deepEqual(verdictOf((await aboutOf([FIRST, calls('EXPORT-003: calls')]))['EXPORT-003: calls']), other);
+  // The ID in the name of a group counts as one in the name of the test.
+  const grouped = `import { describe } from 'node:test';\ndescribe('EXPORT-003', () => { ${calls('calls')} });`;
+  assert.deepEqual(verdictOf((await aboutOf([FIRST, grouped]))['EXPORT-003 > calls']), other);
+
+  // A test of the same criterion finds a fault there too.
+  assert.deepEqual(verdictOf((await aboutOf([FIRST, calls('EXPORT-002: calls')]))['EXPORT-002: calls']), survived);
+  // No ID, a retired one and one no spec has: every line the test runs belongs to it.
+  for (const name of ['calls', 'EXPORT-004: calls', 'EXPORT-009: calls']) {
+    assert.deepEqual(verdictOf((await aboutOf([FIRST, calls(name)]))[name]), survived, name);
+  }
+  // A test that names no criterion claims no line.
+  const nameless = FIRST.replace('EXPORT-002: shown', 'shown');
+  assert.deepEqual(verdictOf((await aboutOf([nameless, calls('EXPORT-003: calls')]))['EXPORT-003: calls']), survived);
+  // Running a line is not finding a fault on it: the line belongs to every test that runs it.
+  const runsOnly = `test('EXPORT-002: shown', () => { assert.equal(isEmpty([]), true); label([]); });`;
+  const unclaimed = await aboutOf([runsOnly, calls('EXPORT-003: calls')]);
+  assert.deepEqual(verdictOf(unclaimed['EXPORT-003: calls']), survived);
+  assert.deepEqual(runsOf(unclaimed['EXPORT-002: shown']), [[2, 'assertion'], [5, 'passed'], [5, 'passed']]);
+});
+
+test('MUTATION-007: a survivor is sent back with the faults on the lines that belong to it, and no other', async () => {
+  const few = `test('EXPORT-001: a short month has few', () => { assert.equal(label([]), 'few'); });`;
+  const weak = `test('EXPORT-002: an empty month is empty', () => { isEmpty([]); label([]); });`;
+  const made = scene({ checkRounds: 2 });
+  await approved(made);
+
+  await made.steps({ implementer: [workOf(`${few}\n${weak}`, LABELLED, 'isEmpty, label'), workOf(`${few}\n${STRONG}`, LABELLED, 'isEmpty, label')], reviewer: [fine] });
+
+  assert.equal(made.run.snapshot().value, 'integrated');
+  const told = (implementerTasks(made)[1]?.inputs.correct as string[]).join('\n');
+  assert.match(told, /"EXPORT-002: an empty month is empty" in test\/empty-month\.test\.mjs:/);
+  assert.match(told, /export\.mjs, line 2: /);
+  assert.doesNotMatch(told, /export\.mjs, line 5: /);
+  assert.doesNotMatch(told, /a short month has few/);
+});
+
+test('MUTATION-008: code of other criteria and files the policy leaves out are reasons of their own', async () => {
+  const io = 'export function send() {\n  return true;\n}\n';
+  const tests = [`import { send } from '../io.mjs';`, FIRST, calls('EXPORT-003: calls'), `test('sends', () => { send(); });`, `test('nothing', () => {});`].join('\n');
+  const made = commits({}, { 'docs/specs/export.md': SPEC, 'export.mjs': LABELLED, 'io.mjs': io, 'test/a.test.mjs': testFile(tests, 'isEmpty, label') });
+
+  const found = byName(await tried(made, { files: ['export.mjs'] }));
+
+  assert.deepEqual(verdictOf(found['EXPORT-003: calls']), ['not decided', 'other-criteria']);
+  assert.deepEqual([...verdictOf(found.sends), found.sends.leftOut, found.sends.faults], ['not decided', 'files-left-out', ['io.mjs'], []]);
+  assert.deepEqual([...verdictOf(found.nothing), found.nothing.leftOut], ['not decided', 'no-fault', undefined]);
+});
+
+/** Work with tests that are not decided for three reasons. `lib/io.mjs` is not among the files that are given faults. */
+const partly: Edit = (put) => {
+  const tests = [
+    `import { send } from '../lib/io.mjs';`,
+    `test('EXPORT-001: a short month has few', () => { assert.equal(label([]), 'few'); });`,
+    STRONG,
+    calls('EXPORT-002: runs the label'),
+    `test('sends', () => { send(); });`,
+    `test('sends again', () => { send(); });`,
+    `test('untouched', () => {});`,
+  ].join('\n');
+  put('lib/io.mjs', 'export function send() {\n  return true;\n}\n');
+  workOf(tests, LABELLED, 'isEmpty, label')(put, '', {} as never);
+};
+
+test('MUTATION-014: tests that are not decided for the same reason are one risk', async () => {
+  const made = scene();
+  await approved(made);
+
+  await made.steps({ implementer: [partly], reviewer: [fine] });
+
+  const where = 'in test/empty-month.test.mjs';
+  assert.deepEqual(pendingDecision(made.run)?.risks, [
+    `It is not shown that 1 test can fail. For each, every fault that left it passing is on a line that belongs only to other criteria. The test: "EXPORT-002: runs the label" ${where}.`,
+    `It is not shown that 2 tests can fail. For each, the only changed code it exercises that has a place for a fault is in files the policy does not allow faults in: lib/io.mjs. The tests: "sends" ${where}; "sends again" ${where}.`,
+    `It is not shown that 1 test can fail. For each, it exercises no place that can be given a fault in any file. The test: "untouched" ${where}.`,
+  ]);
+});
+
+test('MUTATION-012: the integration check holds the reasons that keep a test from being sent back to the record', async () => {
+  const made = scene();
+  await approved(made);
+  await made.steps({ implementer: [partly], reviewer: [fine] });
+  answerDecision(made.run, ada('accept'));
+  await made.steps();
+  assert.equal(made.run.snapshot().value, 'integrated');
+  const log = readFileSync(made.file, 'utf8');
+  const checked = (text: string) => {
+    writeFileSync(made.file, text);
+    made.repository.git('add', '--force', '.automa/runs');
+    made.repository.git('commit', '--quiet', '--allow-empty', '--message', 'Keep the log');
+    return checkIntegration({ repository: made.repository.directory, flows, candidate: 'main', base: made.base });
+  };
+  const altered = (name: string, alter: (test: any) => void) =>
+    log
+      .trimEnd()
+      .split('\n')
+      .map((line) => {
+        const entry = JSON.parse(line);
+        if (entry.event.type === 'faults.finished') alter(entry.event.tests.find((each: any) => each.name === name));
+        return JSON.stringify(entry);
+      })
+      .join('\n') + '\n';
+
+  assert.deepEqual(checked(log).problems, []);
+
+  // Without the assertion of the test of the other criterion, the line belongs to the survivor.
+  const unfound = altered('EXPORT-001: a short month has few', (test) => Object.assign(test, { outcome: 'not decided', reason: 'limit', faults: [] }));
+  const unnamed = 'the record says "sends" exercises only files the policy leaves out, and does not name such files';
+  const forged: [string, string][] = [
+    [unfound, 'the record says "EXPORT-002: runs the label" survived only on lines of other criteria, which its results do not give'],
+    // None, one the policy allows faults in, and one the change did not alter.
+    [altered('sends', (test) => delete test.leftOut), unnamed],
+    [altered('sends', (test) => (test.leftOut = ['export.mjs'])), unnamed],
+    [altered('sends', (test) => (test.leftOut = ['one.mjs'])), unnamed],
+  ];
+  for (const [text, problem] of forged) {
+    const problems = checked(text).logs[0]?.problems ?? [];
+    assert.equal(problems.some((each) => each.endsWith(problem)), true, `${problem}: ${problems.join('; ')}`);
+  }
 });
 
 test('MUTATION-009: the reviews, the judge and the log hold the record of the faults', async () => {

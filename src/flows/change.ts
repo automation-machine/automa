@@ -17,7 +17,7 @@ import {
 } from '../runtime/change.ts';
 import type { ListedSpec } from '../runtime/change.ts';
 import { checksEffect, checksFinished, fullOutputs, hasFailed, reportingCheck, withoutOutputs } from '../runtime/checks.ts';
-import { faultsEffect, faultsFinished, faultsSetting, REASONS } from '../runtime/mutation.ts';
+import { faultsEffect, faultsFinished, faultsSetting, lineBelongs, REASONS } from '../runtime/mutation.ts';
 import type { TriedTest } from '../runtime/mutation.ts';
 import { notShown } from '../runtime/report.ts';
 import { suggestions } from '../runtime/suggestions.ts';
@@ -376,18 +376,34 @@ function testsOf({ checks }: Context) {
   return checks?.evidence === undefined ? null : { candidate: checks.candidate, criteria: checks.evidence.criteria };
 }
 
-/** The tests that no fault could make fail. Each sends the work back. */
+/** The tests that survived the faults in code they are about. Each sends the work back. */
 const survivedIn = (tests: TriedTest[]) => tests.filter(({ outcome }) => outcome === 'survived');
 
 /** What the implementer is told about those tests. */
 function survivors(tests: TriedTest[]): string {
   return [
-    'These tests could not be made to fail: every fault in the code they run was tried, and none made an assertion of theirs fail. Each fault below left its test passing:',
-    ...survivedIn(tests).flatMap(({ file, name, faults }) => [
-      `- "${name}" in ${file}:`,
-      ...faults.filter(({ ended }) => ended === 'passed').map((fault) => `  - ${fault.file}, line ${fault.line}: \`${fault.before}\` became \`${fault.after}\``),
+    'These tests could not be made to fail: every fault in the code they run was tried, and none made an assertion of theirs fail. Each fault below is on a line that belongs to what its test is about, and left the test passing:',
+    ...survivedIn(tests).flatMap((test) => [
+      `- "${test.name}" in ${test.file}:`,
+      ...test.faults
+        .filter((fault) => fault.ended === 'passed' && lineBelongs(test, fault, tests))
+        .map((fault) => `  - ${fault.file}, line ${fault.line}: \`${fault.before}\` became \`${fault.after}\``),
     ]),
   ].join('\n');
+}
+
+/** The risks of the tests that were not decided: one for each reason, however many tests have it. */
+function undecided(tests: TriedTest[]): string[] {
+  const byReason = new Map<keyof typeof REASONS, TriedTest[]>();
+  for (const test of tests) {
+    if (test.outcome === 'not decided' && test.reason !== undefined) byReason.set(test.reason, [...(byReason.get(test.reason) ?? []), test]);
+  }
+  return [...byReason].map(([reason, found]) => {
+    const noun = found.length === 1 ? 'test' : 'tests';
+    const files = [...new Set(found.flatMap(({ leftOut }) => leftOut ?? []))].sort();
+    const named = found.map(({ file, name }) => `"${name}" in ${file}`).join('; ');
+    return `It is not shown that ${found.length} ${noun} can fail. For each, ${REASONS[reason]}${files.length === 0 ? '' : `: ${files.join(', ')}`}. The ${noun}: ${named}.`;
+  });
 }
 
 /** The record of the faults that the reviews and the judge of this candidate are given, or null without the setting. */
@@ -565,9 +581,7 @@ function acceptanceRequest(context: Context): DecisionRequest {
     ...(faults.length > 0 ? [`${several ? 'The reviews report' : 'The review reports'} ${faults.length} ${faults.length === 1 ? 'fault' : 'faults'} that the rounds of work did not correct.`] : []),
     ...context.repeated.map((fault) => `The worker could not correct this fault: ${writtenFault(fault)}`),
     ...unverified.map(({ id }) => `The plan review could not verify ${id}, so it is not shown that the criterion holds.`),
-    ...(triedFor(context)?.tests ?? []).flatMap(({ file, name, outcome, reason }) =>
-      outcome === 'not decided' && reason !== undefined ? [`It is not shown that the test "${name}" in ${file} can fail, because ${REASONS[reason]}.`] : [],
-    ),
+    ...undecided(triedFor(context)?.tests ?? []),
     ...reserved,
   ];
   const checks = context.checks?.results.map((result) => result.name) ?? [];
@@ -798,7 +812,7 @@ const machine = setup({
   },
 }).createMachine({
   id: 'change',
-  version: '13',
+  version: '14',
   description: 'Takes a change from a request to an integrated result.',
   context: ({ input }) => ({
     input, base: '', branch: '', policy: unread, policyVersion: '', goals: [], vision: null, strategy: null, specs: [], plan: null, checked: null,

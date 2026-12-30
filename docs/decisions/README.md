@@ -48,3 +48,4 @@ Records DR-0001 to DR-0006 were agreed when this repository was started. Records
 | [DR-0026: A flow declares what a project can configure](DR-0026-a-flow-declares-what-a-project-can-configure.md) | accepted |
 | [DR-0027: The runtime reads the report of the tests](DR-0027-the-runtime-reads-the-report-of-the-tests.md) | accepted |
 | [DR-0028: Controlled faults show that a new test can fail](DR-0028-controlled-faults-show-that-a-new-test-can-fail.md) | accepted |
+| [DR-0029: A test is held to the code it is about](DR-0029-a-test-is-held-to-the-code-it-is-about.md) | proposed |

@@ -1,7 +1,8 @@
 // Controlled faults: whether the tests a change creates or alters can fail when
 // the behavior is wrong. The runtime finds those tests in the two commits, puts
 // one small fault at a time into the code the change touched, in a checkout of
-// its own, and records which fault made which test fail on an assertion. No
+// its own, and records which fault made which test fail on an assertion. A test
+// that survives is held only to the lines that belong to what it is about. No
 // agent takes part, and no other test is run. docs/change-flow.md gives the
 // design.
 import { lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
@@ -17,6 +18,7 @@ import { report } from './report.ts';
 import type { ReadTest } from './report.ts';
 import { matchesPath, RUNS_DIRECTORY } from './runs.ts';
 import { isCode, lineAt, placesOf, testsOf, withoutTypes } from './source.ts';
+import { namedIds, parseSpec, SPECS_DIRECTORY } from './specs.ts';
 
 const atLeastOne = z.int().min(1);
 
@@ -49,8 +51,10 @@ export type PossibleFault = RecordedFault & { start: number; end: number; replac
 const ENDED = ['assertion', 'passed', 'error', 'timeout', 'no-report', 'no-result'] as const;
 
 export const REASONS = {
-  'no-fault': 'it exercises no place that can be given a fault',
-  limit: 'a limit of the policy was reached before every fault was tried',
+  'other-criteria': 'every fault that left it passing is on a line that belongs only to other criteria',
+  'files-left-out': 'the only changed code it exercises that has a place for a fault is in files the policy does not allow faults in',
+  'no-fault': 'it exercises no place that can be given a fault in any file',
+  limit: 'a limit of the policy was reached before every fault was tried or before it was known whether a line belongs to it',
   'no-verdict': 'no fault left it passing and none made an assertion fail',
   'fails-alone': 'it did not pass alone without a fault',
   'computed-name': 'its name is computed, so it cannot be run alone',
@@ -58,15 +62,20 @@ export const REASONS = {
 } as const;
 
 type Reason = keyof typeof REASONS;
+const reasons = Object.keys(REASONS) as [Reason, ...Reason[]];
 
 const triedTest = z.strictObject({
   file: z.string(),
   line: z.int().min(1),
   /** The names of the groups around the test and its own, with " > " between them. */
   name: z.string(),
+  /** The accepted criteria its names hold the ID of. */
+  criteria: z.array(z.string()),
   outcome: z.enum(['shown', 'survived', 'not decided']),
   /** Why it was not decided. */
-  reason: z.enum(['no-fault', 'limit', 'no-verdict', 'fails-alone', 'computed-name', 'not-prepared']).optional(),
+  reason: z.enum(reasons).optional(),
+  /** With `files-left-out`: the files the policy leaves out that hold the changed code it exercises. */
+  leftOut: z.array(z.string()).optional(),
   faults: z.array(z.strictObject({ ...faultFields, ended: z.enum(ENDED) })),
 });
 
@@ -162,10 +171,21 @@ function shownAs(text: string, { start, end, replacement }: { start: number; end
  * The faults that can be made in a candidate: those on a line the change added or altered, inside a function, in a
  * file the policy allows that is neither a test nor test basis. In the order of the files and of their text.
  */
-export function possibleFaults(repository: string, base: string, candidate: string, patterns: { files: string[]; tests: string[]; testBasis: string[] }): PossibleFault[] {
+export function possibleFaults(repository: string, base: string, candidate: string, patterns: Patterns): PossibleFault[] {
+  return faultsWhere(repository, base, candidate, (path) => matching(path, patterns.files) && !matching(path, [...patterns.tests, ...patterns.testBasis]));
+}
+
+/** The faults that could be made in the files the policy leaves out, tests and test basis apart. None of them is made. */
+export function leftOutFaults(repository: string, base: string, candidate: string, patterns: Patterns): PossibleFault[] {
+  return faultsWhere(repository, base, candidate, (path) => !matching(path, [...patterns.files, ...patterns.tests, ...patterns.testBasis]));
+}
+
+type Patterns = { files: string[]; tests: string[]; testBasis: string[] };
+
+function faultsWhere(repository: string, base: string, candidate: string, among: (path: string) => boolean): PossibleFault[] {
   const before = regularFiles(repository, base);
   return [...regularFiles(repository, candidate)]
-    .filter(([path, blob]) => before.get(path) !== blob && isCode(path) && matching(path, patterns.files) && !matching(path, [...patterns.tests, ...patterns.testBasis]))
+    .filter(([path, blob]) => before.get(path) !== blob && isCode(path) && among(path))
     .sort(([one], [other]) => (one < other ? -1 : 1))
     .flatMap(([file, blob]) => {
       const text = withoutBom(textOf(repository, blob));
@@ -184,6 +204,40 @@ export function possibleFaults(repository: string, base: string, candidate: stri
 }
 
 export const recorded = ({ file, line, column, before, after }: RecordedFault): RecordedFault => ({ file, line, column, before, after });
+
+// --- What a test is about ---
+
+/** Says which accepted criteria a name holds the ID of: those the specs of the candidate have and do not mark as retired. */
+export function criteriaNamedIn(repository: string, candidate: string): (name: string) => string[] {
+  const accepted = new Set(
+    [...regularFiles(repository, candidate)]
+      .filter(([path]) => path.startsWith(`${SPECS_DIRECTORY}/`) && path.endsWith('.md'))
+      .flatMap(([path, blob]) => parseSpec(path, withoutBom(textOf(repository, blob))).spec.criteria)
+      .filter(({ retired }) => !retired)
+      .map(({ id }) => id),
+  );
+  return (name) => [...namedIds(name)].filter((id) => accepted.has(id));
+}
+
+/** A test as far as it says whom a line belongs to. */
+type Judged = { criteria: readonly string[]; faults: readonly { file: string; line: number; ended: string }[] };
+
+/** Whether a fault on the line made this test fail on an assertion. */
+const foundOn = (test: Judged, { file, line }: { file: string; line: number }) =>
+  test.faults.some((fault) => fault.file === file && fault.line === line && fault.ended === 'assertion');
+
+const sharesCriterion = (one: Judged, other: Judged) => one.criteria.some((id) => other.criteria.includes(id));
+
+/**
+ * Whether a changed line belongs to a test, from the recorded results alone. It does not only when a test of another
+ * criterion found a fault on it, and no test that found one there names a criterion of this test. To a test that names
+ * no accepted criterion every line belongs.
+ */
+export function lineBelongs(test: Judged, place: { file: string; line: number }, tests: readonly Judged[]): boolean {
+  if (test.criteria.length === 0) return true;
+  const found = tests.filter((each) => foundOn(each, place));
+  return found.some((each) => sharesCriterion(each, test)) || !found.some((each) => each !== test && each.criteria.length > 0);
+}
 
 // --- One run of a test ---
 
@@ -314,10 +368,12 @@ export function tryFaults(repository: string): Performer {
   return async (params) => {
     const { base, candidate, tests, testBasis, setting, report: form } = Params.parse(params);
     const created = createdTests(repository, base, candidate, tests);
+    const criteriaNamed = criteriaNamedIn(repository, candidate);
     const record = (test: CreatedTest, outcome: TriedTest['outcome'], reason?: Reason, faults: TriedTest['faults'] = []): TriedTest => ({
       file: test.file,
       line: test.line,
       name: test.names.join(' > '),
+      criteria: criteriaNamed(test.names.join(' > ')),
       outcome,
       ...(reason === undefined ? {} : { reason }),
       faults,
@@ -328,7 +384,9 @@ export function tryFaults(repository: string): Performer {
     // Without a test that can be run, no checkout is made.
     if (created.every(unnamed)) return finished(created.map((test) => record(test, 'not decided', 'computed-name')));
 
-    const possible = possibleFaults(repository, base, candidate, { files: setting.files, tests, testBasis });
+    const patterns = { files: setting.files, tests, testBasis };
+    const possible = possibleFaults(repository, base, candidate, patterns);
+    const leftOut = leftOutFaults(repository, base, candidate, patterns);
     const root = mkdtempSync(join(tmpdir(), 'automa-faults-'));
     const directory = join(root, 'candidate');
     const limit = new AbortController();
@@ -347,51 +405,133 @@ export function tryFaults(repository: string): Performer {
 
       // Set when a file could not be put back. The places of the faults then no longer fit the checkout.
       let spoiled = false;
-      const tryOne = async (test: CreatedTest): Promise<TriedTest> => {
+      const runnerOf = (test: CreatedTest) => {
         const named = { ...env, AUTOMA_TEST_FILE: test.file, AUTOMA_TEST_NAME: test.names.join(' ') };
-        const run = (more: NodeJS.ProcessEnv = {}) => runTests(setting.run, directory, setting.runTimeoutMs, form, { env: { ...named, ...more }, signal: limit.signal });
-        const coverage = mkdtempSync(join(root, 'coverage-'));
-        const alone = await run({ NODE_V8_COVERAGE: coverage });
-        if (limit.signal.aborted) return record(test, 'not decided', 'limit');
-        if (!passed(alone, test.names)) return record(test, 'not decided', 'fails-alone');
-        const ran = coverageIn(coverage, directory);
-        const faults = possible.filter((fault) => exercised(ran, fault));
-        if (faults.length === 0) return record(test, 'not decided', 'no-fault');
-        const made: TriedTest['faults'] = [];
-        for (const fault of faults) {
-          if (made.length >= setting.faultsPerTest || limit.signal.aborted) break;
-          const file = join(directory, fault.file);
-          // The candidate and its commands decide what is there, so nothing is written through a link.
-          const original = spoiled ? null : held(directory, file);
-          if (original === null) return record(test, 'not decided', 'not-prepared', made);
-          const text = original.toString('utf8');
-          const bom = text.startsWith(BOM) ? BOM : '';
-          const source = withoutBom(text);
-          let result: Result;
-          try {
-            if (!written(file, bom + source.slice(0, fault.start) + fault.replacement + source.slice(fault.end))) return record(test, 'not decided', 'not-prepared', made);
-            result = await run();
-          } finally {
-            if (!putBack(directory, file, original)) spoiled = true;
-          }
-          // A run that the limit of the step stopped says nothing about the fault.
-          if (limit.signal.aborted) break;
-          const ended = endOf(result, test.names);
-          made.push({ ...recorded(fault), ended });
-          if (ended === 'assertion') return record(test, 'shown', undefined, made);
-        }
-        if (made.length < faults.length) return record(test, 'not decided', 'limit', made);
-        return made.some(({ ended }) => ended === 'passed') ? record(test, 'survived', undefined, made) : record(test, 'not decided', 'no-verdict', made);
+        return (more: NodeJS.ProcessEnv = {}) => runTests(setting.run, directory, setting.runTimeoutMs, form, { env: { ...named, ...more }, signal: limit.signal });
       };
 
-      const tried: TriedTest[] = [];
+      /** Runs a test with one fault in the code. Says how it ended, or why the fault could not be tried. */
+      const withFault = async (test: CreatedTest, fault: PossibleFault): Promise<{ ended: (typeof ENDED)[number] } | { stopped: 'limit' | 'not-prepared' }> => {
+        if (limit.signal.aborted) return { stopped: 'limit' };
+        const file = join(directory, fault.file);
+        // The candidate and its commands decide what is there, so nothing is written through a link.
+        const original = spoiled ? null : held(directory, file);
+        if (original === null) return { stopped: 'not-prepared' };
+        const text = original.toString('utf8');
+        const bom = text.startsWith(BOM) ? BOM : '';
+        const source = withoutBom(text);
+        let result: Result;
+        try {
+          if (!written(file, bom + source.slice(0, fault.start) + fault.replacement + source.slice(fault.end))) return { stopped: 'not-prepared' };
+          result = await runnerOf(test)();
+        } finally {
+          if (!putBack(directory, file, original)) spoiled = true;
+        }
+        // A run that the limit of the step stopped says nothing about the fault.
+        return limit.signal.aborted ? { stopped: 'limit' } : { ended: endOf(result, test.names) };
+      };
+
+      /** A test with its record, and the faults in the functions it ran. */
+      type Tried = { test: CreatedTest; result: TriedTest; faults: PossibleFault[] };
+
+      const tryOne = async (test: CreatedTest): Promise<Tried> => {
+        const only = (result: TriedTest): Tried => ({ test, result, faults: [] });
+        const coverage = mkdtempSync(join(root, 'coverage-'));
+        const alone = await runnerOf(test)({ NODE_V8_COVERAGE: coverage });
+        if (limit.signal.aborted) return only(record(test, 'not decided', 'limit'));
+        if (!passed(alone, test.names)) return only(record(test, 'not decided', 'fails-alone'));
+        const ran = coverageIn(coverage, directory);
+        const faults = possible.filter((fault) => exercised(ran, fault));
+        if (faults.length === 0) {
+          const files = [...new Set(leftOut.filter((fault) => exercised(ran, fault)).map(({ file }) => file))];
+          return only(files.length === 0 ? record(test, 'not decided', 'no-fault') : { ...record(test, 'not decided', 'files-left-out'), leftOut: files });
+        }
+        const made: TriedTest['faults'] = [];
+        const ends = (result: TriedTest): Tried => ({ test, result, faults });
+        for (const fault of faults) {
+          if (made.length >= setting.faultsPerTest) break;
+          const run = await withFault(test, fault);
+          if ('stopped' in run) {
+            if (run.stopped === 'not-prepared') return ends(record(test, 'not decided', 'not-prepared', made));
+            break;
+          }
+          made.push({ ...recorded(fault), ended: run.ended });
+          if (run.ended === 'assertion') return ends(record(test, 'shown', undefined, made));
+        }
+        if (made.length < faults.length) return ends(record(test, 'not decided', 'limit', made));
+        return ends(made.some(({ ended }) => ended === 'passed') ? record(test, 'survived', undefined, made) : record(test, 'not decided', 'no-verdict', made));
+      };
+
+      const tried: Tried[] = [];
       for (const test of created) {
-        if (unnamed(test)) tried.push(record(test, 'not decided', 'computed-name'));
-        else if (limit.signal.aborted) tried.push(record(test, 'not decided', 'limit'));
-        else if (!prepared || spoiled) tried.push(record(test, 'not decided', 'not-prepared'));
+        const skipped = (reason: Reason) => ({ test, result: record(test, 'not decided', reason), faults: [] });
+        if (unnamed(test)) tried.push(skipped('computed-name'));
+        else if (limit.signal.aborted) tried.push(skipped('limit'));
+        else if (!prepared || spoiled) tried.push(skipped('not-prepared'));
         else tried.push(await tryOne(test));
       }
-      return finished(tried);
+
+      // Whether a line belongs to a test that survived can rest on a test that stopped at a fault on another line.
+      // The faults that left the survivor passing are therefore tried on the shown tests that exercise them.
+      const results = tried.map(({ result }) => result);
+      const keyOf = (fault: RecordedFault) => JSON.stringify(recorded(fault));
+      const shown = tried.filter(({ result }) => result.outcome === 'shown');
+      const onLine = (one: RecordedFault, other: RecordedFault) => one.file === other.file && one.line === other.line;
+
+      /** Tries the fault on a shown test, unless it was tried on it. Says why when it cannot be. */
+      const settle = async ({ test, result }: Tried, fault: PossibleFault): Promise<'limit' | 'not-prepared' | null> => {
+        if (result.faults.some((each) => keyOf(each) === keyOf(fault))) return null;
+        if (result.faults.length >= setting.faultsPerTest) return 'limit';
+        const run = await withFault(test, fault);
+        if ('stopped' in run) return run.stopped;
+        result.faults.push({ ...recorded(fault), ended: run.ended });
+        return null;
+      };
+
+      /** For each line a survivor was left passing on, what kept the runs on the other tests from being made. */
+      const unsettled = async (survivor: Tried) => {
+        const passing = survivor.result.faults.filter(({ ended }) => ended === 'passed');
+        const lines: { place: RecordedFault; own: 'limit' | 'not-prepared' | null; other: 'limit' | 'not-prepared' | null }[] = [];
+        for (const place of passing.filter((fault, index) => passing.findIndex((each) => onLine(each, fault)) === index)) {
+          const line: (typeof lines)[number] = { place, own: null, other: null };
+          lines.push(line);
+          const faults = survivor.faults.filter((fault) => passing.some((each) => keyOf(each) === keyOf(fault) && onLine(each, place)));
+          const sharing = shown.filter(({ result }) => sharesCriterion(result, survivor.result));
+          const others = shown.filter(({ result }) => result.criteria.length > 0 && !sharesCriterion(result, survivor.result));
+          const found = (among: Tried[]) => among.some(({ result }) => foundOn(result, place));
+          // Without a test of another criterion that runs the line, the line belongs to the survivor whatever else is found.
+          if (found(sharing) || !others.some((each) => each.faults.some((fault) => onLine(fault, place)))) continue;
+          for (const [among, which] of [[sharing, 'own'], [others, 'other']] as const) {
+            for (const each of among) {
+              for (const fault of faults) {
+                if (found(among)) break;
+                if (each.faults.some((one) => keyOf(one) === keyOf(fault))) line[which] = (await settle(each, fault)) ?? line[which];
+              }
+            }
+            if (which === 'own' && found(sharing)) break;
+          }
+        }
+        return lines;
+      };
+
+      const survivors = [];
+      for (const each of tried) {
+        if (each.result.outcome === 'survived' && each.result.criteria.length > 0) survivors.push({ survivor: each, lines: await unsettled(each) });
+      }
+      // Decided after every run, because a run made for one survivor can answer the question for another.
+      for (const { survivor: { result }, lines } of survivors) {
+        let belongs = false;
+        let unknown: 'limit' | 'not-prepared' | null = null;
+        for (const { place, own, other } of lines) {
+          const mine = lineBelongs(result, place, results);
+          const shared = results.some((each) => sharesCriterion(each, result) && foundOn(each, place));
+          const missing = shared ? null : (own ?? (mine ? other : null));
+          if (missing !== null) unknown = missing;
+          else if (mine) belongs = true;
+        }
+        if (!belongs) Object.assign(result, { outcome: 'not decided', reason: unknown ?? 'other-criteria' });
+      }
+      return finished(results);
     } finally {
       stopCounting();
       try {
