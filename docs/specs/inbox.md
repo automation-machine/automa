@@ -10,7 +10,7 @@ Given a person or a program that gives a kind, which is idea, task, issue or lea
 
 ### INBOX-002: An item that is not in order does not enter the inbox
 
-Given an item with another kind than the four, without a text, or that says it repeats a suggestion or an item no log holds, when it is put in, then the command says what is wrong and does not end with 0, and the inbox lists no such item.
+Given an item with another kind than the four, without a text, or that says it repeats an item no log holds, when it is put in, then the command says what is wrong and does not end with 0, and the inbox lists no such item. A suggestion can be named as what an item repeats.
 
 ### INBOX-003: The remarks of an integrated change come in by themselves
 
@@ -24,13 +24,13 @@ Given an integrated change whose result was accepted while its reviews still rep
 
 Given an integrated run that followed a version of the change flow below 17, when the inbox is listed, then no remark and no fault of that run is an item.
 
-### INBOX-006: The suggestions that are not decided are items
+### INBOX-006: The suggestions of the workers are items
 
-Given suggestions in the logs, in the groups that SUGGEST-012 gives, when the inbox is listed, then each group that no judge has accepted or rejected is there once as an item of the kind suggestion, under the name the list of suggestions gives it, with its title, its text, and the run, the flow and the role it came from. One that waits for a judge is shown as waiting, with the run, and any other with the command that asks a judge about it. A group that was accepted or rejected is not listed. It does not matter whether the run it came from was integrated or has ended, or which version of its flow it followed.
+Given a run in which a worker made suggestions, when the inbox is listed, then each of them is an item of the kind suggestion, with its title, its text, and the run, the flow and the role it came from. It does not matter whether the run was integrated or has ended, or which version of its flow it followed.
 
 ### INBOX-007: One command lists what is open, oldest first
 
-Given open items of several kinds, when the inbox is listed, then all of them are in one list, ordered by when they came in, each with a name that no other item has, its kind, where it came from and its text. A remark or a fault came in when its change was integrated, a suggestion when the result that holds it was recorded, and a group when its earliest item did.
+Given open items of several kinds, when the inbox is listed, then all of them are in one list, ordered by when they came in, each with a name that no other item has, its kind, where it came from and its text. A group that waits for a judge is shown as waiting, with the run, and any other with the command that asks a judge about it. A remark or a fault came in when its change was integrated, a suggestion when the result that holds it was recorded, and a group when its earliest item did.
 
 ### INBOX-008: The list is computed from the logs and records nothing
 
@@ -38,20 +38,56 @@ Given the logs of a repository, when the inbox is listed, then no file is writte
 
 ### INBOX-009: A log that cannot be read does not hide the other items
 
-Given logs of which one cannot be read, when the inbox is listed, then that log is named and the items of the other logs are listed.
+Given logs of which one cannot be read, when the inbox is listed, then that log is named and the items of the other logs are listed. A judge who is asked about an item is told of such a log as a risk, because it may hold an earlier decision.
 
-### INBOX-010: Items other than suggestions that say the same are one group
+### INBOX-010: Items that say the same are one group
 
-Given an item other than a suggestion for which whoever made it named one or more earlier such items as what it repeats, when the inbox is listed, then they are one group, listed once under the name of the earliest, with how often it was made. The items may be of different kinds, and an item that repeats items of two groups joins the two. A name in a log that none of the logs at hand holds is passed over.
+Given an item of any kind for which whoever made it named one or more earlier items as what it repeats, when the inbox is listed, then they are one group, listed once under the name of the earliest, with how often it was made. The items may be of different kinds, suggestions among them, and an item that repeats items of two groups joins the two. A name in a log that none of the logs at hand holds is passed over.
 
-### INBOX-011: A review can say which open items a finding repeats
+### INBOX-011: A review can say which items a finding repeats
 
-Given a review task of the change flow and open items other than suggestions, when the task is given out, then the reviewer is given each group of them with its name, its kind and its text, and is asked to report what it sees all the same and to name the items that a finding repeats. An answer in which a finding names an item the task did not list is not a valid result.
+Given a review task of the change flow and items other than suggestions in the inbox, when the task is given out, then the reviewer is given each group that holds such an item, with its name, the kind and the text of its earliest item, and whether it is open, was taken up or was dropped. The reviewer is asked to report what it sees all the same and to name the items that a finding repeats. An answer in which a finding names an item the task did not list is not a valid result.
 
-### INBOX-012: An item that was put in accepts no candidate
+### INBOX-012: A run of the inbox accepts no candidate
 
-Given a candidate whose only logs are of items that were put in, when the integration check runs, then the candidate may not be integrated, and none of these logs is reported as a problem of the candidate.
+Given a candidate whose only logs are of items that were put in or decided, or of the earlier suggestion flow, when the integration check runs, then the candidate may not be integrated, and none of these logs is reported as a problem of the candidate.
 
-### INBOX-013: The text of an item cannot pass for a line of the runtime
+### INBOX-013: What another wrote cannot pass for a line of the runtime
 
-Given an item whose text has lines that look like those the runtime writes, such as the name of another item or a command, when the inbox is printed, then every line of that text has a mark in front that no line of the runtime has. A title, a file or the name of who put it in is printed on one line, also when a log holds it on several.
+Given an item or a reason whose text has lines that look like those the runtime writes, such as the name of another item, a command, a recommendation or a decision, when the inbox or a request about an item is printed, then every line of that text has a mark in front that no line of the runtime has. A title, a file or a name is printed on one line, also when a log holds it on several.
+
+### INBOX-014: A judge is given every item of the group in full
+
+Given a group of items of any kinds, a suggestion among them or not, when a judge is asked about any of them, then the request offers to take it up, to drop it or to put it off. It holds every item of the group with its kind, its title where it has one, its whole text and where it came from, and says how often it was made. It also holds each earlier answer about an item of the group, with who gave it and the reason. It does not name the worker that made an item.
+
+### INBOX-015: The policy of the inbox names who may decide, and the runtime recommends nothing
+
+Given a request about an item, when it is made, then it has no recommendation and waits for a judge of a kind that the policy of the inbox names. An answer from a kind of judge the policy does not name is refused, and the policy never decides an item itself.
+
+### INBOX-016: No item is decided without a valid policy on the base
+
+Given a base whose commit has no policy of the inbox, or one that names no judge, has an unknown setting or is not valid in another way, when a decision is started, then the run stops with a fault that says what is wrong, and no judge is asked. A policy that is only in the working tree does not count. When the base has a valid one, the log holds that policy and its version.
+
+### INBOX-017: An answer is recorded and counts for the whole group
+
+Given a judge who is asked about a group, when the answer is recorded, then the log holds the request the judge saw, the choice, who decided and the reason, and an answer without a reason is refused. A group that was taken up or dropped is no longer listed as open. A group that was put off is still listed as open, with who put it off last and why.
+
+### INBOX-018: Only an open group that waits for no judge can be decided
+
+Given an item whose group was taken up or dropped, or that another run waits to decide, when a decision of it is started, then the new run ends as stopped and says which run holds the decision, and no judge is asked. A run for a name that no log holds ends as stopped as well. For a group that was put off, a judge is asked again.
+
+### INBOX-019: Of several answers about a group, the earliest that takes it up or drops it counts
+
+Given logs that hold several answers which each cover every item of a group (INBOX-020), as after two branches are merged, when the inbox is listed, then the earliest answer that takes the group up or drops it counts, before any that puts it off and before a run that waits, whatever order the logs are read in. The list of what was decided shows each later answer that chose the other of the two, with who gave it and its run.
+
+### INBOX-020: A decision covers what the judge was given and what repeats it
+
+Given a group that was taken up or dropped, when a later item joins it by repeating an item the judge was given, directly or through other items, then the decision stands, no judge is asked again, and the list of what was decided says how many items joined since. When the group comes to hold an item that the judge was not given and that repeats none the judge was given, as when a new item joins the group to another one, then the whole group is open until an answer covers every item of it.
+
+### INBOX-021: The list can show what was decided, by whom and why
+
+Given groups that were taken up or dropped, when the list is asked for what was decided, then it shows each of them once under the name of its earliest item, with the kind and the text of that item, how often it was made, the choice, who decided and the reason. A group that is open is not in that list.
+
+### INBOX-022: The answers of the earlier suggestion flow still count
+
+Given the log of a run of the suggestion flow, which Automa no longer has, when the inbox is listed, then an answer that accepted counts as taken up and one that rejected as dropped, with who decided and the reason, for the suggestions that log says the judge was given. A run that can no longer be answered, because its flow was removed or has another version now, decides nothing and does not keep its items from being decided.
