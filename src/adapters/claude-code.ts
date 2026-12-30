@@ -22,7 +22,7 @@ export function claudeCode(options: ClaudeCodeOptions = {}): Harness {
     // The effort is recorded with the model, as OpenCode has it in the name of the model, so two reviews can be told
     // apart. Without a model Claude Code chooses, and the log says that no model is known.
     identity: { name: options.name ?? 'claude-code', harness: 'claude-code', model: options.model === undefined ? null : options.effort === undefined ? options.model : `${options.model}#${options.effort}` },
-    async run({ prompt, form, directory, root, write, signal, report }) {
+    async run({ prompt, form, directory, write, signal, report }) {
       const args = [
         '--print',
         '--output-format', 'json',
@@ -39,7 +39,7 @@ export function claudeCode(options: ClaudeCodeOptions = {}): Harness {
         ...(options.effort === undefined ? [] : ['--effort', options.effort]),
         ...(form === null ? [] : ['--json-schema', JSON.stringify(withoutDialect(form))]),
       ];
-      const { code, stdout, stderr } = await runProgram([...command, ...args], { cwd: directory, input: prompt, signal, ...(write ? { attempt: root } : {}) });
+      const { code, stdout, stderr } = await runProgram([...command, ...args], { cwd: directory, input: prompt, signal });
       let output: Record<string, unknown>;
       try {
         output = JSON.parse(stdout);

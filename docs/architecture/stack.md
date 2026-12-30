@@ -54,7 +54,7 @@ A tool is a program that must be installed where Automa runs.
 | `claude` | Claude Code, as an agent in a worker role. Needed only when a role is given to it | The Claude Code adapter |
 | `opencode` | OpenCode, as an agent in a worker role. Needed only when a role is given to it | The OpenCode adapter |
 | `gh` | The GitHub command line, for publishing an approval as a comment on a pull request. Needed only when a policy publishes to GitHub | The GitHub adapter |
-| `powershell.exe` and `taskkill` on Windows, `ps` and `sysctl` on macOS | Finding and stopping the processes of a check or of an earlier attempt of a worker that writes. They come with the system. Linux needs none, because the runtime reads `/proc` | Runtime |
+| `taskkill` on Windows | Stopping a check that ran out of time, with everything it started. It comes with the system | Runtime |
 
 ## Development dependencies
 

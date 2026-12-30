@@ -155,7 +155,7 @@ The state of a run is what its log replays to. The only way to change it is to r
 A run can stop at any moment. It is taken up by replaying its log, and the runtime then performs again what the state it stopped in asks for.
 
 - **Work inside the repository is done again.** A review is asked for again and the checks are run again; neither changes anything.
-- **A worker that writes goes on from its unfinished work.** It is given the task again, with the files the interrupted attempt left, after the runtime has ended the process of that attempt ([unfinished work](change-flow.md#unfinished-work)).
+- **A worker that writes goes on from its unfinished work.** It is given the task again, with the files the interrupted attempt left, in a new directory ([unfinished work](change-flow.md#unfinished-work)).
 - **A control point still waits.** The decision request is rebuilt from the log and is the same as before.
 - **An action at the host is not repeated.** Every step of every run has a key, made from the identifier of the run and the place of the step in its log. Before the runtime publishes, it asks the host for that key. If the host already holds the publication, from an attempt that stopped before it was recorded, the runtime records it as found and publishes nothing ([DR-0016: An action outside the repository has a key the host is asked for](decisions/DR-0016-an-action-outside-the-repository-has-a-key-the-host-is-asked-for.md)).
 - **A failure of the host is a fault.** The run stops with the error and stays in its state, and it publishes when it is taken up.
@@ -220,7 +220,6 @@ A simulated worker returns what a script says, turn by turn. The tests use it to
 | `src/runtime/workspace.ts` | A worker that reads a candidate through an agent harness |
 | `src/runtime/suggestions.ts` | The suggestions a worker gives with a result, finding them across the logs, and reading one for a judge |
 | `src/runtime/writing.ts` | A worker that writes through an agent harness, and the commit the runtime makes of its changes |
-| `src/runtime/processes.ts` | Recording the process of a worker that writes, and ending it before a later attempt reads its files |
 | `src/adapters/` | The adapters for Claude Code, OpenCode and GitHub |
 | `src/runtime/runs.ts` | Where the logs are kept, and the content of a candidate |
 | `src/runtime/superseded.ts` | Which waiting reviews a later run has decided |
