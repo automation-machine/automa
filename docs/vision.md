@@ -55,7 +55,7 @@ Agents are expected to take over more of the judge role over time, and they need
 - **The project chooses its judges.** The project decides who may judge at each control point, and the record is the same whoever judges.
 - **Workers can be replaced.** Automa does not depend on one agent harness or one model.
 - **It runs where the work is.** The same flow runs on a developer's computer, in the cloud and in GitHub Actions.
-- **A project can define its own flows.** Automa ships flows for common ways of working, including spec-driven development with change proposals. A project can change a shipped flow to fit a different task, or write its own.
+- **A project can define its own flows.** Automa ships flows for common ways of working, including spec-driven development with change proposals. A project fits a shipped flow to its way of working through the settings the flow declares, and the runtime applies them. For anything else it writes a flow of its own.
 
 ## Whom it serves
 
@@ -109,5 +109,4 @@ The runtime can enforce the first two. The third needs a judge and can still be 
 - Where is a refusal enforced when an agent has the same file permissions as the runtime? [DR-0009: A refusal is enforced where work is integrated](decisions/DR-0009-a-refusal-is-enforced-where-work-is-integrated.md) proposes an answer.
 - How can a project assess whether an automated reviewer is sufficiently independent of the agent that produced the work?
 - When is a judge agent good enough to take over a control point, and how is that measured? Agreement with the decisions people made is a start, but it is dominated by easy cases and by a recommendation that both judges read.
-- How far may a project change a shipped flow before it is a flow of its own?
 - As a repository grows, how can agents find enough context to avoid missing an important dependency?
