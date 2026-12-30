@@ -60,11 +60,12 @@ export type TestRecord = z.infer<typeof testRecord>;
 export type Change = { id: string; change: 'reworded' | 'retired'; behavior?: (typeof BEHAVIOR)[number] };
 
 /** The criteria a plan rewords and retires. The plan can come from a log that is being checked, so it is read as data. */
-export function changesOf(plan: { rewords?: unknown; retires?: unknown } | null): Change[] {
+export function changesOf(plan: object | null): Change[] {
   const list = (value: unknown): any[] => (Array.isArray(value) ? value : []);
+  const { rewords, retires } = (plan ?? {}) as { rewords?: unknown; retires?: unknown };
   return [
-    ...list(plan?.rewords).map((each): Change => ({ id: String(each?.id), change: 'reworded', behavior: each?.behavior === 'changes' ? 'changes' : 'text only' })),
-    ...list(plan?.retires).map((each): Change => ({ id: String(each?.id), change: 'retired' })),
+    ...list(rewords).map((each): Change => ({ id: String(each?.id), change: 'reworded', behavior: each?.behavior === 'changes' ? 'changes' : 'text only' })),
+    ...list(retires).map((each): Change => ({ id: String(each?.id), change: 'retired' })),
   ];
 }
 
