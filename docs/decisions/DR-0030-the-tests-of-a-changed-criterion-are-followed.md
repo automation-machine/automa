@@ -1,9 +1,9 @@
 ---
-status: proposed
+status: accepted
 ---
 # DR-0030: The tests of a changed criterion are followed
 
-Proposed on December 30, 2026, with the change that built it.
+Proposed on December 30, 2026, with the change that built it, and accepted by an Automa maintainer the same day.
 
 ## Context
 
