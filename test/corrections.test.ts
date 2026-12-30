@@ -89,7 +89,7 @@ test('CHANGE-065: the verdict is asked for again when a file or a test of it was
 });
 
 test('CHANGE-059: the verdict of a reworded criterion is kept or asked for again as that of an added one', async () => {
-  const reword = { id: 'EXPORT-001', title: 'Every invoice has a line', text: 'Each invoice of the month has one line.', reason: 'A line is what is promised.' };
+  const reword = { id: 'EXPORT-001', title: 'Every invoice has a line', text: 'Each invoice of the month has one line.', behavior: 'text only', reason: 'A line is what is promised.' };
   const judged =
     (findings: { severity: string; file: string; text: string }[]) =>
     (task: WorkerTask) => {

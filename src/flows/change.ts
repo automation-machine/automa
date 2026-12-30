@@ -16,6 +16,8 @@ import {
   plannedCriterion, refersOf, retirement, rewording, rolesEffect, SETUP, specEffect, specWritten, verifyEffect, workDiscarded, workersFound, workVerified,
 } from '../runtime/change.ts';
 import type { ListedSpec } from '../runtime/change.ts';
+import { BEHAVIOR_UNTESTED, changesOf, droppedRisks } from '../runtime/changed-tests.ts';
+import type { NamingTests, TestRecord } from '../runtime/changed-tests.ts';
 import { checksEffect, checksFinished, fullOutputs, hasFailed, reportingCheck, withoutOutputs } from '../runtime/checks.ts';
 import { faultsEffect, faultsFinished, faultsSetting, lineBelongs, REASONS } from '../runtime/mutation.ts';
 import type { TriedTest } from '../runtime/mutation.ts';
@@ -236,7 +238,11 @@ type Context = {
   specs: ListedSpec[];
   plan: Plan | null;
   /** What the plan names, written out. A base that moved can replace a text, or say that it is missing. */
-  checked: Omit<z.infer<typeof planChecked>, 'problems' | 'base'> | NonNullable<z.infer<typeof baseMoved>['texts']> | null;
+  checked: Pick<z.infer<typeof planChecked>, 'goal' | 'referred'> | NonNullable<z.infer<typeof baseMoved>['texts']> | null;
+  /** The tests of the base that name the criteria the plan rewords and retires, as they were when it was checked. */
+  baseTests: NamingTests;
+  /** What became of those tests in the candidate that was verified last, whether or not it held. */
+  record: TestRecord | null;
   /** The earlier reviews and acceptance, while they count for a candidate that was brought up to date. */
   carry: Carry | null;
   /** What the next attempt at a plan or at the work has to correct. */
@@ -362,10 +368,22 @@ function changedOf(context: Context) {
     return found?.title === undefined ? { missing: true as const } : { title: found.title, text: found.text };
   };
   const changed = [
-    ...(context.plan?.rewords ?? []).map(({ id, title, text, reason }) => ({ id, old: old(id), new: { title, text }, reason })),
+    ...(context.plan?.rewords ?? []).map(({ id, title, text, behavior, reason }) => ({ id, old: old(id), new: { title, text }, behavior, reason })),
     ...(context.plan?.retires ?? []).map(({ id, reason }) => ({ id, old: old(id), retired: true as const, reason })),
   ];
   return changed.length > 0 ? { changed } : {};
+}
+
+/** Under `testsOfChanged`, the tests of the criteria the plan rewords and retires. A plan that only adds gives no such key. */
+const testsOfChanged = (tests: NamingTests | TestRecord) => (tests.length > 0 ? { testsOfChanged: tests } : {});
+
+/** Why a run stops on tests that still do not follow the criteria. */
+function linkStop(event: Event): string {
+  const problems = event.type === 'work.verified' ? event.linkProblems : [];
+  const unchanged = problems.filter((problem) => problem.includes(BEHAVIOR_UNTESTED));
+  return unchanged.length === 0
+    ? 'A new criterion still has no test that names it, and the rounds the policy allows are used.'
+    : ['The tests still do not follow the criteria, and the rounds the policy allows are used.', ...problems].join('\n');
 }
 
 /** The criteria that need a test and a verdict: those the plan adds and those it rewords. */
@@ -454,7 +472,20 @@ function reviewTask(context: Context): Task {
     tried === null
       ? []
       : ['Under controlledFaults in the inputs is each test the change creates or alters, with whether a fault in the code made it fail on an assertion, or why that was not decided, and each fault that was tried on it.'];
-  const objective = [...(correction === null ? whole : part), ...asksFor, ...shownBy, ...faulted, report, suggest].join(' ');
+  const record = context.verified?.tests ?? [];
+  const followed =
+    record.length === 0
+      ? []
+      : [
+          'Under testsOfChanged in the inputs is, for each criterion the plan rewords or retires, every test of the base that names it with what became of it in the candidate, and the tests that name it and stand for none of the base.',
+          ...(kind === 'plan'
+            ? [
+                'Hold each kept or moved test of a reworded criterion against its new text, and do not give a verdict of shown because such a test passes when the test does not show the new text.',
+                'Report a fault when a test that was removed or no longer names its criterion showed behavior that an accepted criterion still promises and no remaining test shows.',
+              ]
+            : []),
+        ];
+  const objective = [...(correction === null ? whole : part), ...asksFor, ...shownBy, ...followed, ...faulted, report, suggest].join(' ');
   const candidate = context.verified?.candidate ?? '';
   const earlier = earlierFor(context, kind).map(({ file, line, text, answered: notCorrected }, index) => ({
     fault: faultName(index),
@@ -484,6 +515,7 @@ function reviewTask(context: Context): Task {
           }),
       plan: context.plan,
       ...changedOf(context),
+      ...testsOfChanged(record),
       goal: context.checked?.goal ?? null,
       referred: context.checked?.referred ?? [],
       // A review of a correction is given the commits and the files since the candidate that was reviewed.
@@ -544,6 +576,7 @@ function planRequest(context: Context): DecisionRequest {
       request: context.input.request,
       plan,
       ...changedOf(context),
+      ...testsOfChanged(context.baseTests),
       goal: checked?.goal ?? (hasGoals ? 'The plan names none.' : 'The project has no goals, so there was nothing to hold the plan against.'),
       // A judge knows only what the request says, so the texts the plan is held against are written out.
       vision: context.vision ?? 'The project has no vision.',
@@ -581,6 +614,7 @@ function acceptanceRequest(context: Context): DecisionRequest {
     ...(faults.length > 0 ? [`${several ? 'The reviews report' : 'The review reports'} ${faults.length} ${faults.length === 1 ? 'fault' : 'faults'} that the rounds of work did not correct.`] : []),
     ...context.repeated.map((fault) => `The worker could not correct this fault: ${writtenFault(fault)}`),
     ...unverified.map(({ id }) => `The plan review could not verify ${id}, so it is not shown that the criterion holds.`),
+    ...droppedRisks(verified?.tests ?? []),
     ...undecided(triedFor(context)?.tests ?? []),
     ...reserved,
   ];
@@ -640,6 +674,7 @@ function acceptanceRequest(context: Context): DecisionRequest {
     evidence: {
       plan: context.plan,
       ...changedOf(context),
+      ...testsOfChanged(verified?.tests ?? []),
       // What the plan names is written out, as it was for the judge of the plan.
       goal: context.checked?.goal ?? (context.goals.length > 0 ? 'The plan names none.' : 'The project has no goals, so there was nothing to hold the plan against.'),
       referred: context.checked?.referred ?? [],
@@ -775,6 +810,8 @@ const machine = setup({
       const { repeated } = parted(context, event);
       return { given: repeated, changed: [], repeated, judgeReason: null };
     }),
+    // Work that goes back keeps what became of the tests, for the implementer.
+    keepRecord: assign(({ event }) => (event.type === 'work.verified' ? { record: event.tests } : {})),
     keepReview: assign(({ context, event }) => ({ reviews: returnedWith(context, event), reviewFeedback: [] })),
     stopWith: assign((_, reason: string) => ({ outcome: 'stopped' as const, reason })),
   },
@@ -812,10 +849,10 @@ const machine = setup({
   },
 }).createMachine({
   id: 'change',
-  version: '14',
+  version: '15',
   description: 'Takes a change from a request to an integrated result.',
   context: ({ input }) => ({
-    input, base: '', branch: '', policy: unread, policyVersion: '', goals: [], vision: null, strategy: null, specs: [], plan: null, checked: null,
+    input, base: '', branch: '', policy: unread, policyVersion: '', goals: [], vision: null, strategy: null, specs: [], plan: null, checked: null, baseTests: [], record: null,
     carry: null, feedback: [], reasons: [], from: '', verified: null, checks: null, tried: null, reviews: {}, reviewFeedback: [], implementedBy: null, plans: 0, failedRounds: 0, faultRounds: 0, given: [], changed: [], previous: null, judgeReason: null, repeated: [], outcome: 'stopped', reason: '',
   }),
   initial: 'recording',
@@ -849,7 +886,7 @@ const machine = setup({
         params: ({ context }): Task => ({
           role: 'planner',
           objective: [
-            'Propose a plan for the change that is requested. Read the vision, the goals, the strategy and the decisions of the project first. Under specs is a list of the existing specs, each with its file, title, purpose, prefix and highest acceptance ID, and what is wrong with it when it cannot be read in full. Choose the spec, the prefix and the number of each criterion from that list, and read a spec whose behavior the change touches. Name the goal the change serves, or say that it serves none. State what the change shall do as acceptance criteria, each one behavior that can hold or fail on its own. Every criterion must be unique among the new and the accepted ones: two cases with the same outcome are one criterion, what follows from other criteria gets none, and a criterion that speaks of the same situation as an existing one rewords or retires that one. Put new criteria under criteria, an existing one with its new title and text and the reason under rewords, and one that no longer holds with the reason under retires. Each of the three may be empty, but not all of them. Name the criteria and decision records you build on. When there was a real choice, give the alternatives with what speaks for and against each.',
+            'Propose a plan for the change that is requested. Read the vision, the goals, the strategy and the decisions of the project first. Under specs is a list of the existing specs, each with its file, title, purpose, prefix and highest acceptance ID, and what is wrong with it when it cannot be read in full. Choose the spec, the prefix and the number of each criterion from that list, and read a spec whose behavior the change touches. Name the goal the change serves, or say that it serves none. State what the change shall do as acceptance criteria, each one behavior that can hold or fail on its own. Every criterion must be unique among the new and the accepted ones: two cases with the same outcome are one criterion, what follows from other criteria gets none, and a criterion that speaks of the same situation as an existing one rewords or retires that one. Put new criteria under criteria, an existing one with its new title and text and the reason under rewords, saying under behavior whether the behavior changes or only the text is corrected, and one that no longer holds with the reason under retires. Each of the three may be empty, but not all of them. Name the criteria and decision records you build on. When there was a real choice, give the alternatives with what speaks for and against each.',
             ...(context.reasons.length > 0 ? ['A judge asked for another plan. Under previous is the plan you proposed last, and under reasons is why judges asked for another, oldest first. Change what the reasons ask for and keep the rest.'] : []),
             'Under suggestions, say what would have made this planning go better; a suggestion is about the process and not about the change.',
           ].join(' '),
@@ -905,6 +942,7 @@ const machine = setup({
           criteria: context.plan?.criteria ?? [],
           rewords: context.plan?.rewords ?? [],
           retires: context.plan?.retires ?? [],
+          tests: context.policy.tests,
         }),
       },
       on: {
@@ -913,7 +951,7 @@ const machine = setup({
             guard: 'planHolds',
             target: 'approving',
             description: 'in order',
-            actions: assign(({ event }) => (event.type === 'plan.checked' ? { checked: { goal: event.goal, referred: event.referred }, feedback: [] } : {})),
+            actions: assign(({ event }) => (event.type === 'plan.checked' ? { checked: { goal: event.goal, referred: event.referred }, baseTests: event.tests, feedback: [] } : {})),
           },
           {
             guard: 'plansLeft',
@@ -965,8 +1003,15 @@ const machine = setup({
         type: 'task',
         params: ({ context }): Task => ({
           role: 'implementer',
-          objective:
-            'Implement the approved plan. The specs already hold its acceptance criteria, and under changed is each one it rewords or retires, with its old text. Write the code and a test for each new and each reworded criterion; the name of the test contains the acceptance ID. No test may name a retired criterion. Update the documentation the change affects. Under suggestions, say what would have made this work go better; a suggestion is about the process and not about the change.',
+          objective: [
+            'Implement the approved plan. The specs already hold its acceptance criteria, and under changed is each one it rewords or retires, with its old text. Write the code and a test for each new and each reworded criterion; the name of the test contains the acceptance ID. No test may name a retired criterion.',
+            ...(changesOf(context.plan).length === 0
+              ? []
+              : [
+                  'Under testsOfChanged are the tests that name a criterion the plan rewords or retires, or, after a verification, what became of each of them. A reworded criterion whose behavior changes needs a test that names it and whose text, apart from its name, no test of the base has; a new name alone is not enough.',
+                ]),
+            'Update the documentation the change affects. Under suggestions, say what would have made this work go better; a suggestion is about the process and not about the change.',
+          ].join(' '),
           inputs: {
             from: context.from,
             branch: context.branch,
@@ -974,6 +1019,7 @@ const machine = setup({
             protected: ['docs/specs/**', ...(context.plan?.setup === true ? [] : [...SETUP, ...context.policy.setup])],
             plan: context.plan,
             ...changedOf(context),
+            ...testsOfChanged(context.record ?? context.baseTests),
             goal: context.checked?.goal ?? null,
             referred: context.checked?.referred ?? [],
             correct: context.feedback,
@@ -1000,13 +1046,14 @@ const machine = setup({
       },
     },
     verifying: {
-      description: 'verifies the specs of the candidate, that every new and reworded criterion has a test that names it, and that no test names a retired one, and finds what a correction changed',
+      description: 'verifies the specs of the candidate, that every new and reworded criterion has a test that names it, that changed behavior has a test the base did not have, and that no test names a retired one, records what became of the tests of the reworded and retired ones, and finds what a correction changed',
       entry: {
         type: 'verify',
         params: ({ context }) => ({
           base: context.base,
           candidate: context.from,
           needTest: promisedBy(context.plan),
+          changes: changesOf(context.plan),
           tests: context.policy.tests,
           testBasis: context.policy.testBasis,
           setup: [...SETUP, ...context.policy.setup],
@@ -1027,12 +1074,17 @@ const machine = setup({
             description: 'in order',
             actions: assign(({ event }) => {
               if (event.type !== 'work.verified') return {};
-              return { verified: ownFields(event), checks: null, reviews: {}, reviewFeedback: [] };
+              return { verified: ownFields(event), record: event.tests, checks: null, reviews: {}, reviewFeedback: [] };
             }),
           },
           { guard: 'specsBroken', ...stop('The specs of the candidate do not hold, and a worker may not change a spec.'), description: 'the specs do not hold' },
-          { ...again, description: 'a criterion without a test, failed rounds left' },
-          { ...stop('A new criterion still has no test that names it, and the rounds the policy allows are used.'), description: 'a criterion without a test, limit of failed rounds reached' },
+          {
+            guard: 'failedRoundsLeft',
+            target: 'implementing',
+            actions: ['nextFailedRound', 'keepRecord'],
+            description: 'a criterion without a test, failed rounds left',
+          },
+          { target: 'discarding', actions: { type: 'stopWith', params: ({ event }) => linkStop(event) }, description: 'a criterion without a test, limit of failed rounds reached' },
         ],
       },
     },

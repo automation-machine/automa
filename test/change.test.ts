@@ -1208,7 +1208,7 @@ function editable(options: Parameters<typeof changeScene>[0] = {}) {
   return scene;
 }
 
-const reword = { id: 'EXPORT-001', title: 'Every invoice has a line', text: 'Each invoice of the month has one line.', reason: 'A line is what is promised.' };
+const reword = { id: 'EXPORT-001', title: 'Every invoice has a line', text: 'Each invoice of the month has one line.', behavior: 'text only', reason: 'A line is what is promised.' };
 const retire = { id: 'EXPORT-002', reason: 'No tool reads the header.' };
 const added = { ...plan().criteria[0]!, id: 'EXPORT-004' };
 const edit = (over: Record<string, unknown> = {}) => plan({ criteria: [added], rewords: [reword], retires: [retire], ...over });
@@ -1295,7 +1295,7 @@ test('CHANGE-005: a rewording whose text would not be read back as stated goes b
 test('CHANGE-057: the judges, the implementer and the reviewers are given the old and the new text with the reason', async () => {
   const scene = editable({ policy: { acceptance: { mode: 'ask', judges: ['person'] }, reviews: [{ kind: 'plan', role: 'reviewer' }, { kind: 'code', role: 'code-reviewer' }] } });
   const changed = [
-    { id: 'EXPORT-001', old: { title: 'Every invoice of the month is in the file', text: 'It holds.' }, new: { title: reword.title, text: reword.text }, reason: reword.reason },
+    { id: 'EXPORT-001', old: { title: 'Every invoice of the month is in the file', text: 'It holds.' }, new: { title: reword.title, text: reword.text }, behavior: reword.behavior, reason: reword.reason },
     { id: 'EXPORT-002', old: { title: 'The file has a header line', text: 'The first line names the columns.' }, retired: true, reason: retire.reason },
   ];
   await scene.steps({ planner: [edit()] });

@@ -42,7 +42,7 @@ export const plan = (over: Record<string, unknown> = {}) => ({
   summary: 'A month without invoices gives an empty file.',
   goal: 'fast-month-end',
   criteria: [{ spec: 'export.md', capability: null, purpose: null, id: 'EXPORT-002', title: 'A month without invoices gives an empty file', text: 'Given a month without invoices, when it is exported, then the file has no lines.' }],
-  rewords: [] as { id: string; title: string; text: string; reason: string }[],
+  rewords: [] as { id: string; title: string; text: string; behavior: 'changes' | 'text only'; reason: string }[],
   retires: [] as { id: string; reason: string }[],
   refers: ['EXPORT-001'],
   setup: false,

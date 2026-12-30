@@ -210,7 +210,7 @@ test('EVIDENCE-002: a run that stops on a criterion the report does not show say
 });
 
 test('EVIDENCE-002: a reworded criterion whose test did not pass sends the work back, and its tests are recorded', async () => {
-  const reword = { id: 'EXPORT-001', title: 'Every invoice has a line', text: 'Each invoice of the month has one line.', reason: 'A line is what is promised.' };
+  const reword = { id: 'EXPORT-001', title: 'Every invoice has a line', text: 'Each invoice of the month has one line.', behavior: 'text only', reason: 'A line is what is promised.' };
   const reworded = plan({ criteria: [], rewords: [reword], refers: [] });
   // The plan adds no criterion, so no test may name a new one, as that of the good work does.
   const made = (cases: Case[]): Edit => (put) => {

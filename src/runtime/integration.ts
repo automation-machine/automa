@@ -8,7 +8,8 @@ import type { Flow } from '../kernel/flow.ts';
 import { checkRun } from '../kernel/integration.ts';
 import { parseLog } from '../kernel/log.ts';
 import type { FlowEvent, LogEntry } from '../kernel/log.ts';
-import { classify, correctionOf, movedFiles, refersOf, SETUP, testedAt, textsAt } from './change.ts';
+import { classify, correctionOf, judgeTests, movedFiles, refersOf, SETUP, testedAt, textsAt } from './change.ts';
+import { changesOf, namingAt } from './changed-tests.ts';
 import { COMMIT_HASH, git, resolveCommit } from './git.ts';
 import { createdTests, criteriaNamedIn, leftOutFaults, lineBelongs, possibleFaults, recorded } from './mutation.ts';
 import { changedFiles, commitsOf, contentOf, logFilesAt, removedFiles, RUNS_DIRECTORY } from './runs.ts';
@@ -119,6 +120,7 @@ function checkLog(
     };
     const verify = (event: FlowEvent): string[] => {
       if (event.type === 'plan.proposed') plan = event;
+      if (event.type === 'plan.checked') return verifyNaming(repository, event, { policy, base, plan });
       if (event.type === 'work.returned') updated = null;
       if (event.type === 'checks.finished') [checks, compared] = [event, false];
       if (event.type === 'faults.finished') [tried, held] = [event, false];
@@ -150,7 +152,10 @@ function checkLog(
       [checks, compared] = [null, false];
       [tried, held] = [null, false];
       // A log that names another base than its run recorded could make every comparison below come out empty.
-      return [...replaced, ...(event.base === base ? [...verifyWork(repository, event, policy), ...reviewed.verified(event, policy)] : ['the base is not the one the run recorded'])];
+      return [
+        ...replaced,
+        ...(event.base === base ? [...verifyWork(repository, event, policy), ...verifyTests(repository, event, { policy, plan }), ...reviewed.verified(event, policy)] : ['the base is not the one the run recorded']),
+      ];
     };
     // A log comes with the candidate and can say anything. A commit it names is given to Git, so one that is not
     // a full hash, and could be read as an option, ends the comparison before Git is asked.
@@ -256,6 +261,39 @@ function verifyFaults(repository: string, record: FlowEvent | null, run: { polic
     problems.push('the record of the controlled faults cannot be held to the repository');
   }
   return problems;
+}
+
+/** Compares the tests a checked plan lists for the criteria it rewords and retires with those of the base. */
+function verifyNaming(repository: string, event: FlowEvent, run: { policy: unknown; base: unknown; plan: FlowEvent | null }): string[] {
+  try {
+    const expected = namingAt(repository, String(run.base), patternsOf(run.policy, 'tests'), changesOf(run.plan));
+    return isDeepStrictEqual(event.tests, expected) ? [] : ['the tests of the base that name the reworded and retired criteria are not the ones recorded'];
+  } catch {
+    return ['the tests of the base cannot be read from the repository'];
+  }
+}
+
+/**
+ * Computes what became of the tests of the reworded and retired criteria, and what is wrong between the criteria and
+ * the tests. A log that says nothing is wrong where something is would have gone on with work that goes back.
+ */
+function verifyTests(repository: string, event: FlowEvent, run: { policy: unknown; plan: FlowEvent | null }): string[] {
+  const list = (value: unknown): any[] => (Array.isArray(value) ? value : []);
+  try {
+    const { record, linkProblems } = judgeTests(repository, {
+      base: String(event.base),
+      candidate: String(event.candidate),
+      needTest: [...list(run.plan?.criteria), ...list(run.plan?.rewords)].map((each) => String(each?.id)),
+      changes: changesOf(run.plan),
+      tests: patternsOf(run.policy, 'tests'),
+    });
+    return [
+      ...(isDeepStrictEqual(event.tests, record) ? [] : ['what became of the tests of the reworded and retired criteria is not what is recorded']),
+      ...(isDeepStrictEqual(event.linkProblems, linkProblems) ? [] : ['what is wrong between the criteria and the tests is not what is recorded']),
+    ];
+  } catch {
+    return ['the tests of the recorded commits cannot be read from the repository'];
+  }
 }
 
 /** Compares what a `candidate.recorded` event says about the repository with the repository. */

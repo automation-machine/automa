@@ -44,6 +44,10 @@ The check computes from the repository what an updated candidate holds: it has t
 
 When a candidate was reviewed and corrected, the change flow [reviews the correction](change-flow.md#a-review-of-a-correction) and keeps earlier verdicts whose files did not change. The check computes the same from the repository: which candidate was reviewed last, which files differ between it and the corrected one, and which verdicts of shown may be kept. It refuses a log that names another candidate or other files, or that keeps a verdict the repository does not support.
 
+### A change that rewords or retires criteria
+
+The check computes from the commits, the policy and the plan which tests of the base name these criteria and [what became of each](change-flow.md#what-becomes-of-the-tests), and what is wrong between the criteria and the tests of each verified candidate. It refuses a log that lacks a test or names another, that gives another outcome, place or old text, or that leaves out why work was sent back and so went on with it.
+
 ### A change whose policy names a test report
 
 Where the policy of a change names [a test report](change-flow.md#evidence-from-the-tests), the check holds the evidence the log records to the plan, the policy and the candidate. It refuses a log whose checks lack the evidence, name another candidate than the one that was verified, leave out a criterion the plan added or reworded or hold another, or show a criterion without a test or with one that did not pass. It also refuses one that shows a criterion no test file of the candidate names. The check runs no test, so it cannot tell whether a recorded outcome is what happened.

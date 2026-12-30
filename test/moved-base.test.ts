@@ -166,7 +166,7 @@ test('CHANGE-049: a review that runs again is given the texts of the new base, a
   }
 });
 
-const reword = { id: 'INVOICE-001', title: 'An invoice is numbered', text: 'Every invoice has its own number.', reason: 'It says what is meant.' };
+const reword = { id: 'INVOICE-001', title: 'An invoice is numbered', text: 'Every invoice has its own number.', behavior: 'text only', reason: 'It says what is meant.' };
 const rewordsInvoice = () => plan({ criteria: [], rewords: [reword], refers: [] });
 const invoiceWork = (put: (path: string, text: string) => void) => put('test/invoice.test.mjs', '// INVOICE-001\n');
 
@@ -187,7 +187,7 @@ test('CHANGE-057: after a moved base the old text is that of the new base, and t
 
   const old = { title: 'An invoice has a number', text: 'It holds.' };
   for (const given of [reviewTasks(scene)[1]?.inputs ?? {}, evidenceOf(scene)]) {
-    assert.deepEqual(given.changed, [{ id: 'INVOICE-001', old, new: { title: reword.title, text: reword.text }, reason: reword.reason }]);
+    assert.deepEqual(given.changed, [{ id: 'INVOICE-001', old, new: { title: reword.title, text: reword.text }, behavior: reword.behavior, reason: reword.reason }]);
     assert.deepEqual(given.referred, [{ id: 'INVOICE-001', ...old }]);
   }
   answerDecision(scene.run, ada('accept'));
@@ -210,7 +210,7 @@ test('CHANGE-057: an old text that the new base no longer has is given as missin
   await scene.steps({ reviewer: [fine] });
 
   for (const given of [reviewTasks(scene)[1]?.inputs ?? {}, evidenceOf(scene)]) {
-    assert.deepEqual(given.changed, [{ id: 'INVOICE-001', old: { missing: true }, new: { title: reword.title, text: reword.text }, reason: reword.reason }]);
+    assert.deepEqual(given.changed, [{ id: 'INVOICE-001', old: { missing: true }, new: { title: reword.title, text: reword.text }, behavior: reword.behavior, reason: reword.reason }]);
   }
 });
 

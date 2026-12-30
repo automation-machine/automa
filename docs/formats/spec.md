@@ -62,6 +62,6 @@ It reads the text of the test files. It does not know whether the test ran, or w
 
 `src/runtime/specs.ts` reads specs, compares those of a candidate with those of its base, and checks the link to tests. A test runs it on the specs in this repository. There is no command for it yet.
 
-[The change flow](../change-flow.md#what-a-plan-does-to-the-specs) adds, rewords and retires criteria as an approved plan says. It keeps a reworded criterion under its ID and in its place, and keeps the title and text of a retired one.
+[The change flow](../change-flow.md#what-a-plan-does-to-the-specs) adds, rewords and retires criteria as an approved plan says. It keeps a reworded criterion under its ID and in its place, and keeps the title and text of a retired one. It also [follows the tests](../change-flow.md#what-becomes-of-the-tests) that name a reworded or retired criterion.
 
 [The change flow](../change-flow.md) also reads the specs with it to give its planner a list of them: the file, title, purpose, prefix and highest acceptance ID of each, retired criteria included, and what is wrong with a spec that cannot be read in full.

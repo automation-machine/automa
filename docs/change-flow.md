@@ -51,14 +51,48 @@ The diagram shows the design. [The generated page of the flow](flows/change.md) 
 A spec says one thing about each situation. A plan therefore does three things to the specs, and each list may be empty, though not all three:
 
 - `criteria`: the criteria it adds, to a spec that exists or to a new one.
-- `rewords`: existing criteria, each with its ID, the new title, the new text and the reason.
+- `rewords`: existing criteria, each with its ID, the new title, the new text, the reason and, under `behavior`, whether the behavior `changes` or the rewording is `text only`.
 - `retires`: existing criteria that no longer hold, each with its ID and the reason.
 
 The planner is told that every criterion is unique among the new and the accepted ones: two cases with the same outcome are one criterion, what follows from other criteria gets none, and a criterion that speaks of the same situation as an existing one rewords or retires that one. A plan goes back before a judge is asked when an edit names a criterion the project does not have or one that is already retired, when two edits name the same criterion, when a rewording changes neither title nor text, and when its text would not be read back from the spec as stated.
 
-The judge of the plan, the judge of the result, the implementer and the reviewers are given each edit under `changed`: the old title and text beside the new ones or beside `retired`, with the reason. A plan that only adds criteria gives them no `changed`. The runtime writes the approved edits in the commit that holds the new criteria. A reworded criterion keeps its ID and its place, and a retired one keeps its title and text and is marked `(retired)` ([the format of a spec](formats/spec.md)). The reason stays in the log of the run and is not written into the spec.
+The judge of the plan, the judge of the result, the implementer and the reviewers are given each edit under `changed`: the old title and text beside the new ones or beside `retired`, with the reason and, for a rewording, `behavior`. A plan that only adds criteria gives them no `changed`. The runtime writes the approved edits in the commit that holds the new criteria. A reworded criterion keeps its ID and its place, and a retired one keeps its title and text and is marked `(retired)` ([the format of a spec](formats/spec.md)). The reason stays in the log of the run and is not written into the spec.
 
 A criterion that is reworded or retired is one the plan refers to, so [a moved base](#a-moved-base) that touches its spec repeats the reviews, and they are given the old text as the new base has it, or as missing. The tests follow in the same change: a reworded criterion needs a test that names it, as a new one does, and a test that still names a retired one sends the work back. Correcting such a test alters a test the base had, so a person accepts the result.
+
+## What becomes of the tests
+
+A reworded criterion can keep tests that were written for the old text, and a retired one can lose tests that also showed something else. The runtime therefore follows the tests of each criterion a plan rewords or retires, from the commits, the plan and the specs, without asking a worker ([DR-0030: The tests of a changed criterion are followed](decisions/DR-0030-the-tests-of-a-changed-criterion-are-followed.md)).
+
+**Which tests.** A test names a criterion by the acceptance ID in its own name or in that of a group around it. Tests are told apart one by one in JavaScript and TypeScript, with the scanner of [controlled faults](#controlled-faults). Where a test file holds the ID and no test in it names the criterion, as in other languages, the file stands for its tests. The judge of the plan and the implementer are given these tests of the base under `testsOfChanged`, each by file, line and name, or an empty list.
+
+**What became of each.** When the runtime verifies the work, it records under `tests` in `work.verified` one outcome for each test of the base:
+
+| Outcome | When |
+|---|---|
+| `kept` | The same file holds it with the same text under the same groups |
+| `moved` | Only another test file does |
+| `altered` | It is found in another form that names the criterion |
+| `no longer names it` | It is found in another form that does not |
+| `removed` | Otherwise |
+
+A test is found in another form when a test of the candidate that equals none of the base has the same name apart from acceptance IDs, or the same text apart from its name. A test of the candidate stands for at most one of the base. The record says where a test that was found now is, gives the old text of one that is altered, removed or no longer naming the criterion, and lists the tests that name the criterion and stand for none of the base. A file in place of a test gets its outcome by its path, its content and whether it holds the ID. A test that was both renamed and rewritten cannot be recognized: it is recorded as removed, and the new tests are listed beside it.
+
+**What follows.**
+
+- A rewording that `changes` the behavior needs a test that names the criterion and whose text, apart from its name, no test of the base has. A new name is not enough. A file in place of its tests is enough when it is new or its content changed. Otherwise the work goes back in a failed round. Old tests kept beside the new one send nothing back.
+- A rewording that is `text only` sends nothing back for tests that were kept.
+- A test that was removed or no longer names its criterion is a risk, one for each criterion, when the result is to be accepted. It names each test, what became of it, the other accepted criteria it named, which of those no test names any more, and the criteria it names now.
+- After a verification the implementer is given the record under `testsOfChanged`, and so are the reviews and the judge of the result, also for a review of a correction. The plan review is asked to hold each kept or moved test of a reworded criterion against the new text, and to report a fault when a dropped test showed behavior that an accepted criterion still promises and no remaining test shows.
+- The integration check computes the record again from the commits, the policy and the plan.
+
+**What is not built:**
+
+- Telling whether a kept test really shows the new text, or whether the behavior of a removed test is shown elsewhere. The plan review and the judge decide.
+- Telling a real alteration from one in spacing or a comment, or noticing one made in a helper outside the test.
+- Sending work back because another accepted criterion lost its last test. The risk says so.
+- Repeating the reviews because a moved base brought a new test of a reworded criterion in a file the reviews do not rest on. The record lists it, but no reviewer has seen it.
+- Following the tests of criteria the plan leaves alone.
 
 ## The choices
 
@@ -409,7 +443,7 @@ Every worker of the flow, each review among them, is asked for [suggestions](glo
 
 ## Hard cases
 
-Each is a test with simulated workers, in `test/change.test.ts`, `test/moved-base.test.ts`, `test/reviews.test.ts`, `test/corrections.test.ts`, `test/rounds.test.ts`, `test/evidence.test.ts`, `test/mutation.test.ts` and `test/writing.test.ts`, before a real agent runs the flow. A decision request with an option that lacks arguments is refused by the kernel for every flow, and `test/run-log-schema.test.ts` has that case. The cases of [the first trial](strategy.md#the-first-trial) also apply.
+Each is a test with simulated workers, in `test/change.test.ts`, `test/moved-base.test.ts`, `test/reviews.test.ts`, `test/corrections.test.ts`, `test/changed-tests.test.ts`, `test/rounds.test.ts`, `test/evidence.test.ts`, `test/mutation.test.ts` and `test/writing.test.ts`, before a real agent runs the flow. A decision request with an option that lacks arguments is refused by the kernel for every flow, and `test/run-log-schema.test.ts` has that case. The cases of [the first trial](strategy.md#the-first-trial) also apply.
 
 | Case | Expected behavior |
 |---|---|
@@ -426,6 +460,9 @@ Each is a test with simulated workers, in `test/change.test.ts`, `test/moved-bas
 | A change is rejected or stopped | Its branch is removed |
 | A new or reworded criterion has no test that names it | The result goes back to the implementer |
 | A test still names a criterion the plan retired | The result goes back to the implementer with the file |
+| A rewording changes the behavior, and every test of the criterion has the text of one of the base, also under a new name | The result goes back to the implementer with those tests |
+| A rewording only corrects the text, and its tests are kept | Nothing is sent back, and nobody is asked for that reason |
+| A test of a retired or reworded criterion is removed or no longer names it | A judge is asked, with one risk for the criterion that names each such test |
 | A plan edits a retired criterion, names one twice, rewords nothing or does nothing at all | The plan is refused before a judge is asked |
 | The base moves and no longer has a criterion the plan rewords, and Git can bring the two together | The reviews run again, and the old text is given as missing |
 | A review is made by the implementer's worker | The request lists it as a risk, and the policy does not accept on its own |

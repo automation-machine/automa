@@ -264,6 +264,8 @@ export type TestCase = {
   computed: boolean;
   /** The call of the test as it is written. */
   text: string;
+  /** The same without the name. */
+  rest: string;
   line: number;
 };
 
@@ -285,7 +287,7 @@ export const lineAt = (text: string, position: number) => text.slice(0, position
 export function testsOf(code: string, text: string): TestCase[] {
   const scanned = scan(code);
   const { tokens, match } = scanned;
-  type Call = { group: boolean; start: number; end: number; name: string; computed: boolean };
+  type Call = { group: boolean; start: number; end: number; name: string; computed: boolean; nameStart: number; nameEnd: number };
   const calls: Call[] = [];
   tokens.forEach((token, index) => {
     if (token.type !== 'word' || !['test', 'it', 'describe', 'suite'].includes(token.text)) return;
@@ -305,6 +307,8 @@ export function testsOf(code: string, text: string): TestCase[] {
       end: tokens[close]!.end,
       name: literal ? unescaped(first.text.slice(1, -1)) : text.slice(first.start, last.end).slice(0, 200),
       computed: !literal,
+      nameStart: first.start,
+      nameEnd: last.end,
     });
   });
   const around = (call: Call, others: Call[]) => others.filter((other) => other !== call && other.start <= call.start && other.end >= call.end);
@@ -318,6 +322,7 @@ export function testsOf(code: string, text: string): TestCase[] {
         names: path.map(({ name }) => name),
         computed: path.some(({ computed }) => computed),
         text: text.slice(call.start, call.end).replace(/\r\n/g, '\n'),
+        rest: (text.slice(call.start, call.nameStart) + text.slice(call.nameEnd, call.end)).replace(/\r\n/g, '\n'),
         line: lineAt(text, call.start),
       };
     });

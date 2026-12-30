@@ -11,6 +11,8 @@ import { z } from 'zod';
 import { fileOf } from '../flows/faults.ts';
 import type { Performer } from '../kernel/runner.ts';
 import { readPolicy } from './candidate.ts';
+import { BEHAVIOR, changedTests, changesOf, namingAt, namingTests, testRecord } from './changed-tests.ts';
+import type { Change } from './changed-tests.ts';
 import { COMMIT_HASH, git, resolveCommit } from './git.ts';
 import { changedFiles, commitsOf, contentOf, matchesPath, removedFiles, RUNS_DIRECTORY } from './runs.ts';
 import { checkSpecChange, checkSpecs, highestId, linkTests, namedIds, parseSpec, SPECS_DIRECTORY } from './specs.ts';
@@ -44,6 +46,7 @@ export const rewording = z.strictObject({
   id: z.string().describe('The acceptance ID of the existing criterion.'),
   title: z.string().min(1).regex(/^[^\r\n]+$/, 'expected one line').describe('The new title, or the old one when only the text changes.'),
   text: z.string().min(1).describe('The new behavior, so that it can hold or fail on its own.'),
+  behavior: z.enum(BEHAVIOR).describe('"changes" when the behavior that is promised changes, and "text only" when only the text is corrected.'),
   reason: z.string().min(1).describe('Why the criterion is reworded, for whoever approves the plan.'),
 });
 
@@ -206,9 +209,11 @@ const PlanParams = z.strictObject({
   criteria: z.array(plannedCriterion),
   rewords: z.array(rewording),
   retires: z.array(retirement),
+  /** The files of tests, as glob patterns. */
+  tests: z.array(z.string()),
 });
 
-const written = z.strictObject({ id: z.string(), title: z.string(), text: z.string() });
+const written =z.strictObject({ id: z.string(), title: z.string(), text: z.string() });
 
 type Written = z.infer<typeof written>;
 
@@ -243,13 +248,15 @@ export const planChecked = z.strictObject({
   goal: written.nullable(),
   /** What the plan refers to, written out: acceptance criteria and decision records. */
   referred: z.array(written),
+  /** For each criterion the plan rewords or retires, the tests of the base that name it. */
+  tests: namingTests,
 });
 
 export const planEffect = { plan: (_: unknown, _params: z.infer<typeof PlanParams>): void => {} };
 
 export function checkPlan(repository: string): Performer {
   return (params) => {
-    const { base, goal, refers, criteria, rewords, retires } = PlanParams.parse(params);
+    const { base, goal, refers, criteria, rewords, retires, tests } = PlanParams.parse(params);
     const problems: string[] = [];
     const named = goal === null ? null : goalAt(repository, base, goal);
     if (goal !== null && named === null) problems.push(`The plan names the goal "${goal}", and the project has no such goal`);
@@ -292,7 +299,7 @@ export function checkPlan(repository: string): Performer {
       if (read === undefined || read.retired || read.title !== title || read.text.trim() !== text.trim()) misread(id);
     }
     for (const { id } of edits.retires) if (now.get(id)?.retired !== true) misread(id);
-    return { type: 'plan.checked', base, problems, goal: named, referred };
+    return { type: 'plan.checked', base, problems, goal: named, referred, tests: namingAt(repository, base, tests, changesOf({ rewords, retires })) };
   };
 }
 
@@ -489,6 +496,8 @@ const VerifyParams = z.strictObject({
   candidate: z.string().min(1),
   /** The acceptance IDs the plan added or reworded. Each needs a test that names it. */
   needTest: z.array(z.string()),
+  /** The criteria the plan rewords and retires, whose tests are followed. */
+  changes: z.array(z.strictObject({ id: z.string(), change: z.enum(['reworded', 'retired']), behavior: z.enum(BEHAVIOR).optional() })),
   /** The files of tests, of the configuration of the checks and of the setup, as glob patterns. */
   tests: z.array(z.string()),
   testBasis: z.array(z.string()),
@@ -508,8 +517,10 @@ export const workVerified = z.strictObject({
   removed: z.array(z.string()),
   /** What is wrong with the specs of the candidate. A worker cannot correct it, because a worker may not change a spec. */
   specProblems: z.array(z.string()),
-  /** The added and reworded criteria that no test names, and tests that name a criterion that does not hold. */
+  /** The added and reworded criteria that no test names, tests that name a criterion that does not hold, and changed behavior without a new test. */
   linkProblems: z.array(z.string()),
+  /** What became of the tests of the criteria the plan rewords and retires, compared with the base. */
+  tests: testRecord,
   /** The tests the base already had that the candidate changes or removes. A test the candidate adds is not among them. */
   weakened: z.array(z.string()),
   /** The changed files that decide what the checks prove. */
@@ -525,19 +536,8 @@ export const verifyEffect = { verify: (_: unknown, _params: z.infer<typeof Verif
 
 export function verifyWork(repository: string): Performer {
   return (params) => {
-    const { base, candidate, needTest, tests, testBasis, setup, previous } = VerifyParams.parse(params);
-    const before = specsAt(repository, base);
-    const after = specsAt(repository, candidate);
-    // What is wrong with the base already is not this change's to settle: a worker often cannot correct it.
-    const old = new Set([...before.problems, ...checkSpecs(before.specs), ...linkOf(repository, base, before.specs, tests).problems]);
-    const unread = after.problems.filter((problem) => !old.has(problem));
-    const specProblems = (unread.length > 0 ? unread : [...checkSpecs(after.specs), ...checkSpecChange(before.specs, after.specs)]).filter((problem) => !old.has(problem));
-    const link = linkOf(repository, candidate, after.specs, tests);
-    const linkProblems = [
-      ...needTest.filter((id) => (link.tested.get(id) ?? []).length === 0).map((id) => `${id}: no test names this criterion`),
-      // A criterion from before the change that has no test is left alone as well.
-      ...link.problems.filter((problem) => !problem.startsWith('No test names ') && !old.has(problem)),
-    ];
+    const { base, candidate, needTest, changes, tests, testBasis, setup, previous } = VerifyParams.parse(params);
+    const { specProblems, linkProblems, record } = judgeTests(repository, { base, candidate, needTest, changes: changes as Change[], tests });
     const changed = changedFiles(repository, base, candidate);
     return {
       type: 'work.verified',
@@ -549,10 +549,33 @@ export function verifyWork(repository: string): Performer {
       removed: removedFiles(repository, base, candidate),
       specProblems,
       linkProblems,
+      tests: record,
       ...classify(repository, base, changed, { tests, testBasis, setup }),
       correction: previous === null ? null : correctionOf(repository, { since: previous.candidate, candidate, verdicts: previous.verdicts, tests }),
     };
   };
+}
+
+/**
+ * What the specs and the tests of a candidate have wrong, and what became of the tests of the criteria the plan
+ * rewords and retires. The integration check computes the same.
+ */
+export function judgeTests(repository: string, { base, candidate, needTest, changes, tests }: { base: string; candidate: string; needTest: string[]; changes: Change[]; tests: string[] }) {
+  const before = specsAt(repository, base);
+  const after = specsAt(repository, candidate);
+  // What is wrong with the base already is not this change's to settle: a worker often cannot correct it.
+  const old = new Set([...before.problems, ...checkSpecs(before.specs), ...linkOf(repository, base, before.specs, tests).problems]);
+  const unread = after.problems.filter((problem) => !old.has(problem));
+  const specProblems = (unread.length > 0 ? unread : [...checkSpecs(after.specs), ...checkSpecChange(before.specs, after.specs)]).filter((problem) => !old.has(problem));
+  const link = linkOf(repository, candidate, after.specs, tests);
+  const followed = changedTests(repository, base, candidate, tests, changes);
+  const linkProblems = [
+    ...needTest.filter((id) => (link.tested.get(id) ?? []).length === 0).map((id) => `${id}: no test names this criterion`),
+    // A criterion from before the change that has no test is left alone as well.
+    ...link.problems.filter((problem) => !problem.startsWith('No test names ') && !old.has(problem)),
+    ...followed.problems,
+  ];
+  return { specProblems, linkProblems, record: followed.record };
 }
 
 function testFilesAt(repository: string, commit: string, tests: string[]): { path: string; text: string }[] {
