@@ -175,7 +175,7 @@ function itemsToRepeat(repository: string, task: WorkerTask): { lines: string[];
   return {
     lines:
       open.length === 0
-        ? []
+        ? ['', 'No item of the inbox is open, so no finding of yours repeats one. Leave repeats of every finding empty. The name of a suggestion does not belong there.']
         : [
             '',
             'The items of the inbox that are open, each with its name, its kind and its text. Report what you see all the same, also when it is among them. When a finding of yours says the same as one or more of them, give their names under repeats of that finding:',

@@ -48,6 +48,7 @@ A flow starts nothing itself. A statechart that uses XState's own actors, delays
 | `candidate` | The runtime | Records the commits that the names of the candidate and the base stand for, the files the candidate changes, and the policy of the base |
 | `checks` | The runtime | Runs the required checks on the candidate and records the evidence |
 | `publish` | The runtime | Publishes a decision to the host the policy names, once |
+| `intake` | The runtime | Records an item that a person or a program puts into [the inbox](commands.md#the-inbox), after checking its kind, its text and the items it says it repeats |
 | `suggestion` | The runtime | Reads a suggestion and those that say the same from the logs of the repository, for a judge to decide |
 | `base`, `plan`, `spec`, `verify`, `integrate`, `discard` | The runtime | The runtime's own steps of [the change flow](flows/change.md): recording the base, checking a plan, writing the approved criteria, verifying the work, integrating the accepted result, and removing the branch of a change that is given up |
 
@@ -86,7 +87,7 @@ The flow decides what a failure leads to. It counts failures in its own state an
 
 A role without a worker, a task that is not valid, an event definition without a field for what its task is bound to, and an effect the runtime cannot perform are faults in the flow or the configuration. The runner stops with an error and records nothing. When the event definition gives a JSON Schema, a missing field is found before a worker is asked. A flow can ask before any task whether a worker takes each role it needs, as [the change flow](change-flow.md) does.
 
-A worker is also told which run its task belongs to. A task can say that the worker is not to be told of the suggestions made in that run.
+A worker is also told which run its task belongs to. A task can say that the worker is not to be told of the suggestions made in that run. A task can also say, with `openItems`, that the worker is given the open items of the inbox, so that a finding can name those it repeats.
 
 ## The candidate
 

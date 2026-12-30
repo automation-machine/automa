@@ -180,7 +180,7 @@ function printSuggestion(context: Context, { id, members, decided }: Group): voi
   if (first === undefined) return;
   context.print(`${id}  suggestion  ${oneLine(first.title)}`);
   for (const line of quoted(first.text, '  ')) context.print(line);
-  context.print(`  From ${first.role === null ? 'a worker' : `the ${first.role}`} of a ${oneLine(first.flow)} run, ${day(first.at)}, in the run ${oneLine(first.run)}.`);
+  context.print(`  From ${first.role === null ? 'a worker' : `the ${oneLine(first.role)}`} of a ${oneLine(first.flow)} run, ${day(first.at)}, in the run ${oneLine(first.run)}.`);
   if (members.length > 1) context.print(`  Made ${members.length} times, last ${day(members.at(-1)?.at ?? first.at)}.`);
   if (decided !== null && 'waiting' in decided) {
     context.print(`  Waits for a judge in the run ${oneLine(decided.waiting)}. Answer with: automa answer ${/^[0-9A-Za-z-]+$/.test(decided.waiting) ? decided.waiting.slice(0, 8) : '<run>'} --option <accept|reject> --reason "<why>"`);

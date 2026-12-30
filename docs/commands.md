@@ -195,7 +195,7 @@ de891fd8:3.1  suggestion  Give the reviewer the full output of the checks
 
 Every line of what another wrote has `>` in front of it.
 
-**Only suggestions can leave the list so far.** An idea, a task, an issue, a learning, a remark or a fault stays open, also when it was put in by mistake or has been dealt with. Taking up, dropping and putting off an item is not built. A log that is not committed and not in the working tree shows no item.
+**Only suggestions can leave the list so far.** An idea, a task, an issue, a learning, a remark or a fault stays open, also when it was put in by mistake or has been dealt with. Taking up, dropping and putting off an item is not built. An item is seen only when its log is in the working tree, so one whose log is on another branch is not listed.
 
 **Older runs are not brought in.** Remarks and faults come in only from runs of version 17 of the change flow or later. A project that wants older ones writes a small program that reads the logs it chooses and calls `automa start intake` for each remark, with the run and the file in the text. Older suggestions are listed as before.
 

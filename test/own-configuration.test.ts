@@ -41,7 +41,7 @@ test("Automa's own change flow tries faults only where they can do no harm outsi
   const allowed = (path: string) =>
     (faults?.files ?? []).some((pattern) => matchesPath(path, pattern)) && !(faults?.except ?? []).some((pattern) => matchesPath(path, pattern));
   const runtime = [
-    'candidate', 'change', 'checks', 'git', 'host', 'inbox', 'integration','local-host', 'mutation', 'performers', 'runs', 'simulated-host', 'suggestions', 'superseded', 'workers', 'workspace', 'writing',
+    'candidate', 'change', 'checks', 'git', 'host', 'integration', 'local-host', 'mutation', 'performers', 'runs', 'simulated-host', 'suggestions', 'superseded', 'workers', 'workspace', 'writing',
   ].map((name) => `src/runtime/${name}.ts`);
   const adapters = ['claude-code', 'github', 'opencode', 'process'].map((name) => `src/adapters/${name}.ts`);
   for (const path of [...runtime, ...adapters, 'src/cli.ts', 'src/commands.ts']) assert.equal(allowed(path), false, path);

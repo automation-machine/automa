@@ -293,6 +293,27 @@ test('INBOX-010: a remark that names an item is in its group, and a name that no
   assert.deepEqual(openIn(directory).map(({ kind, group }) => [kind, group.members.length]), [['idea', 2], ['remark', 1]]);
 });
 
+test('INBOX-011: a reviewer that is given no open item is told so, and that a suggestion is not named under a finding', async () => {
+  const prompts: string[] = [];
+  const made = changeScene({
+    reviewing: {
+      identity: { name: 'stand-in', harness: 'simulated', model: null },
+      run: async ({ prompt }) => {
+        prompts.push(prompt);
+        return { summary: 'Reviewed.', findings: [], verdicts: [{ id: 'EXPORT-002', verdict: 'shown', reason: 'As seen.', files: ['export.mjs'] }], suggestions: [] };
+      },
+    },
+  });
+  await made.steps({ planner: [plan()] });
+  answerDecision(made.run, ada('approve'));
+
+  await made.steps({ implementer: [goodWork] });
+
+  assert.equal(made.run.snapshot().value, 'integrated');
+  assert.match(prompts[0] ?? '', /No item of the inbox is open, so no finding of yours repeats one\. Leave repeats of every finding empty\. The name of a suggestion does not belong there\./);
+  assert.doesNotMatch(prompts[0] ?? '', /The items of the inbox that are open/);
+});
+
 test('INBOX-011: a reviewer is given the open items, and an answer that names another is not valid', async () => {
   const prompts: string[] = [];
   let names: string[] = [];

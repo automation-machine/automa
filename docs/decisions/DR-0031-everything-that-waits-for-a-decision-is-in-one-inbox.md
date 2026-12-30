@@ -1,9 +1,9 @@
 ---
-status: proposed
+status: accepted
 ---
 # DR-0031: Everything that waits for a decision is in one inbox
 
-Proposed on December 31, 2026, with the change that built the way into the inbox and the list.
+Proposed on December 31, 2026, with the change that built the way into the inbox and the list, and accepted by an Automa maintainer on December 31, 2026.
 
 ## Context
 
