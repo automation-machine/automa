@@ -6,7 +6,7 @@
 // design.
 import { lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, relative, sep } from 'node:path';
+import { basename, dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import { limitAwake } from '../kernel/limit.ts';
@@ -190,6 +190,22 @@ export const recorded = ({ file, line, column, before, after }: RecordedFault): 
 /** The functions of each script that Node ran, by the file in the checkout, with how often each was called. */
 type Ran = Map<string, { start: number; end: number; count: number }[][]>;
 
+/**
+ * The path a script was run from, with the links on the way to it followed. A file that a command removed after the
+ * run still ran, so it keeps its name, and the fault that cannot be made in it is recorded as such.
+ */
+function ranFrom(path: string): string {
+  try {
+    return realpathSync(path);
+  } catch {
+    try {
+      return join(realpathSync(dirname(path)), basename(path));
+    } catch {
+      return path;
+    }
+  }
+}
+
 function coverageIn(directory: string, checkout: string): Ran {
   const found: Ran = new Map();
   const root = realpathSync(checkout);
@@ -206,12 +222,7 @@ function coverageIn(directory: string, checkout: string): Ran {
       };
       for (const script of result) {
         if (!script.url.startsWith('file:')) continue;
-        let path: string;
-        try {
-          path = realpathSync(fileURLToPath(script.url));
-        } catch {
-          continue;
-        }
+        const path = ranFrom(fileURLToPath(script.url));
         if (!within(root, path)) continue;
         const functions = script.functions.flatMap(({ ranges: [range] }) => (range === undefined ? [] : [{ start: range.startOffset, end: range.endOffset, count: range.count }]));
         // The first one that starts where the file does is the script itself, and no function.
