@@ -38,7 +38,7 @@ Given an approved plan, when the work starts, then the runtime has written the c
 
 ### CHANGE-009: The setup changes only when the plan says so, and a person then accepts
 
-Given a plan that does not say that it alters the setup, when a worker changes a policy, the file of the workers or a file the policy names as setup, then the task has failed. Given a plan that says so, when the result is to be accepted, then a person is asked, whatever the mode and the judges of the policy are.
+Given a plan that does not say that it alters the setup, when a worker changes, adds or removes a policy, the file of the workers or a file the policy names as setup, then the task has failed. Given a plan that says so, when the result is to be accepted, then a person is asked, whatever the mode and the judges of the policy are, and a removed file of the setup is listed in the risk as a changed one is.
 
 ### CHANGE-010: Every new criterion has a test that names it
 
@@ -78,7 +78,7 @@ Given an accepted result and a base on which the policy of the flow changed mean
 
 ### CHANGE-019: The integration check verifies the log of a change
 
-Given the log of a change in the candidate, when the integration check runs, then what the log says about the policy, the commits, the files, the content, and the tests, the test basis, the setup and the framing documents that the candidate changes is compared with the repository, and a log that says otherwise, or that names another base than its run recorded, does not let the candidate be integrated. The check names the base as it was before the change, and a change that altered the policy and was accepted by a person passes it.
+Given the log of a change in the candidate, when the integration check runs, then what the log says about the policy, the commits, the files, which of them are removed, the content, and the tests, the test basis, the setup and the framing documents that the candidate changes or removes is compared with the repository, and a log that says otherwise, or that names another base than its run recorded, does not let the candidate be integrated. The check names the base as it was before the change, and a change that altered the policy and was accepted by a person passes it.
 
 ### CHANGE-020: A change that can weaken the checks asks a person
 
@@ -283,3 +283,7 @@ Given a judge who asked for a change to the result, when the next candidate is r
 ### CHANGE-070: The integration check verifies what a review of a correction rests on
 
 Given the log of a change in which a candidate was reviewed as a correction, when the integration check runs, then it computes from the repository which files differ from the last reviewed candidate and which earlier verdicts may be kept. A log that names another candidate as the last reviewed one, names other files, or keeps a verdict that CHANGE-065 does not keep does not let the candidate be integrated. A log that agrees with the repository passes.
+
+### CHANGE-071: The reviews and the judge are told which files are removed
+
+Given work that removes a file, when a review task is given out or a judge is asked to accept the result, then the inputs or the request list the removed files by path, apart from the list of all files that differ. The runtime computes the list from the commits: against the base for the judge and for a review of the whole change, and against the last reviewed candidate for a review of a correction. A file that was moved is listed as removed under its old path.

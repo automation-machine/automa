@@ -10,19 +10,19 @@ Given a task that lets a worker write, when the worker runs, then it has a copy 
 
 ### WRITE-002: The runtime makes the commit
 
-Given a worker that changed, added and removed files, when it is done, then the runtime commits exactly those changes on the branch of the change, on top of the commit the work started from, and the result names that commit and those files whatever the worker answered. A file that only the machine or the clone ignores is committed, and a file that a `.gitignore` of the project ignores is not, so the same work gives the same commit on every machine.
+Given a worker that changed and added files and named files to be removed, when it is done, then the runtime removes the named files and commits exactly those changes, additions and removals on the branch of the change, on top of the commit the work started from, and the result names that commit and those files, the removed ones among them, whatever else the worker answered. A file that only the machine or the clone ignores is committed, and a file that a `.gitignore` of the project ignores is not, so the same work gives the same commit on every machine.
 
 ### WRITE-003: A change to a protected file is refused
 
-Given a task that names files the worker may not change, when the worker changes, adds or removes one of them, then the task fails with the files named and nothing is committed. A file whose name starts with a dot is protected like any other.
+Given a task that names files the worker may not change, when the worker changes or adds one of them, names one to be removed, or one is missing from its directory when it is done, then the task fails with the files named and nothing is committed. A file whose name starts with a dot is protected like any other.
 
 ### WRITE-004: The logs of runs are always protected
 
-Given any task that lets a worker write, when the worker changes a file under `.automa/runs/`, or puts a file where that directory or `.automa` belongs, then the task fails and nothing is committed. The same holds for those names in other capitals and small letters, which some file systems read as the same.
+Given any task that lets a worker write, when the worker changes a file under `.automa/runs/` or names one to be removed, or puts a file where that directory or `.automa` belongs, then the task fails and nothing is committed. The same holds for those names in other capitals and small letters, which some file systems read as the same.
 
 ### WRITE-005: Work without a change has failed
 
-Given a worker that is done, when its files do not differ from the commit the work started from, then the task fails and nothing is committed. A worker that continues unfinished work and finds nothing left to change has not failed, because the changes of the earlier attempt count.
+Given a worker that is done, when its files, without those it named to be removed, do not differ from the commit the work started from, then the task fails and nothing is committed. A worker that only names files of that commit to be removed has made a change. A worker that continues unfinished work and finds nothing left to change has not failed, because the changes of the earlier attempt count.
 
 ### WRITE-006: Failed work is discarded
 
@@ -34,7 +34,7 @@ Given a task that lets a worker write, when it ends, whether it succeeded or fai
 
 ### WRITE-008: A link out of the files is refused
 
-Given a worker that adds a symbolic link or a repository inside the repository, or changes or removes one that the commit holds, when it is done, then the task fails and nothing is committed. Those that the commit holds and the worker left alone stay in the new commit as they were.
+Given a worker that adds a symbolic link or a repository inside the repository, changes or removes one that the commit holds, or names to be removed a link, such a repository or a path that leads through either, when it is done, then the task fails and nothing is committed. No link is followed to remove a file. Those that the commit holds and the worker left alone stay in the new commit as they were.
 
 ### WRITE-009: The runtime writes only to its own branches
 
@@ -46,11 +46,11 @@ Given a change that was integrated or given up, when the runtime removes its bra
 
 ### WRITE-011: Interrupted work is continued
 
-Given a worker that was interrupted because the process or the computer that ran it stopped, or that ran out of its time, when the same run gives the task again, on being taken up or in its next round, then the worker's directory holds the files as the earlier attempt left them: changed, added and removed. When the worker is done, the runtime makes one commit on top of the commit the work started from, with the changes of both attempts. The same holds when the work is interrupted more than once.
+Given a worker that was interrupted because the process or the computer that ran it stopped, or that ran out of its time, when the same run gives the task again, on being taken up or in its next round, then the worker's directory holds the files the earlier attempt changed and added as it left them, and lacks those that were already removed from its directory. No other file is removed for the earlier attempt, because a worker names the files to be removed only in the answer it gives when it is done. When the worker is done, the runtime makes one commit on top of the commit the work started from, with the changes of both attempts and the removals the finished answer names. The same holds when the work is interrupted more than once.
 
 ### WRITE-012: The worker is told that it continues its own work
 
-Given a worker that is given unfinished work, when it gets its task, then the task says that the files hold its own unfinished work from an earlier attempt, that it shall go on from there, and that a file may have been left half written. A worker that starts from the files of the commit alone is not told so.
+Given a worker that is given unfinished work, when it gets its task, then the task says that the files hold its own unfinished work from an earlier attempt, that it shall go on from there, that a file may have been left half written, and that a file the earlier attempt meant to remove may still be there, so the answer has to name every file that shall be removed. A worker that starts from the files of the commit alone is not told so.
 
 ### WRITE-013: Unfinished work is held against the rules before it is given back
 
@@ -71,3 +71,11 @@ Given unfinished work that is gone, cannot be read, belongs to another start com
 ### WRITE-017: An earlier attempt cannot write into the one that continues it
 
 Given an agent process of an earlier attempt that still runs when the task is given again, when it changes files in the directory it was given after the runtime has handed the unfinished work over, then the files and the result of the new attempt do not hold those changes, because the new attempt has a directory of its own. The runtime does not look for such a process and does not stop it. What it writes while the runtime copies from its directory can reach the new attempt, and is held against the rules like the rest of the unfinished work (WRITE-013).
+
+### WRITE-018: A worker that writes is asked which files shall be removed
+
+Given any task that lets a worker write, when the worker gets it, then the form of the answer has a list for the paths of the files that shall be removed, and the task says that the runtime removes them when the worker is done, that emptying a file does not remove it, and that a file is moved by writing it under its new path and naming the old one. The worker is given no tool that removes a file or runs a command.
+
+### WRITE-019: A name that is not a file of the worker fails the task
+
+Given a worker whose answer names something to be removed that is not exactly the path of a file in its directory, such as a file that does not exist, a directory, a path that leads out of the directory or a name in other capitals, when the runtime takes the work over, then the task fails with every such name, nothing is committed, and nothing outside the directory is changed. A file that the commit the work started from has and that is already gone from the directory is no such name: it counts as removed. A file the worker added itself, also in an earlier attempt it continues, can be named and is then not part of the result.
