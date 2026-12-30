@@ -38,8 +38,15 @@ test("Automa's own change flow tries faults only where they can do no harm outsi
   const { faults } = changePolicy.parse(read(CHANGE_POLICY_PATH));
 
   assert.equal(faults?.run, 'node scripts/test.ts --one');
-  for (const path of ['writing.ts', 'workspace.ts', 'checks.ts', 'change.ts', 'runs.ts', 'git.ts', 'mutation.ts'].map((name) => `src/runtime/${name}`).concat('src/adapters/process.ts')) {
-    assert.equal(faults?.files.some((pattern) => matchesPath(path, pattern)), false, path);
+  const allowed = (path: string) =>
+    (faults?.files ?? []).some((pattern) => matchesPath(path, pattern)) && !(faults?.except ?? []).some((pattern) => matchesPath(path, pattern));
+  const runtime = [
+    'candidate', 'change', 'checks', 'git', 'host', 'integration', 'local-host', 'mutation', 'performers', 'runs', 'simulated-host', 'suggestions', 'superseded', 'workers', 'workspace', 'writing',
+  ].map((name) => `src/runtime/${name}.ts`);
+  const adapters = ['claude-code', 'github', 'opencode', 'process'].map((name) => `src/adapters/${name}.ts`);
+  for (const path of [...runtime, ...adapters, 'src/cli.ts', 'src/commands.ts']) assert.equal(allowed(path), false, path);
+  for (const path of ['src/flows/change.ts', 'src/kernel/run.ts', 'src/render.ts', 'src/runtime/changed-tests.ts', 'src/runtime/report.ts', 'src/runtime/source.ts', 'src/runtime/specs.ts']) {
+    assert.equal(allowed(path), true, path);
   }
   assert.match(readFileSync(new URL('../scripts/test.ts', import.meta.url), 'utf8'), /AUTOMA_TEST_FILE: file, AUTOMA_TEST_NAME: name/);
 });

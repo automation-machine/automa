@@ -213,14 +213,14 @@ function verifyEvidence(repository: string, checks: FlowEvent | null, run: { pol
  * a run ended, and which functions a test ran, are taken as the log gives them.
  */
 function verifyFaults(repository: string, record: FlowEvent | null, run: { policy: unknown; base: unknown; verified: unknown }): string[] {
-  const setting = (run.policy as { faults?: { files?: unknown; faultsPerTest?: unknown } } | null)?.faults;
+  const setting = (run.policy as { faults?: { files?: unknown; except?: unknown; faultsPerTest?: unknown } } | null)?.faults;
   if (setting === undefined) return [];
   if (record === null) return ['the record of the controlled faults the reviews went on from is missing'];
   const list = (value: unknown): any[] => (Array.isArray(value) ? value : []);
   const problems = record.candidate === run.verified ? [] : ['the record of the controlled faults names another candidate than the one that was reviewed'];
   try {
     const [base, candidate] = [String(run.base), String(run.verified)];
-    const patterns = { tests: patternsOf(run.policy, 'tests'), testBasis: patternsOf(run.policy, 'testBasis'), files: list(setting.files).map(String) };
+    const patterns = { tests: patternsOf(run.policy, 'tests'), testBasis: patternsOf(run.policy, 'testBasis'), files: list(setting.files).map(String), except: list(setting.except).map(String) };
     const tests = list(record.tests);
     const key = (file: unknown, line: unknown, name: unknown) => JSON.stringify([file, line, name]);
     const expected = createdTests(repository, base, candidate, patterns.tests).map(({ file, line, names }) => key(file, line, names.join(' > ')));
@@ -244,18 +244,18 @@ function verifyFaults(repository: string, record: FlowEvent | null, run: { polic
       if (faults.some((fault) => !possible.has(JSON.stringify(recorded(fault ?? {}))))) problems.push(`the record holds a fault for ${name} that is not among the possible ones`);
       if (faults.length > Number(setting.faultsPerTest)) problems.push(`the record holds more faults for ${name} than the policy allows`);
       if (test?.outcome === 'shown' && !asserted) problems.push(`the record calls ${name} shown without a fault that made an assertion fail`);
-      // Sent back: said to have survived, or left passing with every fault tried and none that made an assertion fail.
+      // A test recorded as survived is as it should be. Whether a failed round was still left for it is what the replay
+      // of the log says: the flow does not go on to the reviews while one is.
+      // Hidden: left passing with every fault tried and none that made an assertion fail, and recorded as not decided.
       // A limit, or a file that could not be given a fault, ends a test before every fault was tried.
       const cutShort = test?.reason === 'limit' || test?.reason === 'not-prepared';
       const leftPassing = test?.outcome === 'not decided' && !cutShort && !asserted && faults.some((fault) => fault?.ended === 'passed');
-      const sentBack = `the record holds ${name}, which no fault could make fail and which is sent back`;
-      if (test?.outcome === 'survived') problems.push(sentBack);
-      else if (test?.reason === 'other-criteria') {
+      if (test?.reason === 'other-criteria') {
         const passing = faults.filter((fault) => fault.ended === 'passed');
         if (asserted || passing.length === 0 || passing.some((fault) => lineBelongs(each, fault, judged))) {
           problems.push(`the record says ${name} survived only on lines of other criteria, which its results do not give`);
         }
-      } else if (leftPassing) problems.push(sentBack);
+      } else if (leftPassing) problems.push(`the record holds ${name}, which no fault could make fail, and does not say that it survived`);
     }
   } catch {
     problems.push('the record of the controlled faults cannot be held to the repository');

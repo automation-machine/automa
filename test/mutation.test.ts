@@ -12,7 +12,7 @@ import { flows } from '../src/flows/index.ts';
 import { answerDecision, pendingDecision } from '../src/kernel/run.ts';
 import { checkIntegration } from '../src/runtime/integration.ts';
 import { createdTests, possibleFaults, tryFaults } from '../src/runtime/mutation.ts';
-import { ada, changePolicy, changeScene, fine, plan } from './helpers/change-scene.ts';
+import { ada, changePolicy, changeScene, faulty, fine, plan } from './helpers/change-scene.ts';
 import type { Edit } from './helpers/change-scene.ts';
 import { newRepository } from './helpers/repository.ts';
 import type { Repository } from './helpers/repository.ts';
@@ -110,12 +110,16 @@ async function tried({ repository, base, candidate }: ReturnType<typeof commits>
 const byName = (tests: any[]) => Object.fromEntries(tests.map((each) => [each.name, each]));
 const worktrees = (repository: Repository) => repository.git('worktree', 'list').split('\n').length;
 
-test('MUTATION-001: a policy turns controlled faults on with a command, files and limits, and needs a test report', async () => {
+test('MUTATION-001: a policy turns controlled faults on with a command, files and limits, may except files, and needs a test report', async () => {
   const reporting = { name: 'tests', run: 'node all.mjs', timeoutMs: 30_000, report: REPORT };
   const valid = (faults: unknown, checks: unknown[] = [reporting]) => policy.safeParse({ ...changePolicy, checks, faults }).success;
 
   assert.equal(valid(SETTING), true);
   assert.equal(valid({ ...SETTING, prepare: 'npm ci' }), true);
+  assert.equal(valid({ ...SETTING, except: ['io.mjs'] }), true);
+  assert.equal(valid({ ...SETTING, except: [] }), true);
+  assert.equal(valid({ ...SETTING, except: 'io.mjs' }), false);
+  assert.equal(valid({ ...SETTING, except: [''] }), false);
   for (const missing of ['run', 'files', 'runTimeoutMs', 'timeoutMs', 'faultsPerTest']) {
     assert.equal(valid({ ...SETTING, [missing]: undefined }), false, missing);
   }
@@ -197,6 +201,27 @@ export const g = (a) => a < 2;
     'src/b.ts:3 return a.length <= set.size ? true : new Map<string, true>();',
   ]);
   assert.deepEqual(list(), list());
+});
+
+test('MUTATION-003: a file that the policy both allows and excepts is given no fault', async () => {
+  const code = (name: string) => `export function ${name}() {\n  return true;\n}\n`;
+  const made = commits(
+    {},
+    {
+      'src/a.mjs': code('a'),
+      'src/b.mjs': code('b'),
+      'src/io/c.mjs': code('c'),
+      'test/a.test.mjs': "import { test } from 'node:test';\nimport { b } from '../src/b.mjs';\ntest('b', () => { b(); });\n",
+    },
+  );
+  const patterns = { files: ['src/**'], except: ['src/b.mjs', 'src/io/**'], tests: ['test/**'], testBasis: [] };
+
+  const faults = possibleFaults(made.repository.directory, made.base, made.candidate, patterns);
+  assert.deepEqual([...new Set(faults.map(({ file }) => file))], ['src/a.mjs']);
+
+  // The step goes by the same files.
+  const [result] = await tried(made, { files: patterns.files, except: patterns.except });
+  assert.deepEqual([result.reason, result.leftOut, result.faults], ['files-left-out', ['src/b.mjs'], []]);
 });
 
 test('MUTATION-003: the changed lines do not depend on how Git is set up to show a difference', () => {
@@ -372,7 +397,7 @@ await import('./one.mjs');
   assert.deepEqual(result.faults.map((fault: any) => fault.ended).includes('no-report'), true);
 });
 
-test('MUTATION-007: a test that no fault can make fail sends the work back, in one failed round', async () => {
+test('MUTATION-007: a test that no fault can make fail sends the work back while a failed round is left, and uses one', async () => {
   const two = `${WEAK}\ntest('another that asserts nothing', () => { isEmpty([1]); });`;
   const made = scene({ checkRounds: 2 });
   await approved(made);
@@ -386,12 +411,73 @@ test('MUTATION-007: a test that no fault can make fail sends the work back, in o
   assert.match(told, /"EXPORT-002: an empty month is empty" in test\/empty-month\.test\.mjs:/);
   assert.match(told, /"another that asserts nothing" in test\/empty-month\.test\.mjs:/);
   assert.match(told, /export\.mjs, line 2: `return month\.length === 0;` became `return month\.length !== 0;`/);
+  // No review was made of the candidate that was sent back.
+  assert.equal(reviewTasks(made)[0]?.inputs.candidate, faultEvents(made)[1].candidate);
 
-  const stopped = scene({ checkRounds: 1 });
-  await approved(stopped);
-  await stopped.steps({ implementer: [workOf(WEAK)] });
-  assert.equal(stopped.run.snapshot().value, 'stopped');
-  assert.match(String(eventsIn(stopped.file).at(-1)?.reason), /^A test still cannot be made to fail.*\n[\s\S]*EXPORT-002: an empty month is empty/);
+  // Each time the work is sent back uses one round, although two tests survive: the third work is at the limit.
+  const weak = (month: number) =>
+    workOf(`test('EXPORT-002: an empty month is empty', () => { isEmpty([${month}]); });\ntest('another that asserts nothing', () => { isEmpty([${month}]); });`);
+  const limited = scene({ checkRounds: 3 });
+  await approved(limited);
+
+  await limited.steps({ implementer: [weak(1), weak(2), weak(3)], reviewer: [fine] });
+
+  assert.equal(implementerTasks(limited).length, 3);
+  assert.equal(faultEvents(limited).length, 3);
+  assert.equal(reviewTasks(limited).length, 1);
+  assert.equal(limited.run.snapshot().value, 'accepting');
+});
+
+const SURVIVED = (name: string) => `No fault could make the test "${name}" in test/empty-month.test.mjs fail, and no failed round is left. These left it passing: `;
+const ON_LINE_2 = 'export.mjs, line 2: `return month.length === 0;` became `return;`; export.mjs, line 2: `return month.length === 0;` became `return month.length !== 0;`.';
+
+test('MUTATION-015: at the limit of failed rounds the reviews follow, and each surviving test is a risk for the judges', async () => {
+  const two = `${WEAK}\ntest('another that asserts nothing', () => { isEmpty([1]); });`;
+  const made = scene({ checkRounds: 1, acceptance: { mode: 'auto', judges: ['person', 'agent'] } });
+  await approved(made);
+
+  await made.steps({ implementer: [workOf(two)], reviewer: [fine] });
+
+  // The run does not stop, and the policy does not accept on its own.
+  assert.equal(made.run.snapshot().value, 'accepting');
+  assert.equal(implementerTasks(made).length, 1);
+  assert.equal(reviewTasks(made).length, 1);
+  assert.deepEqual(pendingDecision(made.run)?.risks, [SURVIVED('EXPORT-002: an empty month is empty') + ON_LINE_2, SURVIVED('another that asserts nothing') + ON_LINE_2]);
+  assert.deepEqual(pendingDecision(made.run)?.judges, ['person', 'agent']);
+  answerDecision(made.run, ada('accept'));
+  await made.steps();
+  assert.equal(made.run.snapshot().value, 'integrated');
+
+  // A fault on a line that does not belong to the test is not listed.
+  const few = `test('EXPORT-001: a short month has few', () => { assert.equal(label([]), 'few'); });`;
+  const weak = `test('EXPORT-002: an empty month is empty', () => { isEmpty([]); label([]); });`;
+  const about = scene({ checkRounds: 1 });
+  await approved(about);
+  await about.steps({ implementer: [workOf(`${few}\n${weak}`, LABELLED, 'isEmpty, label')], reviewer: [fine] });
+  assert.deepEqual(pendingDecision(about.run)?.risks, [SURVIVED('EXPORT-002: an empty month is empty') + ON_LINE_2]);
+});
+
+test('MUTATION-016: the tests that survived at the limit go along when the work goes back', async () => {
+  const survivor = /"EXPORT-002: an empty month is empty" in test\/empty-month\.test\.mjs:\n  - export\.mjs, line 2: /;
+  const toldIn = (made: Scene) => implementerTasks(made)[1]?.inputs.correct as string[];
+
+  const reviewed = scene({ checkRounds: 1 });
+  await approved(reviewed);
+  await reviewed.steps({ implementer: [workOf(WEAK), workOf(STRONG)], reviewer: [faulty, fine] });
+  assert.equal(toldIn(reviewed).length, 2);
+  assert.equal(toldIn(reviewed)[0], 'export.mjs:1: The file has a header line.');
+  assert.match(String(toldIn(reviewed)[1]), survivor);
+  assert.equal(reviewed.run.snapshot().value, 'integrated');
+
+  const judged = scene({ checkRounds: 1 });
+  await approved(judged);
+  await judged.steps({ implementer: [workOf(WEAK)], reviewer: [fine] });
+  answerDecision(judged.run, ada('change', 'Make the test assert.'));
+  await judged.steps({ implementer: [workOf(STRONG)], reviewer: [fine] });
+  assert.equal(toldIn(judged).length, 2);
+  assert.equal(toldIn(judged)[0], 'The judge asked for a change: Make the test assert.');
+  assert.match(String(toldIn(judged)[1]), survivor);
+  assert.equal(judged.run.snapshot().value, 'integrated');
 });
 
 test('MUTATION-008: a test that could not be decided is a risk with its reason, and the work is not sent back', async () => {
@@ -621,7 +707,7 @@ test('MUTATION-014: tests that are not decided for the same reason are one risk'
 });
 
 test('MUTATION-012: the integration check holds the reasons that keep a test from being sent back to the record', async () => {
-  const made = scene();
+  const made = scene({}, { files: ['*.mjs', 'lib/**'], except: ['lib/**'] });
   await approved(made);
   await made.steps({ implementer: [partly], reviewer: [fine] });
   // The judge accepts the reasons that the check below holds to the record: one risk for each, with its tests.
@@ -668,7 +754,17 @@ test('MUTATION-012: the integration check holds the reasons that keep a test fro
   }
 });
 
-test('MUTATION-009: the reviews, the judge and the log hold the record of the faults', async () => {
+test('MUTATION-009: the reviews, the judge and the log hold the record of the faults, also of a test that survived', async () => {
+  const limit = scene({ checkRounds: 1 });
+  await approved(limit);
+  await limit.steps({ implementer: [workOf(WEAK)], reviewer: [fine] });
+  const [kept] = faultEvents(limit);
+  assert.equal(kept.tests[0].outcome, 'survived');
+  assert.deepEqual(kept.tests[0].faults.map((fault: any) => fault.ended), ['passed', 'passed']);
+  assert.deepEqual(reviewTasks(limit)[0]?.inputs.controlledFaults, { candidate: kept.candidate, tests: kept.tests });
+  assert.deepEqual(pendingDecision(limit.run)?.evidence.controlledFaults, { candidate: kept.candidate, tests: kept.tests });
+  assert.match(String(reviewTasks(limit)[0]?.objective), /whether it survived/);
+
   const made = scene({ acceptance: { mode: 'ask', judges: ['person'] } });
   await approved(made);
 
@@ -781,12 +877,44 @@ test('MUTATION-012: the integration check holds the record of the faults to the 
     [altered((event) => (event.tests[0].faults[0].after = 'return 1;')), `the record holds a fault for ${name} that is not among the possible ones`],
     [altered((event) => (event.tests[0].faults = Array(11).fill(event.tests[0].faults[0]))), `the record holds more faults for ${name} than the policy allows`],
     [altered((event) => event.tests[0].faults.forEach((fault: any) => (fault.ended = 'error'))), `the record calls ${name} shown without a fault that made an assertion fail`],
-    [altered((event) => (event.tests[0].outcome = 'survived')), `the record holds ${name}, which no fault could make fail and which is sent back`],
+    // A failed round was left, so the flow does not go on to the reviews with a test that survived.
+    [altered((event) => (event.tests[0].outcome = 'survived')), 'the flow does not allow "plan-review.returned" in state "implementing"'],
   ];
   for (const [text, problem] of forged) {
     const problems = checked(text).logs[0]?.problems ?? [];
     assert.equal(problems.some((each) => each.endsWith(problem)), true, `${problem}: ${problems.join('; ')}`);
   }
+});
+
+test('MUTATION-012: the integration check passes a test that survived at the limit and was accepted, unless the record hides it', async () => {
+  const made = scene({ checkRounds: 1 });
+  await approved(made);
+  await made.steps({ implementer: [workOf(WEAK)], reviewer: [fine] });
+  answerDecision(made.run, ada('accept'));
+  await made.steps();
+  assert.equal(made.run.snapshot().value, 'integrated');
+  const log = readFileSync(made.file, 'utf8');
+  const checked = (text: string) => {
+    writeFileSync(made.file, text);
+    made.repository.git('add', '--force', '.automa/runs');
+    made.repository.git('commit', '--quiet', '--allow-empty', '--message', 'Keep the log');
+    return checkIntegration({ repository: made.repository.directory, flows, candidate: 'main', base: made.base });
+  };
+
+  assert.deepEqual(checked(log).problems, []);
+
+  const hidden = log
+    .trimEnd()
+    .split('\n')
+    .map((line) => {
+      const entry = JSON.parse(line);
+      if (entry.event.type === 'faults.finished') Object.assign(entry.event.tests[0], { outcome: 'not decided', reason: 'no-verdict' });
+      return JSON.stringify(entry);
+    })
+    .join('\n') + '\n';
+  const problem = 'the record holds "EXPORT-002: an empty month is empty", which no fault could make fail, and does not say that it survived';
+  const problems = checked(hidden).logs[0]?.problems ?? [];
+  assert.equal(problems.some((each) => each.endsWith(problem)), true, problems.join('; '));
 });
 
 test('MUTATION-012: the integration check passes a test that was left undecided after a fault left it passing', async () => {

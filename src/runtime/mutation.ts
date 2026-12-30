@@ -30,6 +30,7 @@ export const faultsSetting = z.strictObject({
     .describe('The command line that runs one test and writes the test report a check of the policy names. The environment variables AUTOMA_TEST_FILE and AUTOMA_TEST_NAME give the file of the test and its name, with the names of the groups around it before it and a space between them.'),
   prepare: z.string().min(1).describe('A command line that prepares the checkout before the first test, such as one that installs the dependencies.').optional(),
   files: z.array(z.string().min(1)).min(1).describe('The files that may be given faults, as glob patterns. Tests and the test basis are never given one.'),
+  except: z.array(z.string().min(1)).describe('The files that are never given faults, as glob patterns. A file that matches both this and `files` is left out.').optional(),
   runTimeoutMs: atLeastOne.describe('How long one run of a test may take, in milliseconds.'),
   timeoutMs: atLeastOne.describe('How long the whole step may take, in milliseconds.'),
   faultsPerTest: atLeastOne.describe('How many faults are tried on one test at most.'),
@@ -172,15 +173,18 @@ function shownAs(text: string, { start, end, replacement }: { start: number; end
  * file the policy allows that is neither a test nor test basis. In the order of the files and of their text.
  */
 export function possibleFaults(repository: string, base: string, candidate: string, patterns: Patterns): PossibleFault[] {
-  return faultsWhere(repository, base, candidate, (path) => matching(path, patterns.files) && !matching(path, [...patterns.tests, ...patterns.testBasis]));
+  return faultsWhere(repository, base, candidate, (path) => allowed(path, patterns) && !matching(path, [...patterns.tests, ...patterns.testBasis]));
 }
 
 /** The faults that could be made in the files the policy leaves out, tests and test basis apart. None of them is made. */
 export function leftOutFaults(repository: string, base: string, candidate: string, patterns: Patterns): PossibleFault[] {
-  return faultsWhere(repository, base, candidate, (path) => !matching(path, [...patterns.files, ...patterns.tests, ...patterns.testBasis]));
+  return faultsWhere(repository, base, candidate, (path) => !allowed(path, patterns) && !matching(path, [...patterns.tests, ...patterns.testBasis]));
 }
 
-type Patterns = { files: string[]; tests: string[]; testBasis: string[] };
+type Patterns = { files: string[]; except?: string[] | undefined; tests: string[]; testBasis: string[] };
+
+/** Whether the policy allows faults in a file. An exception wins over the files that may be given faults. */
+const allowed = (path: string, { files, except = [] }: Patterns) => matching(path, files) && !matching(path, except);
 
 function faultsWhere(repository: string, base: string, candidate: string, among: (path: string) => boolean): PossibleFault[] {
   const before = regularFiles(repository, base);
@@ -384,7 +388,7 @@ export function tryFaults(repository: string): Performer {
     // Without a test that can be run, no checkout is made.
     if (created.every(unnamed)) return finished(created.map((test) => record(test, 'not decided', 'computed-name')));
 
-    const patterns = { files: setting.files, tests, testBasis };
+    const patterns = { files: setting.files, except: setting.except, tests, testBasis };
     const possible = possibleFaults(repository, base, candidate, patterns);
     const leftOut = leftOutFaults(repository, base, candidate, patterns);
     const root = mkdtempSync(join(tmpdir(), 'automa-faults-'));

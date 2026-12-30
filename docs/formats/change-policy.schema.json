@@ -18,7 +18,7 @@
       "type": "integer",
       "minimum": 1,
       "maximum": 9007199254740991,
-      "description": "How many rounds may fail before the run stops: work that is refused or not valid, a verification that does not hold, a failing check, or a review without a valid result."
+      "description": "How many rounds may fail: work that is refused or not valid, a verification that does not hold, a failing check, a test that survived the controlled faults, or a review without a valid result. At the limit the run stops, except for a surviving test, which is then a risk a judge is asked about."
     },
     "reviewRounds": {
       "type": "integer",
@@ -146,6 +146,14 @@
             "minLength": 1
           },
           "description": "The files that may be given faults, as glob patterns. Tests and the test basis are never given one."
+        },
+        "except": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "The files that are never given faults, as glob patterns. A file that matches both this and `files` is left out."
         },
         "runTimeoutMs": {
           "type": "integer",

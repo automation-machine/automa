@@ -1,7 +1,7 @@
 <!-- Generated from src/flows/change.ts by `npm run docs`. Do not edit. -->
 # The change flow
 
-Takes a change from a request to an integrated result. Flow `change`, version 15.
+Takes a change from a request to an integrated result. Flow `change`, version 16.
 
 ```mermaid
 flowchart TB
@@ -47,9 +47,9 @@ flowchart TB
   testing -- "every check passed" --> reviewing
   testing -- "a check failed, failed rounds left" --> implementing
   testing -- "a check failed, limit of failed rounds reached" --> discarding
-  probing -- "no test is sent back" --> reviewing
+  probing -- "no test survived" --> reviewing
   probing -- "a test survived a fault in the code it is about, failed rounds left" --> implementing
-  probing -- "a test survived a fault in the code it is about, limit of failed rounds reached" --> discarding
+  probing -- "a test survived a fault in the code it is about, limit of failed rounds reached" --> reviewing
   carrying -- "carried over" --> integrating
   reviewing -- "the plan review: another review follows" --> reviewing
   reviewing -- "the plan review, the last: no faults" --> accepting

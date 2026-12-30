@@ -23,9 +23,9 @@ The runtime knows that the tests of a criterion ran and passed ([DR-0027: The ru
 
 **Only a failed assertion counts.** When a fault makes the code throw another error, a test that asserts nothing fails too, so that gives no credit.
 
-**A test that no fault can make fail sends the work back**, as a failing check does. **A test that could not be decided is a risk**: the worker may have nothing to correct, and a judge is asked. [DR-0029: A test is held to the code it is about](DR-0029-a-test-is-held-to-the-code-it-is-about.md) refines which faults a test is held to.
+**A test that no fault can make fail sends the work back while failed rounds are left.** When none is left, it does not stop the run, as a failing check would: it is a doubt about a test and no broken build, and a judge is asked, with each such test as a risk. **A test that could not be decided is a risk**: the worker may have nothing to correct, and a judge is asked. [DR-0029: A test is held to the code it is about](DR-0029-a-test-is-held-to-the-code-it-is-about.md) refines which faults a test is held to.
 
-**A project turns it on in its policy** ([DR-0026: A flow declares what a project can configure](DR-0026-a-flow-declares-what-a-project-can-configure.md)), with the command that runs one test, the files that may be given faults and the limits. The file and the name of a test reach the command as environment variables and never in the command line, because they come from the candidate ([DR-0021: A check is a command line in a checkout of the candidate](DR-0021-a-check-is-a-command-line-in-a-checkout-of-the-candidate.md)).
+**A project turns it on in its policy** ([DR-0026: A flow declares what a project can configure](DR-0026-a-flow-declares-what-a-project-can-configure.md)), with the command that runs one test, the files that may be given faults, the files among them that never are, and the limits. The file and the name of a test reach the command as environment variables and never in the command line, because they come from the candidate ([DR-0021: A check is a command line in a checkout of the candidate](DR-0021-a-check-is-a-command-line-in-a-checkout-of-the-candidate.md)).
 
 **The faults are made by replacing text**, with a small scanner of the runtime's own. Types are removed with `stripTypeScriptTypes` of Node, which keeps every position. No dependency is added.
 
@@ -35,4 +35,5 @@ The runtime knows that the tests of a criterion ran and passed ([DR-0027: The ru
 - It works for JavaScript and TypeScript that runs as it is written. Tests of other languages, of JSX or of code that is built into other files are not decided.
 - A test that signals a failure by throwing an ordinary error is not decided.
 - The step costs time: a run of one test for each fault.
-- The checks and these runs are not isolated. A fault in code that removes files or stops processes could do harm, so a project chooses which files are given faults. A candidate can still forge a report.
+- The checks and these runs are not isolated. A fault in code that removes files or stops processes could do harm, so a project chooses which files are given faults. A project that allows a whole directory has to except a new file in which a fault could do harm before the change that adds it. A candidate can still forge a report.
+- A judge can accept a change with a test that no fault could make fail.
