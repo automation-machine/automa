@@ -49,27 +49,58 @@ Nothing is copied unchanged. Each source is read for behavior and lessons, and w
 | Source | What it gives |
 |---|---|
 | [openspec-schemas](https://github.com/automation-machine/openspec-schemas) | The vision and goals, flows as the backbone, the judge and the decision request, acceptance bound to a candidate, the design of the trace, acceptance IDs, the rules for writing a flow, and the lessons from its agent trials |
-| [cliewen/cliewen](https://github.com/cliewen/cliewen) | The capabilities in the table below |
+| [cliewen/cliewen](https://github.com/cliewen/cliewen) | The capabilities in the first table below |
 | [OpenSpec](https://openspec.dev/) | Inspiration for the change flow: a proposal, spec changes, a design and tasks, and accepted specs kept per capability. Automa does not become a new OpenSpec |
 
-### Capabilities to cover from Cliewen
+### Capabilities to cover from the predecessors
 
-Each becomes a step, a check or a record in a flow, at the stage where its flow is built.
+Each becomes a step, a check or a record in a flow, at the stage where its flow is built. Both tables were checked against the code of the predecessors on December 29, 2026, and the status says how far Automa was on that day. They are checked again before the change flow is called complete.
 
-| Capability | Where it lands |
-|---|---|
-| Acceptance bound to the exact candidate and base | Change flow, acceptance control point |
-| Evidence with fingerprinted inputs; test reports assessed against the tests committed at a revision | Kernel and change flow |
-| Intent review bound to proposal and base revisions | PR review trial, then change flow |
-| Merge history checks in CI | Where a refusal is enforced ([DR-0009: A refusal is enforced where work is integrated](decisions/DR-0009-a-refusal-is-enforced-where-work-is-integrated.md)) |
-| Vision, goal and use-case chain | Durable documentation, handed to workers and judges by the runtime ([DR-0011: Durable documentation in known places](decisions/DR-0011-durable-documentation-in-known-places.md)) |
-| Plans with milestone state and a next-work command | An outer flow that selects the next change |
-| Learnings and the inbox | Steps at closure and intake |
-| A bounded context slice for a change | Input to a worker's task |
-| Typed relationships, unique identifiers and index checks | Checks over the durable documentation |
-| Documentation checks | A check step in the change flow |
+Everything a predecessor did lands in a flow. None of it becomes a command that stands beside the flows or an instruction to an agent, because only a step of a flow is something the runtime can require ([DR-0003: Flows are the backbone](decisions/DR-0003-flows-are-the-backbone.md)). A project configures each flow in its policy, as a project of openspec-schemas configured each facility in its settings: whether a step runs, whether what it finds only advises or stops the work, who judges, and what counts as a risk. A flow is fixed, and that is what makes it safe to share with others, so the settings are how a shared flow is fitted to a project. The runtime reads and applies them, and an agent never does: the same flow, the same policy and the same events still give the same next step. The policy is read from the base, so a candidate cannot loosen the rules it is judged by. A project that needs another order of steps writes a flow of its own. [DR-0026: A flow declares what a project can configure](decisions/DR-0026-a-flow-declares-what-a-project-can-configure.md) gives the choice.
 
-The list is rechecked against the Go tool before the change flow is called complete.
+Two things are left out on purpose: anything that is an OpenSpec schema or depends on OpenSpec, and flow control that works by instructing an agent.
+
+#### From Cliewen
+
+| Capability | Where it lands | Status |
+|---|---|---|
+| Acceptance bound to the exact candidate and base | Change flow, acceptance control point | Built |
+| Intent review bound to proposal and base revisions | Change flow: the plan review gives a verdict for each criterion | Built |
+| A test linked to each acceptance criterion | The runtime verifies that a test names every criterion | Built |
+| Test results assessed for the exact revision: the linked test ran and passed, and a skipped or missing test does not count | Change flow, after the checks | Not built. The runtime runs the checks on the commit and reads only their exit code |
+| A test type for a criterion, with a positive and a negative test | The spec format and the check of the link to tests | Not built |
+| Fingerprints of the inputs of the evidence | Kernel and change flow | Partly. Evidence names the commit it was produced from, and no file is hashed on its own |
+| Merge history checks in CI | Where a refusal is enforced ([DR-0009: A refusal is enforced where work is integrated](decisions/DR-0009-a-refusal-is-enforced-where-work-is-integrated.md)) | Partly. The integration check exists, and Automa's own CI does not run it |
+| Vision, goal and use-case chain | Durable documentation, handed to workers and judges by the runtime ([DR-0011: Durable documentation in known places](decisions/DR-0011-durable-documentation-in-known-places.md)) | Partly. The vision, the goals, the strategy and the decisions are handed over, and there are no use cases |
+| Plans with milestone state and a next-work command | An outer flow that selects the next change | Not built |
+| Learnings and the inbox | Steps at closure and intake | Partly. What workers suggest is collected, grouped and decided by a judge, and there is no intake |
+| A bounded context slice for a change | Input to a worker's task | Partly. The planner gets the list of the specs, and a reviewer gets what the plan refers to |
+| Typed relationships, unique identifiers and index checks | Checks over the durable documentation | Partly. Acceptance IDs and specs are checked. Decisions, goals and their indexes are not |
+| Documentation checks | A check step in the change flow | Partly. Encoding, line endings, generated documents and the spec format are checked, and links are not |
+| Identifiers allocated across people who write at the same time | Where several people or computers add criteria | Not built |
+
+#### From openspec-schemas
+
+| Capability | Where it lands | Status |
+|---|---|---|
+| An evidence report for a run: one result for each test, with its criterion, its test type and its outcome | Change flow, after the checks | Not built |
+| The rules around that report: a failing test without a criterion still blocks, an old report cannot stand in for a new run, and a result a person observed is never automated proof | Change flow, after the checks | Partly. A failing check blocks, and the runtime runs the checks itself on the commit |
+| Controlled faults: a test counts only when it was seen to fail on a fault in the behavior. A failure in its setup shows nothing | Mutation testing, run by the runtime on a test that a change creates or alters, to show that the test can find a fault | Not built |
+| What happens to a test when its criterion is reworded or retired: kept, updated, moved or removed | Change flow, verification of the work | Partly. A test that still names a retired criterion sends the work back |
+| Cleanup of worktrees and branches that removes only what loses nothing | Runtime | Partly. The runtime removes what it made, and what an interrupted run left is removed by hand |
+| Checks of links, metadata and diagrams in the documentation | A check step in the change flow | Not built |
+| Comparing workers on faults that were put in on purpose | A flow of its own ([DR-0010: Agents are replaceable workers](decisions/DR-0010-agents-are-replaceable-workers.md)) | Not built |
+| Learnings with a status, a scope and a time to retire them | What the runtime hands to a worker | Not built |
+| An inbox: one list of ideas, tasks, learnings and issues, each taken up or dropped | Intake | Not built |
+| Observing that something works, accepting it, and authorizing a release as three separate acts | Release flow | Not built |
+| A setting for each check: off, advisory or enforced | The policy of each flow | Partly. A policy names the checks, the reviews, the judges and what counts as a risk. A step cannot be set to advise only |
+
+Its agent trials also left lessons that the flows of Automa respect:
+
+- A passing test can lack the assertion that matters, so a test gets credit only for a fault it was seen to find.
+- A reviewer can be wrong, and a review without findings does not show that a review took place.
+- An agent writes new decisions into the approved plan, and the approval then no longer covers the plan.
+- What may change after an acceptance is decided before the acceptance.
 
 ## What Automa does not do
 

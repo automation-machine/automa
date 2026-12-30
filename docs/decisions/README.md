@@ -45,3 +45,4 @@ Records DR-0001 to DR-0006 were agreed when this repository was started. Records
 | [DR-0023: A spec is a Markdown file with lasting acceptance IDs](DR-0023-a-spec-is-a-markdown-file-with-lasting-acceptance-ids.md) | accepted |
 | [DR-0024: A worker that writes has files and no repository](DR-0024-a-worker-that-writes-has-files-and-no-repository.md) | accepted |
 | [DR-0025: A judge decides each suggestion in a flow](DR-0025-a-judge-decides-each-suggestion-in-a-flow.md) | accepted |
+| [DR-0026: A flow declares what a project can configure](DR-0026-a-flow-declares-what-a-project-can-configure.md) | accepted |
