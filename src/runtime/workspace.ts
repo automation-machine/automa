@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import type { Usage, WorkerIdentity } from '../kernel/flow.ts';
 import type { Worker, WorkerTask } from '../kernel/runner.ts';
 import { exportCommit, holdsCommit } from './git.ts';
+import { openItems } from './inbox.ts';
 import { diffOf } from './runs.ts';
 import { knownSuggestions } from './suggestions.ts';
 
@@ -55,6 +56,7 @@ export function readsCandidate(repository: string, harness: Harness): Worker {
       const directory = join(root, 'candidate');
       exportCommit(repository, candidate, root, directory);
       const earlier = earlierSuggestions(repository, task);
+      const items = itemsToRepeat(repository, task);
       const outputs = writeOutputs(directory, task.checkOutputs ?? []);
       const prompt = promptFor(task, [
         'The current directory holds the files of the candidate. You may read them. You may not change anything, run commands or use the network.',
@@ -69,6 +71,7 @@ export function readsCandidate(repository: string, harness: Harness): Worker {
               changes(repository, base, candidate, since).trimEnd(),
               '```',
             ]),
+        ...items.lines,
         ...earlier.lines,
       ]);
       const result = await harness.run({ prompt, form: task.form, directory, root, write: false, signal, report });
@@ -77,6 +80,7 @@ export function readsCandidate(repository: string, harness: Harness): Worker {
         throw new Error('The worker changed files in a task that only let it read');
       }
       earlier.check(result);
+      items.check(result);
       return result;
     } finally {
       rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
@@ -158,6 +162,40 @@ export function earlierSuggestions(repository: string, task: WorkerTask): { line
       if (unknown.length > 0) throw new Error(`The answer says that a suggestion repeats ${unknown.map((name) => `"${name}"`).join(', ')}, which no earlier suggestion is named`);
     },
   };
+}
+
+/**
+ * What a review is told of the open items of the inbox, other than suggestions, and the check of the names its
+ * findings give. A review that is not to be told is given nothing, and its names are not checked.
+ */
+function itemsToRepeat(repository: string, task: WorkerTask): { lines: string[]; check(result: unknown): void } {
+  if (task.openItems !== true) return { lines: [], check: () => {} };
+  const open = openItems(repository);
+  const listed = new Set(open.map(({ name }) => name));
+  return {
+    lines:
+      open.length === 0
+        ? []
+        : [
+            '',
+            'The items of the inbox that are open, each with its name, its kind and its text. Report what you see all the same, also when it is among them. When a finding of yours says the same as one or more of them, give their names under repeats of that finding:',
+            JSON.stringify(open, null, 2),
+          ],
+    check(result) {
+      const unknown = repeatedByFindings(result).filter((name) => !listed.has(name));
+      if (unknown.length > 0) throw new Error(`The answer says that a finding repeats ${unknown.map((name) => `"${name}"`).join(', ')}, which the task did not list as an open item`);
+    },
+  };
+}
+
+/** The names an answer gives under `repeats` in its findings. */
+function repeatedByFindings(result: unknown): string[] {
+  const found = (result as { findings?: unknown } | null)?.findings;
+  if (!Array.isArray(found)) return [];
+  return found.flatMap((each) => {
+    const repeats = (each as { repeats?: unknown } | null)?.repeats;
+    return Array.isArray(repeats) ? repeats.filter((name) => typeof name === 'string') : [];
+  });
 }
 
 /** The names an answer gives under `repeats` in its suggestions. */

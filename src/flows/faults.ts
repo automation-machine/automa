@@ -6,14 +6,14 @@
  * A fault a review reports in a file. `answered` is there when a review of a correction answered that an earlier
  * fault is not corrected: the fault keeps its file, line and text, and this is the reason of the answer.
  */
-export type Finding = { file: string; line?: number | undefined; text: string; answered?: string | undefined };
+export type Finding = { file: string; line?: number | undefined; text: string; answered?: string | undefined; repeats?: string[] | undefined };
 
 /** A fault a review reports: a finding, or the verdict "not shown" for a criterion. */
 export type Fault = Finding | { criterion: string; reason: string };
 
 /** A review, as far as its faults go. */
 type Reported = {
-  findings: { severity: string; file: string; line?: number | undefined; text: string }[];
+  findings: { severity: string; file: string; line?: number | undefined; text: string; repeats?: string[] | undefined }[];
   verdicts?: { id: string; verdict: string; reason: string }[] | undefined;
   earlier?: { fault: string; answer: string; reason: string }[] | undefined;
 };
@@ -26,7 +26,8 @@ export const faultName = (index: number) => `F${index + 1}`;
  * criterion that is not shown. `earlier` is the faults the review was asked about.
  */
 export function faultsOf({ findings, verdicts = [], earlier: answers = [] }: Reported, earlier: readonly Finding[] = []): Fault[] {
-  const place = ({ file, line, text }: Finding): Finding => ({ file, ...(line === undefined ? {} : { line }), text });
+  // What a fault was said to repeat stays with it, also when a later review answers that it is not corrected.
+  const place = ({ file, line, text, repeats }: Finding): Finding => ({ file, ...(line === undefined ? {} : { line }), text, ...(repeats === undefined ? {} : { repeats }) });
   return [
     ...findings.filter((finding) => finding.severity === 'fault').map(place),
     ...earlier.flatMap((fault, index) => {

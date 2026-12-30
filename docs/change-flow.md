@@ -269,6 +269,8 @@ One reviewer can miss what another finds. The policy therefore lists the reviews
 
 Every review also gets the result of each check with the end of its output, and can read [the full output as files](adapters.md#the-output-of-the-checks).
 
+A review is also given the open items of [the inbox](commands.md#the-inbox) other than suggestions, each group with its name, its kind and its text. It reports what it sees all the same, and a finding can name under `repeats` the items it says the same as. An answer in which a finding names an item the task did not list is not a valid review. When the change is integrated, its remarks and the faults it was accepted with come into the inbox, in the groups those names give.
+
 A finding is a fault or a remark. A plan review that lacks a verdict, gives one twice, names a criterion it was not asked about or gives `shown` without a file is not a valid review, and the reviewer is asked again with what was wrong.
 
 **Chosen:**

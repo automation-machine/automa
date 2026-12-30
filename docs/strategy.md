@@ -73,7 +73,7 @@ Two things are left out on purpose: anything that is an OpenSpec schema or depen
 | Merge history checks in CI | Where a refusal is enforced ([DR-0009: A refusal is enforced where work is integrated](decisions/DR-0009-a-refusal-is-enforced-where-work-is-integrated.md)) | Partly. The integration check exists, and Automa's own CI does not run it |
 | Vision, goal and use-case chain | Durable documentation, handed to workers and judges by the runtime ([DR-0011: Durable documentation in known places](decisions/DR-0011-durable-documentation-in-known-places.md)) | Partly. The vision, the goals, the strategy and the decisions are handed over, and there are no use cases |
 | Plans with milestone state and a next-work command | An outer flow that selects the next change | Not built |
-| Learnings and the inbox | Steps at closure and intake | Partly. What workers suggest is collected, grouped and decided by a judge, and there is no intake |
+| Learnings and the inbox | Steps at closure and intake | Partly. What is put in, what reviews of integrated changes found and what workers suggest is listed in [one inbox](commands.md#the-inbox). Only suggestions are decided |
 | A bounded context slice for a change | Input to a worker's task | Partly. The planner gets the list of the specs, and a reviewer gets what the plan refers to |
 | Typed relationships, unique identifiers and index checks | Checks over the durable documentation | Partly. Acceptance IDs and specs are checked. Decisions, goals and their indexes are not |
 | Documentation checks | A check step in the change flow | Partly. Encoding, line endings, generated documents and the spec format are checked, and links are not |
@@ -91,7 +91,7 @@ Two things are left out on purpose: anything that is an OpenSpec schema or depen
 | Checks of links, metadata and diagrams in the documentation | A check step in the change flow | Not built |
 | Comparing workers on faults that were put in on purpose | A flow of its own ([DR-0010: Agents are replaceable workers](decisions/DR-0010-agents-are-replaceable-workers.md)) | Not built |
 | Learnings with a status, a scope and a time to retire them | What the runtime hands to a worker | Not built |
-| An inbox: one list of ideas, tasks, learnings and issues, each taken up or dropped | Intake | Not built |
+| An inbox: one list of ideas, tasks, learnings and issues, each taken up or dropped | Intake | Partly. The way in and [the list](commands.md#the-inbox) are built, and items cannot be taken up or dropped yet |
 | Observing that something works, accepting it, and authorizing a release as three separate acts | Release flow | Not built |
 | A setting for each check: off, advisory or enforced | The policy of each flow | Partly. A policy names the checks, the reviews, the judges and what counts as a risk. A step cannot be set to advise only |
 

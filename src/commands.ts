@@ -12,12 +12,15 @@ import { answerDecision, pendingDecision, resumeRun, startRun } from './kernel/r
 import type { Run } from './kernel/run.ts';
 import { runSteps } from './kernel/runner.ts';
 import { git } from './runtime/git.ts';
+import { inboxIn } from './runtime/inbox.ts';
+import type { Item, ItemGroup } from './runtime/inbox.ts';
 import { checkIntegration } from './runtime/integration.ts';
 import { localHost } from './runtime/local-host.ts';
 import { oneLine, quoted, render } from './render.ts';
 import { performers } from './runtime/performers.ts';
 import { diffCommand, diffOf, newRunLog, RUNS_DIRECTORY } from './runtime/runs.ts';
 import { suggestionsIn } from './runtime/suggestions.ts';
+import type { Group } from './runtime/suggestions.ts';
 import { supersededRuns } from './runtime/superseded.ts';
 import { loadWorkers, WORKERS_PATH } from './runtime/workers.ts';
 
@@ -136,6 +139,56 @@ export function suggestions(context: Context): number {
   return 0;
 }
 
+/** Lists everything that waits for a decision on whether it becomes work, oldest first. */
+export function inbox(context: Context): number {
+  const { open, unread } = inboxIn(context.repository);
+  if (open.length === 0) context.print(`Nothing in ${RUNS_DIRECTORY}/ waits for a decision.`);
+  for (const each of open) {
+    // What another wrote is kept apart from what the runtime says, as in the list of suggestions.
+    if (each.kind === 'suggestion') printSuggestion(context, each.group);
+    else printItem(context, each.group);
+    context.print('');
+  }
+  if (unread.length > 0) context.print(`${unread.length} ${unread.length === 1 ? 'log' : 'logs'} could not be read: ${unread.map((run) => oneLine(run)).join(', ')}.`);
+  return 0;
+}
+
+const day = (at: string) => new Date(at).toLocaleDateString('sv-SE');
+
+function printItem(context: Context, { id, members }: ItemGroup): void {
+  const [first] = members;
+  if (first === undefined) return;
+  context.print(`${id}  ${first.kind}`);
+  for (const line of quoted(first.text, '  ')) context.print(line);
+  if (first.notCorrected !== undefined) {
+    context.print('  Answered as not corrected, with the reason:');
+    for (const line of quoted(first.notCorrected, '  ')) context.print(line);
+  }
+  context.print(`  ${originOf(first)}`);
+  if (members.length > 1) context.print(`  Made ${members.length} times, last ${day(members.at(-1)?.at ?? first.at)}.`);
+}
+
+/** Where an item came from, on one line. */
+function originOf({ run, at, by, review, file, line }: Item): string {
+  if (by !== undefined) return `Put in by ${oneLine(by)}, ${day(at)}, in the run ${oneLine(run)}.`;
+  const where = file === undefined ? '' : `, at ${oneLine(file)}${line === undefined ? '' : `:${line}`}`;
+  return `From the ${oneLine(review ?? '')} review of a change run, ${day(at)}, in the run ${oneLine(run)}${where}.`;
+}
+
+function printSuggestion(context: Context, { id, members, decided }: Group): void {
+  const [first] = members;
+  if (first === undefined) return;
+  context.print(`${id}  suggestion  ${oneLine(first.title)}`);
+  for (const line of quoted(first.text, '  ')) context.print(line);
+  context.print(`  From ${first.role === null ? 'a worker' : `the ${first.role}`} of a ${oneLine(first.flow)} run, ${day(first.at)}, in the run ${oneLine(first.run)}.`);
+  if (members.length > 1) context.print(`  Made ${members.length} times, last ${day(members.at(-1)?.at ?? first.at)}.`);
+  if (decided !== null && 'waiting' in decided) {
+    context.print(`  Waits for a judge in the run ${oneLine(decided.waiting)}. Answer with: automa answer ${/^[0-9A-Za-z-]+$/.test(decided.waiting) ? decided.waiting.slice(0, 8) : '<run>'} --option <accept|reject> --reason "<why>"`);
+  } else {
+    context.print(`  Not decided. Ask a judge with: automa start suggestion --suggestion ${id}`);
+  }
+}
+
 /** Runs the integration check. */
 export function check(context: Context, options: Options): number {
   if (options.base === undefined) throw new UsageError('Name what the candidate is integrated into with --base.');
@@ -180,6 +233,9 @@ async function advance(context: Context, run: Run): Promise<number> {
     // The check reads the logs of the commit that is integrated, so the log belongs on that branch.
     context.print(`Commit ${RUNS_DIRECTORY}/${run.id}.jsonl on the branch the work is integrated into, so the integration check can read it.`);
     if (run.flow.machine.id === 'change') context.print('The check of an integrated change names the base as it was before, such as: automa check --base origin/main --candidate main');
+  } else if (last?.type === 'item.recorded') {
+    context.print(`It is in the inbox as ${run.id.slice(0, 8)}:${readLog(join(repository, RUNS_DIRECTORY, `${run.id}.jsonl`)).entries.at(-1)?.seq}.1.`);
+    context.print(`Commit ${RUNS_DIRECTORY}/${run.id}.jsonl so the item is kept with the repository.`);
   } else if (!accepts && last?.type === 'decision.answered') {
     context.print(`Commit ${RUNS_DIRECTORY}/${run.id}.jsonl so the decision is kept with the repository.`);
   }

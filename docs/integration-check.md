@@ -61,7 +61,7 @@ A log comes with the candidate, so the check trusts nothing it says. Before the 
 - **Git and the history.** The check reads the base and the commits a run recorded. A shallow clone that lacks them fails the check.
 - **The candidate's own commit.** The approval is bound to the content of the candidate, and a merge commit that a host builds for a pull request has other content.
 - **The logs committed.** A log that lies in the working tree and is not part of the candidate's commit does not count.
-- **A policy on the base** for each flow that a run follows and that accepts a candidate. The log of a run that accepts no candidate, such as a decided suggestion, is passed over: it neither lets a candidate be integrated nor is reported.
+- **A policy on the base** for each flow that a run follows and that accepts a candidate. The log of a run that accepts no candidate, such as a decided suggestion or an item put into the inbox, is passed over: it neither lets a candidate be integrated nor is reported.
 
 ## An example for GitHub Actions
 

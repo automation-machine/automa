@@ -222,6 +222,7 @@ A simulated worker returns what a script says, turn by turn. The tests use it to
 | `src/runtime/host.ts` | Publishing a decision to the host |
 | `src/runtime/workspace.ts` | A worker that reads a candidate through an agent harness |
 | `src/runtime/suggestions.ts` | The suggestions a worker gives with a result, finding them across the logs, and reading one for a judge |
+| `src/runtime/inbox.ts` | The items of the inbox, computed from the logs, and recording one that is put in |
 | `src/runtime/writing.ts` | A worker that writes through an agent harness, and the commit the runtime makes of its changes |
 | `src/adapters/` | The adapters for Claude Code, OpenCode and GitHub |
 | `src/runtime/runs.ts` | Where the logs are kept, and the content of a candidate |
@@ -237,6 +238,7 @@ A simulated worker returns what a script says, turn by turn. The tests use it to
 | `src/runtime/simulated-host.ts` | The simulated host |
 | `src/flows/pr-review.ts` | The PR review flow and its policy |
 | `src/flows/suggestion.ts` | The suggestion flow |
+| `src/flows/intake.ts` | The intake flow |
 | `src/flows/change.ts` | The change flow and its policy |
 | `src/runtime/change.ts` | The runtime's own steps of the change flow |
 | `src/flows/document.ts` | The generated documents of the flows |

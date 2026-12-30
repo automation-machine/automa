@@ -2,7 +2,7 @@
 
 Automa automates known processes. A known process is written as a flow, and the first scenario is software development, which a software factory executes. A flow is a program-controlled route through a piece of work: a runtime decides which step is allowed next, calls an agent or a person for the work inside the step, runs the required checks itself, and records each transition. Agents and models can be replaced without changing the rules of the flow.
 
-**Status.** This repository started from scratch on December 23, 2026, and there is no release yet. The first flow works: it runs the checks of a project, has an agent in Claude Code or OpenCode review a change, and asks a judge to approve it. A run can be interrupted at any step and taken up again. An approval can be published as a comment on a GitHub pull request, and `automa check` tells whether a change was approved before it is integrated. Automa reviews its own changes with this flow. The next flow, which also plans and makes a change, [is built](docs/change-flow.md): on December 28, 2026 agents planned, made and reviewed a first real change to Automa through it, and a person approved the plan. Every reviewer is asked what would make the process better, and a judge decides those suggestions in a flow of their own.
+**Status.** This repository started from scratch on December 23, 2026, and there is no release yet. The first flow works: it runs the checks of a project, has an agent in Claude Code or OpenCode review a change, and asks a judge to approve it. A run can be interrupted at any step and taken up again. An approval can be published as a comment on a GitHub pull request, and `automa check` tells whether a change was approved before it is integrated. Automa reviews its own changes with this flow. The next flow, which also plans and makes a change, [is built](docs/change-flow.md): on December 28, 2026 agents planned, made and reviewed a first real change to Automa through it, and a person approved the plan. Every reviewer is asked what would make the process better, and a judge decides those suggestions in a flow of their own. What is put in by hand or by a program, what reviews of integrated changes found and the open suggestions are listed in [one inbox](docs/commands.md#the-inbox).
 
 ## Working on Automa
 
@@ -27,6 +27,7 @@ npm run check
 | [The PR review flow](docs/flows/pr-review.md) | The first flow, as a diagram generated from its code |
 | [The change flow, step by step](docs/flows/change.md) | The flow that plans and makes a change, as a diagram generated from its code |
 | [The suggestion flow](docs/flows/suggestion.md) | The flow in which a judge decides a suggestion a worker made about the process |
+| [The intake flow](docs/flows/intake.md) | The flow that puts an idea, a task, an issue or a learning into the inbox |
 | [Making a change](guide/making-a-change.md) | The guide for a user: from a request to an integrated change, with what you are asked and how you answer |
 | [The commands](docs/commands.md) | What a person types to start a run, answer a decision request and check a candidate |
 | [The harness adapters](docs/adapters.md) | How an agent in Claude Code or OpenCode takes a worker role, and what the runtime does around it |

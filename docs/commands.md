@@ -9,6 +9,7 @@ automa show [<run>]
 automa answer [<run>] --option <id> --reason <text> [--by <name>]
 automa resume [<run>]
 automa suggestions
+automa inbox
 automa check --base <name> [--candidate <name>]
 ```
 
@@ -122,12 +123,13 @@ node src/cli.ts start change --request "<what is wanted>" --base main
 
 | Command | What happens |
 |---|---|
-| `start` | Starts a run of a flow and takes steps until the run ends or waits. The options are what the run is about; the flow defines them. For `pr-review`: `--candidate` and `--base`. For `suggestion`: `--suggestion`. For `change`: `--request`, the change that is wanted in your own words, and `--base`, the branch it is integrated into. |
+| `start` | Starts a run of a flow and takes steps until the run ends or waits. The options are what the run is about; the flow defines them. For `pr-review`: `--candidate` and `--base`. For `suggestion`: `--suggestion`. For `intake`: `--kind`, `--text`, and optionally `--repeats` and `--by` ([the inbox](#the-inbox)). For `change`: `--request`, the change that is wanted in your own words, and `--base`, the branch it is integrated into. |
 | `runs` | Lists the runs in `.automa/runs/` of the working tree: the identifier, the flow, the state, what a waiting run waits for or [which run superseded it](#superseded-reviews), and what the harnesses reported that its tasks cost, when any did. When some of the tasks reported no cost, the line says how many the sum covers. For a run that has not ended and waits for no decision, it shows when the last event was recorded. The log does not tell whether a process is working on that run or was interrupted |
 | `show` | Prints the decision request a run waits on: the question, the evidence, the changes, the risks, the recommendation, and the options with what speaks for (`+`) and against (`-`) each. Of the changes it prints the first 200 lines and the command that shows them all. Characters that could hide or reorder text in a terminal are printed as codes, such as `<U+001B>`. The evidence is written as indented lines, one field on each, whatever the flow put there. Text of more than twelve lines, such as the output of a check, is shortened in the middle; the log has all that was recorded |
 | `answer` | Records a person's answer and goes on. The name is `--by`, or the `user.name` of Git. The runtime refuses an option the request does not have, and an answer from a person where the policy names none |
 | `resume` | Takes up a run that was interrupted or stopped with a fault. A worker that writes [goes on from its unfinished work](change-flow.md#unfinished-work) |
 | `suggestions` | Lists [the suggestions](#suggestions) in the runs of the working tree, each with what was decided about it |
+| `inbox` | Lists [what waits for a decision](#the-inbox) on whether it becomes work, oldest first |
 | `check` | Runs [the integration check](integration-check.md) |
 
 A fault, such as a role without a worker or a workers file that is not valid, stops the command and leaves the run in its state. Nothing is recorded for that step, and `resume` takes the run up when the fault is gone. A harness that is not installed or a model that cannot be reached is not such a fault: the task has failed, which is recorded and counts against the attempts or rounds the policy allows.
@@ -156,6 +158,46 @@ This is computed from the logs in the working tree each time. Nothing is recorde
 
 - **An answer from a judge agent.** `answer` records a person.
 - **A command that writes a first policy and workers file.**
+
+## The inbox
+
+The inbox is one list of everything that waits for a decision on whether it becomes work. It is computed from the logs in `.automa/runs/`, and no second record is kept. [The inbox](specs/inbox.md) states the behavior.
+
+A person or a program puts in an idea, a task, an issue or a learning with [the intake flow](flows/intake.md). It asks no judge and needs no policy and no worker:
+
+```text
+$ automa start intake --kind idea --text "Export a whole year at once."
+Started run 7d0e41b2-... of the flow intake.
+The run ended as recorded.
+It is in the inbox as 7d0e41b2:1.1.
+Commit .automa/runs/7d0e41b2-....jsonl so the item is kept with the repository.
+```
+
+`--by` says who puts it in, and is the `user.name` of Git when it is left out. `--repeats` names one or more earlier items that say the same, with spaces or commas between them. An item that names items of two groups joins the two. A suggestion cannot be named: suggestions are not joined with other kinds.
+
+Other items come in by themselves:
+
+- **Remarks and faults**, when a change run is integrated: the remarks in the request on which the result was last accepted, and the faults it was accepted with. A fault that was corrected does not come in. A review of the change flow is given the open items, and a finding can name those it repeats.
+- **Suggestions**, every one in the logs, in the groups they have in [the list of suggestions](#suggestions). One that was accepted or rejected is not listed.
+
+```text
+$ automa inbox
+de891fd8:3.1  suggestion  Give the reviewer the full output of the checks
+  > The check output in the inputs is cut off at the front, so the earliest test names are missing.
+  From the reviewer of a pr-review run, 2026-12-26, in the run de891fd8-....
+  Made 3 times, last 2026-12-27.
+  Not decided. Ask a judge with: automa start suggestion --suggestion de891fd8:3.1
+
+7d0e41b2:1.1  idea
+  > Export a whole year at once.
+  Put in by Ada, 2026-12-31, in the run 7d0e41b2-....
+```
+
+Every line of what another wrote has `>` in front of it.
+
+**Only suggestions can leave the list so far.** An idea, a task, an issue, a learning, a remark or a fault stays open, also when it was put in by mistake or has been dealt with. Taking up, dropping and putting off an item is not built. A log that is not committed and not in the working tree shows no item.
+
+**Older runs are not brought in.** Remarks and faults come in only from runs of version 17 of the change flow or later. A project that wants older ones writes a small program that reads the logs it chooses and calls `automa start intake` for each remark, with the run and the file in the text. Older suggestions are listed as before.
 
 ## Suggestions
 

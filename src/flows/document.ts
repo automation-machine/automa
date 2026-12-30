@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { diagram } from '../kernel/diagram.ts';
 import { workers } from '../runtime/workers.ts';
 import { change, POLICY_PATH as CHANGE_POLICY_PATH, policy as changePolicy } from './change.ts';
+import { intake } from './intake.ts';
 import { POLICY_PATH, policy, prReview } from './pr-review.ts';
 import { suggestion } from './suggestion.ts';
 
@@ -38,6 +39,19 @@ export function documents(): Record<string, string> {
       '```',
       '',
       'A suggestion is what a worker says would make its kind of task go better. The runtime recommends nothing, because it cannot tell a good suggestion from a poor one, so a judge is always asked, and a suggestion is decided once. [The commands](../commands.md#suggestions) shows how a suggestion is listed and decided, and [Suggestions](../specs/suggestions.md) states the behavior.',
+      '',
+    ].join('\n'),
+    'docs/flows/intake.md': [
+      '<!-- Generated from src/flows/intake.ts by `npm run docs`. Do not edit. -->',
+      '# The intake flow',
+      '',
+      `${intake.machine.root.description ?? ''} Flow \`${intake.machine.id}\`, version ${intake.machine.version ?? '(none)'}.`,
+      '',
+      '```mermaid',
+      diagram(intake),
+      '```',
+      '',
+      'A person or a program puts in an idea, a task, an issue or a learning. No judge is asked and no worker takes part, so the flow has no policy. [The commands](../commands.md#the-inbox) shows the use, and [The inbox](../specs/inbox.md) states the behavior.',
       '',
     ].join('\n'),
     'docs/flows/change.md': [

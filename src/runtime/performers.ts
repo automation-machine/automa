@@ -3,15 +3,27 @@ import type { Performer } from '../kernel/runner.ts';
 import { recordCandidate } from './candidate.ts';
 import { carryOver, checkPlan, discardWork, findWorkers, integrateChange, recordBase, verifyWork, writeSpec } from './change.ts';
 import { runChecks } from './checks.ts';
+import { git } from './git.ts';
 import { publishDecision } from './host.ts';
 import type { Host } from './host.ts';
+import { takeIn } from './inbox.ts';
 import { tryFaults } from './mutation.ts';
 import { readSuggestion } from './suggestions.ts';
+
+/** The name Git has for the user of the repository, or nothing when it has none. */
+function userName(repository: string): string {
+  try {
+    return git(repository, ['config', '--get', 'user.name']).trim();
+  } catch {
+    return '';
+  }
+}
 
 /** `hosts` holds the hosts a decision can be published to, by name. */
 export function performers(repository: string, hosts: Record<string, Host>): Record<string, Performer> {
   return {
     candidate: recordCandidate(repository), checks: runChecks(repository), publish: publishDecision(hosts), suggestion: readSuggestion(repository),
+    intake: takeIn(repository, () => userName(repository)),
     base: recordBase(repository),
     roles: findWorkers(),
     plan: checkPlan(repository),

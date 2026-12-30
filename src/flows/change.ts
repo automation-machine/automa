@@ -139,8 +139,17 @@ const answered = z.strictObject({
   reason: z.string().min(1).describe('Why this is the answer.'),
 });
 
+/** A finding of the change flow can name the open items of the inbox it repeats. */
+const finding = review.shape.findings.element.extend({
+  repeats: z
+    .array(z.string())
+    .optional()
+    .describe('The names of the open items, from the list the task gives, that say the same as this finding. Left out or empty when none does.'),
+});
+
 /** What every review of the change flow returns. */
 const reviewed = review.extend({
+  findings: z.array(finding).describe('What the reviewer found. Empty when there is nothing to say.'),
   /** The names of the earlier faults the review is asked about, with a space between them. The runtime writes them. */
   faults: z.string(),
   earlier: z.array(answered).optional().describe('Only in a review of a correction: one answer for each fault under earlier in the inputs.'),
@@ -202,7 +211,11 @@ type Policy = z.infer<typeof policy>;
 type Plan = Omit<z.infer<typeof plan>, 'suggestions'>;
 /** A review as it was returned, and who made it, as the runtime recorded that. */
 type Returned = {
-  answer: z.infer<typeof review> & { verdicts?: z.infer<typeof verdict>[] | undefined; earlier?: z.infer<typeof answered>[] | undefined };
+  answer: Omit<z.infer<typeof review>, 'findings'> & {
+    findings: z.infer<typeof finding>[];
+    verdicts?: z.infer<typeof verdict>[] | undefined;
+    earlier?: z.infer<typeof answered>[] | undefined;
+  };
   by: WorkerIdentity | null;
 };
 type Reviews = Partial<Record<Kind, Returned>>;
@@ -329,7 +342,9 @@ function reviewedNow(context: Context, returned: Reviews): Reviewed {
     remarks: [
       ...held.remarks,
       ...found.flatMap(({ kind, answer }) =>
-        answer.findings.filter(({ severity }) => severity === 'remark').map(({ file, line, text }) => ({ kind, candidate, file, ...(line === undefined ? {} : { line }), text })),
+        answer.findings
+          .filter(({ severity }) => severity === 'remark')
+          .map(({ file, line, text, repeats }) => ({ kind, candidate, file, ...(line === undefined ? {} : { line }), text, ...(repeats === undefined ? {} : { repeats }) })),
       ),
     ],
   };
@@ -553,6 +568,8 @@ function reviewTask(context: Context): Task {
     result: REVIEWS[kind].result,
     // A count that another review of this run raised would show that it spoke.
     withoutOwnSuggestions: true,
+    // This run is not integrated yet, so none of its own findings is among them.
+    openItems: true,
   };
 }
 
@@ -650,9 +667,9 @@ function acceptanceRequest(context: Context): DecisionRequest {
         ...held.remarks.filter((remark) => remark.kind === kind).map(({ kind: _, ...remark }) => ({ severity: 'remark' as const, ...remark })),
       ],
       ...(answer.verdicts === undefined ? {} : { verdicts: [...answer.verdicts.map((each) => ({ ...each, candidate })), ...held.verdicts] }),
-      earlier: earlierFor(context, kind).map(({ file, line, text }, index) => {
+      earlier: earlierFor(context, kind).map(({ file, line, text, repeats }, index) => {
         const given = answers?.find(({ fault }) => fault === faultName(index));
-        return { file, ...(line === undefined ? {} : { line }), text, candidate: correction.since, answer: given?.answer ?? '', reason: given?.reason ?? '' };
+        return { file, ...(line === undefined ? {} : { line }), text, ...(repeats === undefined ? {} : { repeats }), candidate: correction.since, answer: given?.answer ?? '', reason: given?.reason ?? '' };
       }),
     };
   };
@@ -860,7 +877,7 @@ const machine = setup({
   },
 }).createMachine({
   id: 'change',
-  version: '16',
+  version: '17',
   description: 'Takes a change from a request to an integrated result.',
   context: ({ input }) => ({
     input, base: '', branch: '', policy: unread, policyVersion: '', goals: [], vision: null, strategy: null, specs: [], plan: null, checked: null, baseTests: [], record: null,

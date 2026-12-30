@@ -1,6 +1,6 @@
 // The command line of Automa. It reads the arguments, calls the command and
 // exits with the code the command returns.
-import { answer, check, resume, runs, show, start, suggestions, UsageError } from './commands.ts';
+import { answer, check, inbox, resume, runs, show, start, suggestions, UsageError } from './commands.ts';
 import type { Context, Options } from './commands.ts';
 import { EventRefused } from './kernel/run.ts';
 import { printable } from './render.ts';
@@ -10,6 +10,9 @@ const usage = `Usage: automa <command> [--repository <directory>]
   start <flow> --<input> <value> ...   Start a run. For pr-review: --candidate <name> --base <name>.
                                        For suggestion: --suggestion <name>.
                                        For change: --request <text> --base <branch>.
+                                       For intake: --kind <idea|task|issue|learning> --text <text>
+                                       [--repeats <names>] [--by <name>].
+  inbox                                List what waits for a decision on whether it becomes work.
   runs                                 List the runs and where each one stands.
   show [<run>]                         Show the decision request a run waits on.
   answer [<run>] --option <id> --reason <text> [--by <name>]
@@ -61,6 +64,8 @@ async function main(args: string[]): Promise<number> {
         return await answer(context, name, rest);
       case 'resume':
         return await resume(context, name);
+      case 'inbox':
+        return inbox(context);
       case 'suggestions':
         return suggestions(context);
       case 'check':

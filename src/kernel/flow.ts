@@ -71,6 +71,8 @@ export type Task = {
   checkOutputs?: { check: string; output: string }[];
   /** When true, the worker is not told of the suggestions made in the run of the task, only of those of other runs. */
   withoutOwnSuggestions?: boolean;
+  /** When true, the worker is told of the open items of the inbox, so it can name those a finding repeats. */
+  openItems?: boolean;
 };
 
 /** Who performed a task. The runtime records it with the result; a worker does not state it. */
@@ -207,6 +209,7 @@ export function readTask(flow: Flow, params: unknown): { ok: true; task: Task } 
     issues.push('checkOutputs: expected a list of checks and their outputs');
   }
   if (task.withoutOwnSuggestions !== undefined && typeof task.withoutOwnSuggestions !== 'boolean') issues.push('withoutOwnSuggestions: expected true or false');
+  if (task.openItems !== undefined && typeof task.openItems !== 'boolean') issues.push('openItems: expected true or false');
   if (typeof task.result !== 'string' || !Object.hasOwn(flow.events, task.result)) {
     issues.push('result: expected an event the flow defines');
   } else if (isRecord(task.binding)) {
