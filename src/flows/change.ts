@@ -61,7 +61,7 @@ export const policy = z.strictObject({
   checkRounds: z
     .int()
     .min(1)
-    .describe('How many rounds may fail before the run stops: work that is refused or not valid, a verification that does not hold, a failing check, or a review without a valid result.'),
+    .describe('How many rounds may fail: work that is refused or not valid, a verification that does not hold, a failing check, a test that survived the controlled faults, or a review without a valid result. At the limit the run stops, except for a surviving test, which is then a risk a judge is asked about.'),
   reviewRounds: z.int().min(1).describe('How many rounds the reviews may report a fault in before a judge is asked.'),
   planTimeoutMs: z.int().positive().describe('How long the planner may take, in milliseconds.'),
   workTimeoutMs: z.int().positive().describe('How long one round of work may take, in milliseconds.'),

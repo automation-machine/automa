@@ -413,6 +413,19 @@ test('MUTATION-007: a test that no fault can make fail sends the work back while
   assert.match(told, /export\.mjs, line 2: `return month\.length === 0;` became `return month\.length !== 0;`/);
   // No review was made of the candidate that was sent back.
   assert.equal(reviewTasks(made)[0]?.inputs.candidate, faultEvents(made)[1].candidate);
+
+  // Each time the work is sent back uses one round, although two tests survive: the third work is at the limit.
+  const weak = (month: number) =>
+    workOf(`test('EXPORT-002: an empty month is empty', () => { isEmpty([${month}]); });\ntest('another that asserts nothing', () => { isEmpty([${month}]); });`);
+  const limited = scene({ checkRounds: 3 });
+  await approved(limited);
+
+  await limited.steps({ implementer: [weak(1), weak(2), weak(3)], reviewer: [fine] });
+
+  assert.equal(implementerTasks(limited).length, 3);
+  assert.equal(faultEvents(limited).length, 3);
+  assert.equal(reviewTasks(limited).length, 1);
+  assert.equal(limited.run.snapshot().value, 'accepting');
 });
 
 const SURVIVED = (name: string) => `No fault could make the test "${name}" in test/empty-month.test.mjs fail, and no failed round is left. These left it passing: `;
