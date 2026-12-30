@@ -102,7 +102,7 @@ Given a policy that names one review, when the checks have passed on a candidate
 
 ### CHANGE-025: A plan review gives a verdict for each criterion of the plan
 
-Given a plan review, when it is answered, then the answer holds exactly one verdict for each acceptance criterion the approved plan added: shown, not shown or not verified, each with a reason. An answer that lacks a criterion, has one twice or names one the plan neither added nor reworded (CHANGE-059) is not a valid review, and the reviewer is asked again with what was wrong with its answer, within the rounds the policy allows.
+Given a plan review, when it is answered, then the answer holds exactly one verdict for each acceptance criterion the approved plan added: shown, not shown or not verified, each with a reason. An answer that lacks a criterion, has one twice or names one the plan neither added nor reworded (CHANGE-059) is not a valid review, and the reviewer is asked again with what was wrong with its answer, within the failed rounds the policy allows.
 
 ### CHANGE-026: A criterion that is not shown is a fault
 
@@ -234,7 +234,7 @@ Given a plan that rewords or retires a criterion, when a judge is asked to appro
 
 ### CHANGE-058: The tests follow the criteria a plan rewords and retires
 
-Given work in which a test still names a criterion the plan retired, or no test names a criterion the plan reworded, when the runtime verifies it, then the work goes back to the implementer with the ID, and with the file of the test where there is one, while rounds are left. This holds also when the reworded criterion had no test in the base.
+Given work in which a test still names a criterion the plan retired, or no test names a criterion the plan reworded, when the runtime verifies it, then the work goes back to the implementer with the ID, and with the file of the test where there is one, while failed rounds are left. This holds also when the reworded criterion had no test in the base.
 
 ### CHANGE-059: A plan review gives a verdict for each reworded criterion
 

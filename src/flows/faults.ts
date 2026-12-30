@@ -41,5 +41,5 @@ export function sameFault(earlier: Fault, now: Fault, changed: readonly string[]
   if (wording(earlier.text) === wording(now.text)) return true;
   // In a file nobody changed, the lines of the two reports can be compared.
   const otherLines = earlier.line !== undefined && now.line !== undefined && earlier.line !== now.line;
-  return !otherLines && !changed.includes(file);
+  return !otherLines && !changed.some((path) => fileOf(path) === file);
 }

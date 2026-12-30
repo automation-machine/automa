@@ -51,7 +51,7 @@ const corrections = (scene: Scene) => scene.tasks.filter((task) => task.role ===
 const risks = (scene: Scene) => pendingDecision(scene.run)?.risks ?? [];
 const couldNot = (fault: string) => `The worker could not correct this fault: ${fault}`;
 
-test('CHANGE-060: failing checks, work that is not valid and reviews without a result leave every round with faults', async () => {
+test('CHANGE-060: work that is not valid, a criterion without a test and a review without a result leave every round with faults', async () => {
   const scene = changeScene({ policy: { checkRounds: 4, reviewRounds: 2 } });
   await approved(scene);
   const nothing: Edit = () => {};
