@@ -311,12 +311,16 @@ test('CHANGE-070: the integration check passes a correction the repository suppo
     ['another last reviewed candidate', correction((recorded) => (recorded.since = scene.base)), 'the last reviewed candidate is not the one recorded'],
     ['other files', correction((recorded) => (recorded.files = ['else.txt'])), 'the files that differ from the last reviewed candidate are not the ones recorded'],
     ['a verdict that is not kept', correction((recorded) => (recorded.kept = [])), 'the earlier verdicts that are kept are not the ones recorded'],
+    ['a base that Git would read as an option', (event) => void ((event.type === 'base.recorded' || event.type === 'work.verified') && (event.base = '--output=forged.txt')), 'the log names the base by something else than the full hash of a commit'],
+    ['a candidate that Git would read as an option', (event) => void (event.type === 'work.verified' && (event.candidate = '--output=forged.txt')), 'the log names the candidate by something else than the full hash of a commit'],
+    ['a candidate named by a branch', (event) => void (event.type === 'work.verified' && (event.candidate = 'main')), 'the log names the candidate by something else than the full hash of a commit'],
     ['no correction', (event) => void (event.type === 'work.verified' && (event.correction = null)), 'no correction is recorded, and a candidate was reviewed before'],
   ];
   for (const [name, alter, problem] of forged) {
     const problems = problemsOf(alter).logs[0]?.problems ?? [];
     assert.equal(problems.some((each) => each.endsWith(problem)), true, `${name}: ${problems.join('; ')}`);
   }
+  assert.equal(existsSync(join(scene.repository.directory, 'forged.txt')), false);
 });
 
 test('CHANGE-070: a log that keeps a verdict on a file that the correction changed is refused', async () => {

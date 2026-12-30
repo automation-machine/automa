@@ -18,6 +18,9 @@ export function git(repository: string, args: string[], env: Record<string, stri
 }
 
 /** The commit a name stands for right now, or an error when it stands for none. */
+/** The full hash of a commit. A name from a log is held against it before it is given to Git, where it could be read as an option. */
+export const COMMIT_HASH = /^[0-9a-f]{40}([0-9a-f]{24})?$/;
+
 export function resolveCommit(repository: string, name: string): string {
   try {
     return git(repository, ['rev-parse', '--verify', '--quiet', '--end-of-options', `${name}^{commit}`]).trim();

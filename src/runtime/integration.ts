@@ -9,7 +9,7 @@ import { checkRun } from '../kernel/integration.ts';
 import { parseLog } from '../kernel/log.ts';
 import type { FlowEvent, LogEntry } from '../kernel/log.ts';
 import { classify, correctionOf, movedFiles, refersOf, SETUP, textsAt } from './change.ts';
-import { git, resolveCommit } from './git.ts';
+import { COMMIT_HASH, git, resolveCommit } from './git.ts';
 import { changedFiles, commitsOf, contentOf, logFilesAt, RUNS_DIRECTORY } from './runs.ts';
 
 export type IntegrationOptions = {
@@ -127,6 +127,15 @@ function checkLog(
       // A log that names another base than its run recorded could make every comparison below come out empty.
       return [...replaced, ...(event.base === base ? [...verifyWork(repository, event, policy), ...reviewed.verified(event, policy)] : ['the base is not the one the run recorded'])];
     };
+    // A log comes with the candidate and can say anything. A commit it names is given to Git, so one that is not
+    // a full hash, and could be read as an option, ends the comparison before Git is asked.
+    const unnamed = entries.flatMap((entry) =>
+      ['base', 'candidate'].flatMap((key) => {
+        const name = entry.event[key];
+        return typeof name === 'string' && !COMMIT_HASH.test(name) ? [`Entry ${entry.seq}: the log names the ${key} by something else than the full hash of a commit`] : [];
+      }),
+    );
+    if (unnamed.length > 0) return { problems: [...check.problems, ...unnamed], binding: check.binding };
     const recorded = entries.flatMap((entry) => verify(entry.event).map((problem) => `Entry ${entry.seq}: ${problem}`));
     return { problems: [...check.problems, ...recorded], binding: check.binding };
   } catch (error) {

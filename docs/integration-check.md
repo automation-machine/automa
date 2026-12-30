@@ -42,7 +42,11 @@ The check computes from the repository what an updated candidate holds: it has t
 
 ### A change that was corrected after a review
 
-When a candidate was reviewed and corrected, the change flow [reviews the correction](change-flow.md) and keeps earlier verdicts whose files did not change. The check computes the same from the repository: which candidate was reviewed last, which files differ between it and the corrected one, and which verdicts of shown may be kept. It refuses a log that names another candidate or other files, or that keeps a verdict the repository does not support. A candidate in the log that is not named by the full hash of a commit is refused too, so that nothing from a log reaches Git as an option.
+When a candidate was reviewed and corrected, the change flow [reviews the correction](change-flow.md#a-review-of-a-correction) and keeps earlier verdicts whose files did not change. The check computes the same from the repository: which candidate was reviewed last, which files differ between it and the corrected one, and which verdicts of shown may be kept. It refuses a log that names another candidate or other files, or that keeps a verdict the repository does not support. 
+
+### A log that names something else than a commit
+
+A log comes with the candidate, so the check trusts nothing it says. Before the check gives Git a base or a candidate that an event names, it holds the name against the full hash of a commit. A log that names one by anything else, such as a branch or a text that Git would read as an option, is refused, and nothing in it is compared with the repository.
 
 ## What the check needs
 

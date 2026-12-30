@@ -11,7 +11,7 @@ import { z } from 'zod';
 import { fileOf } from '../flows/faults.ts';
 import type { Performer } from '../kernel/runner.ts';
 import { readPolicy } from './candidate.ts';
-import { git, resolveCommit } from './git.ts';
+import { COMMIT_HASH, git, resolveCommit } from './git.ts';
 import { changedFiles, commitsOf, contentOf, matchesPath, RUNS_DIRECTORY } from './runs.ts';
 import { checkSpecChange, checkSpecs, highestId, linkTests, namedIds, parseSpec, SPECS_DIRECTORY } from './specs.ts';
 import type { Spec } from './specs.ts';
@@ -462,7 +462,7 @@ type Corrected = { since: string; candidate: string; verdicts: z.infer<typeof sh
 export function correctionOf(repository: string, { since, candidate, verdicts, tests }: Corrected): z.infer<typeof correction> {
   // A name can come from a log that is being checked, so only the full hash of a commit reaches Git, never an option.
   for (const commit of [since, candidate, ...verdicts.map((verdict) => verdict.candidate)])
-    if (!/^[0-9a-f]{40}([0-9a-f]{24})?$/.test(commit)) throw new Error(`"${commit}" is not the full hash of a commit.`);
+    if (!COMMIT_HASH.test(commit)) throw new Error(`"${commit}" is not the full hash of a commit.`);
   const differing = (from: string) =>
     git(repository, ['diff', '--name-only', '--no-renames', '-z', from, candidate, '--', '.', `:(exclude)${RUNS_DIRECTORY}`]).split('\0').filter(Boolean);
   const filesAt = (commit: string) =>
