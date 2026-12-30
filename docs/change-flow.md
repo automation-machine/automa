@@ -98,9 +98,9 @@ A file the change touches is one that the candidate changes against the recorded
 The verification and the checks run on the updated candidate in every case.
 
 - **None is hit:** when the checks pass, the change is integrated under the earlier reviews and the earlier acceptance, and no judge is asked again. The log records `acceptance.carried`: each review with the candidate it was made on, the updated candidate, the files that came in and why that repeats nothing. The reviews keep naming the candidate they were made on.
-- **One is hit:** every review runs again, on the whole change against the new base, and a judge is asked again. No earlier verdict, finding or answer about a fault counts: the difference since the last reviewed candidate would mix the work of others with the correction, and the texts the reviews are held against may have changed. The reviewers and the judge get the goal and the referred texts as the new base has them, and one the new base no longer has is given as missing. All reviews run again or none does, because every review is given the same plan, goal and references.
+- **One is hit:** every review runs again, on the whole change against the new base, and a judge is asked again. No earlier verdict, finding or answer about a fault counts: the difference since the last reviewed candidate would mix the work of others with the correction, and the texts the reviews are held against may have changed. A fault the implementer was given before the move is therefore new when these reviews report it, and goes back. The reviewers and the judge get the goal and the referred texts as the new base has them, and one the new base no longer has is given as missing. All reviews run again or none does, because every review is given the same plan, goal and references.
 
-A base that moves again is handled the same way. A correction ends the carry-over: when a check fails on the updated candidate and the implementer makes a new one, every review runs on it, on the whole change, and a judge is asked. The integration check computes the comparison from the repository, so a log cannot claim a carry-over that the repository does not support.
+A base that moves again is handled the same way. A correction ends the carry-over: when a check fails on the updated candidate and the implementer makes a new one, every review runs on it, on the whole change, and a judge is asked. As above, nothing earlier counts for these reviews. The integration check computes the comparison from the repository, so a log cannot claim a carry-over that the repository does not support.
 
 **What is accepted as a risk:** the base can change the behavior of a file that the change uses and does not touch. No reviewer sees that combination, and only the checks can catch it. The vision and the strategy do not count, because the reviews are not given them. Comparing only the referred texts, and not whole files, would repeat fewer reviews and would miss a new criterion in a referred spec that contradicts the change. Repeating the reviews when an incoming file is used by a file of the change would need the runtime to know the dependencies of every language.
 
@@ -162,9 +162,9 @@ With a limit of 3, the third such round is not sent back. A run that has used al
 
 A worker is sometimes given a fault it cannot correct, such as a file it cannot delete. Sending it back again costs a round and changes nothing. A repeated fault is therefore left out of what the implementer is given. When every fault the reviews report is repeated, a judge is asked at once, also when rounds are left. When there is a new fault as well, the work goes back for the new ones alone.
 
-The runtime tells from the log alone, without asking a worker. It compares each fault with those of the previous candidate that was reviewed that the implementer was given, then or earlier. A fault is repeated when:
+The runtime tells from the log alone, without asking a worker. It compares each fault with those of the previous candidate that was reviewed that the implementer was given, then or earlier. [A moved base](#a-moved-base) ends this: no fault reported before it is compared with one reported after it. A fault is repeated when:
 
-- it is in the same file, no round of work or moved base has changed that file since, and the two reports do not name different lines,
+- it is in the same file, no round of work has changed that file since, and the two reports do not name different lines,
 - it is in the same file and has the same text, apart from capitals and spacing, or
 - it is a verdict of not shown for the same acceptance ID.
 

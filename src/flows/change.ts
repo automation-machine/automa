@@ -246,7 +246,7 @@ type Context = {
   faultRounds: number;
   /** The faults of the last candidate that was reviewed that the implementer has been given, then or earlier. */
   given: Fault[];
-  /** The files that rounds of work and moved bases have changed since that candidate. */
+  /** The files that rounds of work have changed since that candidate. */
   changed: string[];
   /** What a review of a correction starts from. Null when the reviews are of the whole change. */
   previous: Reviewed | null;
@@ -636,9 +636,10 @@ function afterMove(context: Context, event: Event): Partial<Context> {
   // The work was accepted, so the workers have their rounds again for what the new base brings.
   return {
     base: event.base, from: event.candidate, verified: null, checks: null, reviews: {}, reviewFeedback: [], failedRounds: 0, faultRounds: 0,
-    changed: [...context.changed, ...event.incoming], repeated: [], carry, checked: event.texts ?? context.checked,
+    repeated: [], carry, checked: event.texts ?? context.checked,
     // The difference would mix the work of others with a correction, so the next reviews are of the whole change.
-    previous: null, judgeReason: null,
+    // Nothing earlier counts for them, so a fault the implementer was given before is new when they report it.
+    previous: null, judgeReason: null, given: [], changed: [],
   };
 }
 

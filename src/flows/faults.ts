@@ -49,8 +49,9 @@ export const fileOf = (path: string) => path.replaceAll('\\', '/').replace(/^(\.
 const wording = (text: string) => text.toLowerCase().replace(/\s+/g, ' ').trim();
 
 /**
- * Says whether a fault is one that was reported before. `changed` is the files that rounds of work and moved bases
- * have changed between the candidate the earlier report was about and the one this report is about.
+ * Says whether a fault is one that was reported before. `changed` is the files that have changed between the
+ * candidate the earlier report was about and the one this report is about. After a moved base the flow holds no
+ * earlier fault, so these are the files that rounds of work changed.
  */
 export function sameFault(earlier: Fault, now: Fault, changed: readonly string[]): boolean {
   if ('criterion' in earlier || 'criterion' in now) return 'criterion' in earlier && 'criterion' in now && earlier.criterion === now.criterion;

@@ -168,8 +168,15 @@ test('CHANGE-063: the changes of every round since the last reviewed candidate c
   assert.equal(scene.run.snapshot().value, state);
 });
 
-test('CHANGE-063: a file that a moved base changed is changed, and one it left alone is not', async () => {
-  for (const [path, repeated] of [['export.mjs', false], ['elsewhere.txt', true]] as const) {
+test('CHANGE-048 and CHANGE-052: after a moved base a fault that was given before counts as new and is sent back', async () => {
+  const goal: [string, string] = ['docs/goals/fast-month-end.md', '# The month end takes an hour\n'];
+  const cases: { name: string; moved: [string, string][]; corrected: Edit[] }[] = [
+    { name: 'the base changed the file of the fault', moved: [['export.mjs', 'export const lines = null;\n\n\n\n\n\n\n\n// the end\n'], goal], corrected: [] },
+    { name: 'the base left the file of the fault alone', moved: [['elsewhere.txt', 'someone else\n'], goal], corrected: [] },
+    // The base touches nothing the reviews rest on, and the check fails on the updated candidate.
+    { name: 'a correction ended the carry-over', moved: [['value.txt', 'broken\n']], corrected: [mends] },
+  ];
+  for (const { name, moved, corrected } of cases) {
     const scene = changeScene({ policy: { acceptance: person, reviewRounds: 2 } });
     scene.repository.write('export.mjs', 'export const lines = null;\n\n\n\n\n\n\n\n// end\n');
     scene.repository.commit('An export');
@@ -180,17 +187,17 @@ test('CHANGE-063: a file that a moved base changed is changed, and one it left a
     };
     // The fault is reported again and is repeated, so the judge accepts a result with a fault that was given before.
     await scene.steps({ implementer: [top, (put) => put('test/more.test.mjs', '// EXPORT-002\n')], reviewer: [reports(header), reports(header)] });
-    scene.repository.write(path, path === 'export.mjs' ? 'export const lines = null;\n\n\n\n\n\n\n\n// the end\n' : 'someone else\n');
-    scene.repository.write('docs/goals/fast-month-end.md', '# The month end takes an hour\n');
+    for (const [path, text] of moved) scene.repository.write(path, text);
     scene.repository.commit('Another change');
     answerDecision(scene.run, ada('accept'));
 
-    const reworded = reports({ ...header, text: 'A heading comes first.' });
-    // When the fault counts as new, the work goes back and the corrected candidate is reviewed.
-    await scene.steps(repeated ? { reviewer: [reworded] } : { reviewer: [reworded, clean], implementer: [next('a')] });
+    // The same words as before the move: the fault is sent back, and the corrected candidate is reviewed.
+    await scene.steps({ reviewer: [reports(header), clean], implementer: [...corrected, next('a')] });
 
-    assert.equal(scene.run.snapshot().value, 'accepting', path);
-    assert.equal(corrections(scene).length, repeated ? 2 : 3, path);
+    assert.equal(scene.run.snapshot().value, 'accepting', name);
+    assert.equal(corrections(scene).length, 3 + corrected.length, name);
+    assert.deepEqual(corrections(scene).at(-1), ['export.mjs:1: The file has a header line.'], name);
+    assert.deepEqual(risks(scene), [], name);
   }
 });
 
