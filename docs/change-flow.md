@@ -16,12 +16,12 @@ flowchart TB
   I --> C["Runtime: verifies what the worker changed, commits it and runs the checks"]
   C -- "not in order, failed rounds left" --> I
   C -- "in order" --> M["Runtime: tries controlled faults on the new and altered tests, when the policy turns them on"]
-  M -- "a test that cannot fail, failed rounds left" --> I
+  M -- "a test survived a fault in the code it is about, failed rounds left" --> I
   M -- "no test is sent back" --> R["Workers: the reviews the policy names are made of the result, one after the other"]
   R -- "new faults, rounds with faults left" --> I
   R -- "no faults, only repeated faults, or no rounds with faults left" --> J{{"Judge: accepts the result"}}
   C -- "limit of failed rounds reached" --> T(["stopped"])
-  M -- "a test that cannot fail, limit of failed rounds reached" --> T
+  M -- "a test survived a fault in the code it is about, limit of failed rounds reached" --> T
   J -- "change" --> I
   J -- "reject" --> X
   J -- "accept" --> G["Runtime: integrates the candidate that was accepted, and removes the branch of the change"]
@@ -194,7 +194,9 @@ Naming more criteria makes a test answer for more code. Naming an unrelated one 
 - Its name is computed.
 - The checkout could not be prepared, or a file in it could no longer be given a fault, such as one that a command removed or made read-only.
 
-The judge's request holds one risk for each reason, with the reason, the number of the tests and each by file and name. Files that are left out stay a risk and not a note: otherwise a test could avoid the step by touching nothing else.
+The judge's request holds one risk for each reason, with the reason, the number of the tests and each by file and name. Files that are left out stay a risk and not a note: otherwise a test could avoid the step by touching nothing else. A test file and a file of the test basis are not counted among them, because no fault is ever made in one whatever the policy allows. A test that runs changed code only in such files runs no place that can be given a fault.
+
+### The record of the faults
 
 The record names the candidate the faults were made in. The log holds it in the event `faults.finished`, the reviews and the judge are given it under `controlledFaults`, and it is carried over with the reviews after [a moved base](#a-moved-base). The integration check computes the tests, the criteria they name and the possible faults from the commits and the policy and holds the record to them, including the two reasons of other criteria and of files that are left out. It runs no test. A change that creates or alters no test makes no checkout. Without the setting the reviews follow the checks, and the request to accept the result says that it was not tried whether the tests can fail.
 

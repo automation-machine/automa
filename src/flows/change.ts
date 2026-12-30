@@ -1094,13 +1094,13 @@ const machine = setup({
             description: 'no test is sent back',
             actions: assign(({ event }) => (event.type === 'faults.finished' ? { tried: ownFields(event) } : {})),
           },
-          // A test that no fault can make fail counts as a failing check.
-          { guard: 'survivedOnCandidate', target: 'implementing', actions: 'nextFailedRound', description: 'a test that no fault can make fail, failed rounds left' },
+          // A test that survived a fault in the code it is about counts as a failing check.
+          { guard: 'survivedOnCandidate', target: 'implementing', actions: 'nextFailedRound', description: 'a test survived a fault in the code it is about, failed rounds left' },
           {
             guard: 'survivedAtLimit',
             target: 'discarding',
             actions: { type: 'stopWith', params: ({ event }) => faultStop(event) },
-            description: 'a test that no fault can make fail, limit of failed rounds reached',
+            description: 'a test survived a fault in the code it is about, limit of failed rounds reached',
           },
         ],
       },

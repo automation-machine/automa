@@ -48,8 +48,8 @@ flowchart TB
   testing -- "a check failed, failed rounds left" --> implementing
   testing -- "a check failed, limit of failed rounds reached" --> discarding
   probing -- "no test is sent back" --> reviewing
-  probing -- "a test that no fault can make fail, failed rounds left" --> implementing
-  probing -- "a test that no fault can make fail, limit of failed rounds reached" --> discarding
+  probing -- "a test survived a fault in the code it is about, failed rounds left" --> implementing
+  probing -- "a test survived a fault in the code it is about, limit of failed rounds reached" --> discarding
   carrying -- "carried over" --> integrating
   reviewing -- "the plan review: another review follows" --> reviewing
   reviewing -- "the plan review, the last: no faults" --> accepting

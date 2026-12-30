@@ -531,7 +531,7 @@ test('MUTATION-013: a line is not about a test only when a test of another crite
   const both = await aboutOf([few('EXPORT-001'), few('EXPORT-002'), calls('EXPORT-002: calls')]);
   assert.deepEqual([both['EXPORT-001: few'].outcome, both['EXPORT-002: few'].outcome], ['shown', 'shown']);
   assert.deepEqual(verdictOf(both['EXPORT-002: calls']), survived);
-  // No test of another criterion is known to find a fault there, though one of the same criterion was tried.
+  // No test of another criterion runs the line, so it belongs to the survivor without a further run.
   assert.deepEqual(verdictOf((await aboutOf([FIRST, calls('EXPORT-002: calls')]))['EXPORT-002: calls']), survived);
   // No ID, a retired one and one no spec has: every line the test runs belongs to it.
   for (const name of ['calls', 'EXPORT-004: calls', 'EXPORT-009: calls']) {

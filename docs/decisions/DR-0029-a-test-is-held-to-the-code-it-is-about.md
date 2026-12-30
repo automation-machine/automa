@@ -1,9 +1,9 @@
 ---
-status: proposed
+status: accepted
 ---
 # DR-0029: A test is held to the code it is about
 
-Proposed on December 30, 2026, with the change that built it. It refines [DR-0028: Controlled faults show that a new test can fail](DR-0028-controlled-faults-show-that-a-new-test-can-fail.md).
+Proposed on December 30, 2026, with the change that built it, and accepted by an Automa maintainer the same day. It refines [DR-0028: Controlled faults show that a new test can fail](DR-0028-controlled-faults-show-that-a-new-test-can-fail.md).
 
 ## Context
 
