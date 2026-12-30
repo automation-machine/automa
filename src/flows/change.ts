@@ -549,7 +549,7 @@ function acceptanceRequest(context: Context): DecisionRequest {
   const verified = context.verified;
   // What the work is measured by stays with a person: the setup, the checks, and the documents that frame the work.
   const reserved = [
-    ...(context.plan?.setup === true || (verified?.setup.length ?? 0) > 0 ? [`The change alters or removes the setup, so a person accepts it:${verified?.setup.join(', ') || 'the plan says so'}.`] : []),
+    ...(context.plan?.setup === true || (verified?.setup.length ?? 0) > 0 ? [`The change alters or removes the setup, so a person accepts it: ${verified?.setup.join(', ') || 'the plan says so'}.`] : []),
     ...((verified?.weakened.length ?? 0) > 0 ? [`The change alters or removes tests the base already had, so the checks may prove less than before: ${verified?.weakened.join(', ')}.`] : []),
     ...((verified?.testBasis.length ?? 0) > 0 ? [`The change alters or removes the test basis, so the checks may prove less than before: ${verified?.testBasis.join(', ')}.`] : []),
     ...((verified?.frame.length ?? 0) > 0 ? [`The change edits the vision, a goal, the strategy or a decision record, which a person approves: ${verified?.frame.join(', ')}.`] : []),
