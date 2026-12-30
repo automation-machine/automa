@@ -27,6 +27,7 @@
       "src/runtime/checks.ts",
       "src/runtime/git.ts",
       "src/runtime/host.ts",
+      "src/runtime/inbox.ts",
       "src/runtime/integration.ts",
       "src/runtime/local-host.ts",
       "src/runtime/mutation.ts",
