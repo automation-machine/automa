@@ -1,7 +1,7 @@
 {
   "format": 1,
   "attempts": 3,
-  "checkRounds": 3,
+  "checkRounds": 5,
   "reviewRounds": 3,
   "planTimeoutMs": 1200000,
   "workTimeoutMs": 1800000,
@@ -17,7 +17,7 @@
   "faults": {
     "run": "node scripts/test.ts --one",
     "prepare": "npm ci",
-    "files": ["src/flows/**", "src/kernel/**", "src/render.ts", "src/runtime/report.ts", "src/runtime/source.ts", "src/runtime/specs.ts"],
+    "files": ["src/flows/**", "src/kernel/**", "src/render.ts", "src/runtime/changed-tests.ts", "src/runtime/report.ts", "src/runtime/source.ts", "src/runtime/specs.ts"],
     "runTimeoutMs": 60000,
     "timeoutMs": 900000,
     "faultsPerTest": 15
