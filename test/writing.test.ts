@@ -689,6 +689,51 @@ test('WRITE-013: a directory that becomes a link while the work is given back is
   assert.equal(read(outside.directory, 'new.txt'), 'outside the directory\n');
 });
 
+test('WRITE-013: a directory that becomes a link while the unfinished work is listed is not listed through', async () => {
+  const { from, perform } = setting();
+  // The link is made when the directory above has just been read, and when the directory itself has.
+  for (const after of ['', 'src']) {
+    const task = ofRun(taskFor(from));
+    const first = interrupted(perform, task, ({ directory }) => put(directory, 'src/deep/new.txt', 'new\n'));
+    const old = first.requests[0]?.directory ?? '';
+    const outside = newRepository();
+    outside.write('deep/new.txt', 'outside the directory\n');
+    const beyond = fs.realpathSync(outside.directory);
+
+    const { readdirSync } = fs;
+    const reached: string[] = [];
+    let swapped = false;
+    mock.method(fs, 'readdirSync', (...args: Parameters<typeof readdirSync>) => {
+      const path = String(args[0]);
+      if (existsSync(path) && fs.realpathSync(path).startsWith(beyond)) reached.push(path);
+      const found = readdirSync(...args);
+      if (!swapped && path === join(old, after)) {
+        swapped = true;
+        renameSync(join(old, 'src'), join(old, 'moved'));
+        symlinkSync(outside.directory, join(old, 'src'), 'junction');
+      }
+      return found;
+    });
+    syncBuiltinESMExports();
+    const again = agent(({ directory }) => {
+      assert.equal(existsSync(join(directory, 'src')), false);
+      put(directory, 'value.txt', 'fixed\n');
+    });
+    let result: { files: string[] };
+    try {
+      result = await perform(again, task);
+    } finally {
+      mock.restoreAll();
+      syncBuiltinESMExports();
+    }
+
+    assert.equal(swapped, true);
+    assert.deepEqual(reached, []);
+    assert.deepEqual(result.files, ['value.txt']);
+    assert.equal(read(outside.directory, 'deep/new.txt'), 'outside the directory\n');
+  }
+});
+
 test('WRITE-013: what an earlier attempt writes while its work is given back is held against the same rules', async () => {
   const { from, perform } = setting();
   const task = ofRun(taskFor(from));

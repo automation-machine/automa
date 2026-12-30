@@ -175,12 +175,16 @@ function remove(path: string): void {
 }
 
 /** Gives the owner access to a directory and all it holds, as far as that can be done. A link is not followed. */
-function giveAccess(path: string): void {
+function giveAccess(top: string, path = ''): void {
   try {
-    const found = lstatSync(path);
+    const at = join(top, path);
+    // A process that still runs may have put a link in the place of a directory above it.
+    if (path !== '') wayTo(top, dirname(path));
+    const found = lstatSync(at);
     if (found.isSymbolicLink()) return;
-    chmodSync(path, 0o700);
-    if (found.isDirectory()) for (const name of readdirSync(path)) giveAccess(join(path, name));
+    chmodSync(at, 0o700);
+    if (!found.isDirectory()) return;
+    for (const name of readInside(top, path, () => readdirSync(at))) giveAccess(top, path === '' ? name : `${path}/${name}`);
   } catch {
     // Removing it then says what is wrong.
   }
@@ -287,19 +291,45 @@ const isGit = (name: string): boolean => name.toLowerCase() === '.git';
  * repository, whatever that is and leads to. In the directory itself, the `.git` alone is named as the repository.
  */
 function contentsOf(directory: string, prefix = '', found: Contents = { files: new Set(), links: new Set(), directories: new Set(), repositories: new Set() }): Contents {
-  for (const entry of readdirSync(join(directory, prefix), { withFileTypes: true })) {
+  // What was a directory when the one above it was read may be a link by now.
+  const entries = readInside(directory, prefix, () => readdirSync(join(directory, prefix), { withFileTypes: true }));
+  if (prefix !== '') {
+    if (entries.some((entry) => isGit(entry.name))) {
+      found.repositories.add(prefix);
+      return found;
+    }
+    found.directories.add(prefix);
+  }
+  for (const entry of entries) {
     const path = prefix === '' ? entry.name : `${prefix}/${entry.name}`;
     if (isGit(entry.name)) found.repositories.add(path);
     else if (entry.isSymbolicLink()) found.links.add(path);
     else if (entry.isFile()) found.files.add(path);
-    else if (entry.isDirectory()) {
-      if (readdirSync(join(directory, path)).some(isGit)) found.repositories.add(path);
-      else {
-        found.directories.add(path);
-        contentsOf(directory, path, found);
-      }
-    }
+    else if (entry.isDirectory()) contentsOf(directory, path, found);
   }
+  return found;
+}
+
+/** Which directories lead from a directory to a path in it, both included. It fails when one is a link or missing. */
+function wayTo(directory: string, path: string): string {
+  let way = directory;
+  return ['', ...path.split('/')].map((part) => {
+    way = join(way, part);
+    const found = lstatSync(way, { bigint: true });
+    if (!found.isDirectory()) throw new Error(`The way to ${path} is not made of directories`);
+    return `${found.dev}:${found.ino}`;
+  }).join('/');
+}
+
+/**
+ * Reads something in the directory at `path` without going through a link. A process of an earlier attempt may
+ * replace a directory at any time, so the way is looked at just before, and what was read counts only when the way
+ * is the same afterwards. Node cannot read the names in a directory it has opened, which would leave no moment between.
+ */
+function readInside<T>(directory: string, path: string, read: () => T): T {
+  const before = wayTo(directory, path);
+  const found = read();
+  if (wayTo(directory, path) !== before) throw new Error(`${path} was replaced while it was read`);
   return found;
 }
 
@@ -314,7 +344,6 @@ function within(path: string, paths: { has(path: string): boolean }): boolean {
  * not change stays as the commit has it and is named under `left`. `given` says whether anything was changed.
  */
 function giveBack(repository: string, start: string, old: string, directory: string, mayNot: (file: string) => boolean): { given: boolean; left: string[] } {
-  if (!lstatSync(old).isDirectory()) throw new Error('The unfinished work is not a directory');
   const found = contentsOf(old);
   const held = linksAt(repository, start);
   const left = new Set<string>();
@@ -333,10 +362,10 @@ function giveBack(repository: string, start: string, old: string, directory: str
     const now = lstatSync(join(directory, path), { throwIfNoEntry: false });
     let same: boolean;
     if (mode === GITLINK) {
-      const empty = found.directories.has(path) && readdirSync(join(old, path)).length === 0;
+      const empty = found.directories.has(path) && readInside(old, path, () => readdirSync(join(old, path))).length === 0;
       same = empty || (now === undefined && !found.files.has(path) && !found.links.has(path) && !found.directories.has(path) && !found.repositories.has(path));
     } else if (now?.isSymbolicLink() === true) {
-      same = found.links.has(path) && readlinkSync(join(old, path)) === readlinkSync(join(directory, path));
+      same = found.links.has(path) && readInside(old, dirname(path), () => readlinkSync(join(old, path))) ===readlinkSync(join(directory, path));
     } else {
       // A system without symbolic links has a file that names the target.
       same = found.files.has(path) && !altered(path);
@@ -407,11 +436,7 @@ function readOwn(directory: string, path: string): FileRead {
   const file = openSync(at, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
   try {
     const opened = fstatSync(file, { bigint: true });
-    let way = directory;
-    for (const part of ['', ...path.split('/').slice(0, -1)]) {
-      way = join(way, part);
-      if (!lstatSync(way).isDirectory()) throw new Error(`The way to ${path} is not made of directories`);
-    }
+    wayTo(directory, dirname(path));
     const found = lstatSync(at, { bigint: true });
     if (!found.isFile() || found.ino !== opened.ino) throw new Error(`${path} changed while it was read`);
     return { bytes: readFileSync(file), mode: Number(opened.mode) };
