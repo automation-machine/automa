@@ -187,7 +187,7 @@ type Policy = z.infer<typeof policy>;
 type Plan = Omit<z.infer<typeof plan>, 'suggestions'>;
 /** A review as it was returned, and who made it, as the runtime recorded that. */
 type Returned = {
-  answer: z.infer<typeof review> & { verdicts?: z.infer<typeof verdict>[]; earlier?: z.infer<typeof answered>[] };
+  answer: z.infer<typeof review> & { verdicts?: z.infer<typeof verdict>[] | undefined; earlier?: z.infer<typeof answered>[] | undefined };
   by: WorkerIdentity | null;
 };
 type Reviews = Partial<Record<Kind, Returned>>;

@@ -99,7 +99,13 @@ test('CHANGE-059: the verdict of a reworded criterion is kept or asked for again
     await scene.steps({ planner: [plan({ criteria: [], rewords: [reword], refers: [] })] });
     answerDecision(scene.run, ada('approve'));
 
-    await scene.steps({ implementer: [first, touches(path)], reviewer: [judged([fault('A header line.', 'side.mjs')]), judged([])] });
+    // The plan adds no criterion, so no test may name a new one, as that of `goodWork` does.
+    const work: Edit = (put) => {
+      put('export.mjs', 'export const lines = [];\n');
+      put('side.mjs', 'export const side = 1;\n');
+      put('notes.txt', 'notes\n');
+    };
+    await scene.steps({ implementer: [work, touches(path)], reviewer: [judged([fault('A header line.', 'side.mjs')]), judged([])] });
 
     assert.deepEqual(tasksOf(scene, 'reviewer')[1]?.inputs.verdictsFor, expected, path);
     assert.equal(scene.run.snapshot().value, 'accepting', path);
