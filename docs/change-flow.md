@@ -129,7 +129,8 @@ Keep the file out of Git, so that a worker's copy of it is not committed.
 **What the report does not show:**
 
 - A test that the runner never picked up is not seen as missing when another test of the same criterion ran and passed.
-- The report of Node has no result of its own for a group that holds tests. A failure of the group itself shows only in the exit code, which the check still needs to be 0. A group without any test looks in that report like a test. A test in a group that is marked as skipped or as still to be done is reported with that mark, so it has not passed.
+- The report of Node has no result of its own for a group that holds tests. A failure of the group itself shows only in the exit code, which the check still needs to be 0. A group without any test looks in that report like a test. A test in a group that is marked as still to be done is reported with that mark, so it has not passed.
+- A group that is marked as skipped is reported as one skipped test under the name of the group, and the tests inside it are not in the report. A test in it whose own name holds the ID is then not seen as missing when another test of the same criterion ran and passed.
 - The checks are not isolated and run code that the implementer wrote, so a candidate can write a report of its own making. The integration check runs no test and cannot tell whether a recorded outcome is what happened.
 
 ## The reviews

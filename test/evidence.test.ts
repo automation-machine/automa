@@ -181,7 +181,7 @@ describe('EXPORT-006 group skipped', { skip: true }, () => { test('never runs', 
       ['EXPORT-002: skipped', 'skipped'],
       ['EXPORT-003: to do', 'todo'],
       ['EXPORT-004: a < b > c & "d" -- e', 'passed'],
-      // A test in a group that is marked as still to be done, or skipped, has not passed.
+      // A test in a group that is marked as still to be done has that mark. A skipped group is one skipped test, without those inside it.
       ['EXPORT-005 group to do > passes inside', 'todo'],
       ['EXPORT-006 group skipped', 'skipped'],
     ],

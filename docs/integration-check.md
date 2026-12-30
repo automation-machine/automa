@@ -46,7 +46,7 @@ When a candidate was reviewed and corrected, the change flow [reviews the correc
 
 ### A change whose policy names a test report
 
-Where the policy of a change names [a test report](change-flow.md#evidence-from-the-tests), the check holds the evidence the log records to the plan, the policy and the candidate. It refuses a log whose checks lack the evidence, name another candidate than the one that was verified, leave out a criterion the plan added or reworded or hold another, or show a criterion without a test that passed. It also refuses one that shows a criterion no test file of the candidate names. The check runs no test, so it cannot tell whether a recorded outcome is what happened.
+Where the policy of a change names [a test report](change-flow.md#evidence-from-the-tests), the check holds the evidence the log records to the plan, the policy and the candidate. It refuses a log whose checks lack the evidence, name another candidate than the one that was verified, leave out a criterion the plan added or reworded or hold another, or show a criterion without a test or with one that did not pass. It also refuses one that shows a criterion no test file of the candidate names. The check runs no test, so it cannot tell whether a recorded outcome is what happened.
 
 ### A log that names something else than a commit
 
