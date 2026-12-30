@@ -6,7 +6,7 @@
 // design.
 import { lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, relative, sep } from 'node:path';
+import { dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import { limitAwake } from '../kernel/limit.ts';
@@ -54,7 +54,7 @@ export const REASONS = {
   'no-verdict': 'no fault left it passing and none made an assertion fail',
   'fails-alone': 'it did not pass alone without a fault',
   'computed-name': 'its name is computed, so it cannot be run alone',
-  'not-prepared': 'the checkout could not be prepared',
+  'not-prepared': 'the checkout could not be prepared, or a file in it could not be given a fault',
 } as const;
 
 type Reason = keyof typeof REASONS;
@@ -174,7 +174,7 @@ export function possibleFaults(repository: string, base: string, candidate: stri
       if (code === null || text.includes('\uFFFD')) return [];
       const old = before.get(file);
       const changed = old === undefined ? null : changedLines(repository, old, blob);
-      return placesOf(code).flatMap((place) => {
+      return placesOf(code, text).flatMap((place) => {
         const line = lineAt(text, place.start);
         const last = lineAt(text, place.end - 1);
         if (changed !== null && !Array.from({ length: last - line + 1 }, (_, index) => line + index).some((each) => changed.has(each))) return [];
@@ -261,6 +261,42 @@ function endOf(result: Result, names: string[]): (typeof ENDED)[number] {
   return result.exitCode === 0 ? 'passed' : 'error';
 }
 
+// --- The files of the checkout ---
+//
+// The commands of the policy and the candidate's own code run in the checkout, so a file that is to be given a fault
+// may be gone, be something else or refuse to be written by the time its turn comes.
+
+/** What a file of the checkout holds, or null when it cannot be given a fault: it is gone, is no file, leads out of the checkout or cannot be read. */
+function held(directory: string, file: string): Buffer | null {
+  try {
+    if (!lstatSync(file).isFile() || !within(realpathSync(directory), realpathSync(file))) return null;
+    return readFileSync(file);
+  } catch {
+    return null;
+  }
+}
+
+/** Writes a file, and says whether it could. */
+function written(file: string, content: Buffer | string): boolean {
+  try {
+    writeFileSync(file, content);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Puts back what a file held before a fault, and says whether it holds that again. Nothing is written through a link. */
+function putBack(directory: string, file: string, content: Buffer): boolean {
+  try {
+    if (!within(realpathSync(directory), realpathSync(dirname(file)))) return false;
+    if (lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink()) rmSync(file);
+  } catch {
+    return false;
+  }
+  return written(file, content) || held(directory, file)?.equals(content) === true;
+}
+
 // --- The step ---
 
 export function tryFaults(repository: string): Performer {
@@ -298,6 +334,8 @@ export function tryFaults(repository: string): Performer {
       let prepared = true;
       if (setting.prepare !== undefined) prepared = (await runCommand(setting.prepare, directory, setting.timeoutMs, { env, signal: limit.signal })).exitCode === 0;
 
+      // Set when a file could not be put back. The places of the faults then no longer fit the checkout.
+      let spoiled = false;
       const tryOne = async (test: CreatedTest): Promise<TriedTest> => {
         const named = { ...env, AUTOMA_TEST_FILE: test.file, AUTOMA_TEST_NAME: test.names.join(' ') };
         const run = (more: NodeJS.ProcessEnv = {}) => runTests(setting.run, directory, setting.runTimeoutMs, form, { env: { ...named, ...more }, signal: limit.signal });
@@ -313,17 +351,17 @@ export function tryFaults(repository: string): Performer {
           if (made.length >= setting.faultsPerTest || limit.signal.aborted) break;
           const file = join(directory, fault.file);
           // The candidate and its commands decide what is there, so nothing is written through a link.
-          if (!lstatSync(file).isFile() || !within(realpathSync(directory), realpathSync(file))) return record(test, 'not decided', 'not-prepared', made);
-          const original = readFileSync(file);
+          const original = spoiled ? null : held(directory, file);
+          if (original === null) return record(test, 'not decided', 'not-prepared', made);
           const text = original.toString('utf8');
           const bom = text.startsWith(BOM) ? BOM : '';
           const source = withoutBom(text);
           let result: Result;
           try {
-            writeFileSync(file, bom + source.slice(0, fault.start) + fault.replacement + source.slice(fault.end));
+            if (!written(file, bom + source.slice(0, fault.start) + fault.replacement + source.slice(fault.end))) return record(test, 'not decided', 'not-prepared', made);
             result = await run();
           } finally {
-            writeFileSync(file, original);
+            if (!putBack(directory, file, original)) spoiled = true;
           }
           // A run that the limit of the step stopped says nothing about the fault.
           if (limit.signal.aborted) break;
@@ -339,7 +377,7 @@ export function tryFaults(repository: string): Performer {
       for (const test of created) {
         if (unnamed(test)) tried.push(record(test, 'not decided', 'computed-name'));
         else if (limit.signal.aborted) tried.push(record(test, 'not decided', 'limit'));
-        else if (!prepared) tried.push(record(test, 'not decided', 'not-prepared'));
+        else if (!prepared || spoiled) tried.push(record(test, 'not decided', 'not-prepared'));
         else tried.push(await tryOne(test));
       }
       return finished(tried);

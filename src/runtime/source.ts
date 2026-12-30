@@ -200,8 +200,25 @@ export type Place = { start: number; end: number; replacement: string };
 
 const OPPOSITE: Record<string, string> = { '==': '!=', '!=': '==', '===': '!==', '!==': '===', '<': '>=', '>=': '<', '>': '<=', '<=': '>', '&&': '||', '||': '&&' };
 
-/** The places of a text without types that can be given a fault, inside a function, in the order of the text. */
-export function placesOf(source: string): Place[] {
+/**
+ * Where a value ends in the text as it is. A type behind it, as in `x as T`, `x satisfies T` or `x!`, is blank in the
+ * text without types: what was blanked from `end` up to the next token belongs to the value. Such a type starts on the
+ * line the value ends on, so a declaration of a type on a later line is not taken with it.
+ */
+function endWithTypes(code: string, text: string, end: number, next: number): number {
+  let first = end;
+  while (first < next && text[first] === code[first]) first += 1;
+  if (first === next || code.slice(end, first).includes('\n')) return end;
+  let last = next;
+  while (text[last - 1] === code[last - 1]) last -= 1;
+  return last;
+}
+
+/**
+ * The places of a text without types that can be given a fault, inside a function, in the order of the text. `text` is
+ * the text as it is, with the same positions: the places are meant to be replaced in it.
+ */
+export function placesOf(source: string, text: string = source): Place[] {
   const scanned = scan(source);
   const { tokens, match } = scanned;
   const found: Place[] = [];
@@ -229,7 +246,10 @@ export function placesOf(source: string): Place[] {
       // A method that is named return has parameters and a body after its name.
       if (after.text === '(' && tokens[(match.get(index + 1) ?? tokens.length) + 1]?.text === '{') return;
       const last = expressionEnd(scanned, index + 1, false);
-      if (last > index && !(last === index + 1 && after.text === 'undefined')) replace(token, tokens[last]!, 'return');
+      if (last > index && !(last === index + 1 && after.text === 'undefined')) {
+        const end = endWithTypes(source, text, tokens[last]!.end, tokens[last + 1]?.start ?? source.length);
+        found.push({ start: token.start, end, replacement: 'return' });
+      }
     }
   });
   const bodies = functionBodies(scanned);

@@ -157,7 +157,7 @@ A test that ran and passed can still assert nothing. When the policy has the set
 
 **The tests** are found in the two commits: each call of `test` or `it` in a JavaScript or TypeScript file of tests, with the groups around it. A test is new or altered when no test file of the base holds one with the same text under the same groups, so a test that was only moved is left alone. A test inside another belongs to the outer one.
 
-**The faults** are of five kinds, on lines the change added or altered and inside a function: a comparison becomes its opposite, `&&` and `||` change places, `true` and `false` change places, the condition of an `if` is negated, and a `return` with a value returns nothing.
+**The faults** are of five kinds, on lines the change added or altered and inside a function: a comparison becomes its opposite, `&&` and `||` change places, `true` and `false` change places, the condition of an `if` is negated, and a `return` with a value returns nothing. A type behind that value in TypeScript, such as `as T`, `as const`, `satisfies T` or `!`, is taken away with it.
 
 **Each test is run alone**, first without a fault, while the coverage of Node records which functions ran. Faults in those functions are then tried one at a time, until one makes an assertion of the test fail. Each test ends in one of three ways:
 
@@ -165,7 +165,7 @@ A test that ran and passed can still assert nothing. When the policy has the set
 |---|---|---|
 | Shown | A fault made it fail on an assertion | Nothing |
 | Survived | Every fault it exercises was tried, none made an assertion fail, and at least one left it passing | A failing check: the work goes back with each such test and the faults that left it passing, in one failed round |
-| Not decided | It exercises no place that can be given a fault, a limit was reached, no fault left it passing and none made an assertion fail, it does not pass alone, its name is computed, or the checkout could not be prepared | A risk with the reason, which the judges of the policy may answer. The policy does not accept on its own |
+| Not decided | It exercises no place that can be given a fault, a limit was reached, no fault left it passing and none made an assertion fail, it does not pass alone, its name is computed, or the checkout could not be prepared or a file in it could no longer be given a fault, such as one that a command removed or made read-only | A risk with the reason, which the judges of the policy may answer. The policy does not accept on its own |
 
 **Only a failed assertion counts.** A run in which the code does not load, that runs out of time, that leaves no result or in which the test fails on another error is recorded as such. A test that only calls the code would otherwise be credited when a fault makes the code throw.
 

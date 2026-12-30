@@ -3,6 +3,7 @@
 // real, and the tests of the scenes run under the installed Node.
 import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { stripTypeScriptTypes } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -198,6 +199,51 @@ export const g = (a) => a < 2;
   assert.deepEqual(list(), list());
 });
 
+test('MUTATION-003: a return whose value ends in a type returns nothing, and the type goes with the value', () => {
+  const code = `type T = number;
+export function f(x: any) {
+  if (x === 1) return x as T;
+  if (x === 2) return x as const;
+  if (x === 3) return x satisfies T;
+  if (x === 4) return x!;
+  if (x === 5) return x[0]! as unknown as T; // kept
+  return x as {
+    a: T;
+  }
+}
+export function g(x: T) {
+  return x
+  type U = T;
+}
+`;
+  const made = commits({}, { 'src/typed.ts': code });
+  const faults = possibleFaults(made.repository.directory, made.base, made.candidate, { files: ['src/**'], tests: [], testBasis: [] });
+
+  assert.deepEqual(
+    faults.filter((fault) => fault.replacement === 'return').map(({ line, after }) => `${line} ${after}`),
+    ['3 if (x === 1) return;', '4 if (x === 2) return;', '5 if (x === 3) return;', '6 if (x === 4) return;', '7 if (x === 5) return; // kept', '8 return', '13 return'],
+  );
+  // Every fault leaves code that still parses.
+  for (const { start, end, replacement, after } of faults) {
+    assert.doesNotThrow(() => stripTypeScriptTypes(code.slice(0, start) + replacement + code.slice(end)), after);
+  }
+});
+
+test('MUTATION-003: a fault in a typed return of a TypeScript file runs and returns nothing', async () => {
+  const made = commits(
+    {},
+    {
+      'export.ts': 'export function first(list: number[]): number {\n  return list[0]!;\n}\n',
+      'test/a.test.mjs': "import assert from 'node:assert/strict';\nimport { test } from 'node:test';\nimport { first } from '../export.ts';\ntest('first', () => { assert.equal(first([1]), 1); });\n",
+    },
+  );
+
+  const [result] = await tried(made, { files: ['*.ts'] });
+
+  assert.deepEqual(result.faults.map((fault: any) => [fault.after, fault.ended]), [['return;', 'assertion']]);
+  assert.equal(result.outcome, 'shown');
+});
+
 test('MUTATION-004: the faults are made in a checkout of their own, which is removed, also after a failure or a time-out', async () => {
   const seen = mkdtempSync(join(tmpdir(), 'automa-seen-'));
   const where = join(seen, 'where.txt').replaceAll('\\', '/');
@@ -376,6 +422,23 @@ test('MUTATION-008: a test whose faults only make the code throw is not decided 
   assert.deepEqual([result.outcome, result.reason], ['not decided', 'no-verdict']);
 });
 
+/**
+ * Runs the one test, and after a run in which `return month.length === 0;` was not there, puts a directory where the
+ * file was, so that it cannot be put back.
+ */
+const BREAKS = `node one.mjs && node -e "const fs = require('fs'); if (!fs.readFileSync('export.mjs', 'utf8').includes('month.length === 0;')) { fs.rmSync('export.mjs'); fs.mkdirSync('export.mjs') }"`;
+
+test('MUTATION-008: a test whose file can no longer be given a fault is not decided, and the step goes on', async () => {
+  const one = commits({}, { 'export.mjs': CODE, 'test/a.test.mjs': testFile(WEAK) });
+  const [gone] = await tried(one, { run: `node one.mjs && node -e "require('fs').rmSync('export.mjs', { force: true })"` });
+  assert.deepEqual([gone.outcome, gone.reason, gone.faults], ['not decided', 'not-prepared', []]);
+
+  const two = commits({}, { 'export.mjs': CODE, 'test/a.test.mjs': testFile(`${WEAK}\ntest('second', () => { isEmpty([1]); });`) });
+  const [first, second] = await tried(two, { run: BREAKS });
+  assert.deepEqual([first.outcome, first.reason, first.faults.map((fault: any) => fault.ended)], ['not decided', 'not-prepared', ['passed']]);
+  assert.deepEqual([second.outcome, second.reason, second.faults], ['not decided', 'not-prepared', []]);
+});
+
 test('MUTATION-009: the reviews, the judge and the log hold the record of the faults', async () => {
   const made = scene({ acceptance: { mode: 'ask', judges: ['person'] } });
   await approved(made);
@@ -495,4 +558,20 @@ test('MUTATION-012: the integration check holds the record of the faults to the 
     const problems = checked(text).logs[0]?.problems ?? [];
     assert.equal(problems.some((each) => each.endsWith(problem)), true, `${problem}: ${problems.join('; ')}`);
   }
+});
+
+test('MUTATION-012: the integration check passes a test that was left undecided after a fault left it passing', async () => {
+  const made = scene({}, { run: BREAKS });
+  await approved(made);
+  await made.steps({ implementer: [workOf(WEAK)], reviewer: [fine] });
+  answerDecision(made.run, ada('accept'));
+  await made.steps();
+  assert.equal(made.run.snapshot().value, 'integrated');
+  const [tried] = faultEvents(made)[0].tests;
+  assert.deepEqual([tried.reason, tried.faults.map((fault: any) => fault.ended)], ['not-prepared', ['passed']]);
+
+  made.repository.git('add', '--force', '.automa/runs');
+  made.repository.git('commit', '--quiet', '--allow-empty', '--message', 'Keep the log');
+
+  assert.deepEqual(checkIntegration({ repository: made.repository.directory, flows, candidate: 'main', base: made.base }).problems, []);
 });

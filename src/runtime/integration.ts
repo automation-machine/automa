@@ -231,7 +231,9 @@ function verifyFaults(repository: string, record: FlowEvent | null, run: { polic
       if (faults.length > Number(setting.faultsPerTest)) problems.push(`the record holds more faults for ${name} than the policy allows`);
       if (test?.outcome === 'shown' && !asserted) problems.push(`the record calls ${name} shown without a fault that made an assertion fail`);
       // Sent back: said to have survived, or left passing with every fault tried and none that made an assertion fail.
-      const leftPassing = test?.outcome === 'not decided' && test?.reason !== 'limit' && !asserted && faults.some((fault) => fault?.ended === 'passed');
+      // A limit, or a file that could not be given a fault, ends a test before every fault was tried.
+      const cutShort = test?.reason === 'limit' || test?.reason === 'not-prepared';
+      const leftPassing = test?.outcome === 'not decided' && !cutShort && !asserted && faults.some((fault) => fault?.ended === 'passed');
       if (test?.outcome === 'survived' || leftPassing) problems.push(`the record holds ${name}, which no fault could make fail and which is sent back`);
     }
   } catch {
