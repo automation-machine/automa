@@ -313,7 +313,7 @@ test('CHANGE-070: the integration check passes a correction the repository suppo
     ['another last reviewed candidate', correction((recorded) => (recorded.since = scene.base)), 'the last reviewed candidate is not the one recorded'],
     ['other files', correction((recorded) => (recorded.files = ['else.txt'])), 'the files that differ from the last reviewed candidate are not the ones recorded'],
     ['other removed files', correction((recorded) => (recorded.removed = ['else.txt'])), 'the files removed since the last reviewed candidate are not the ones recorded'],
-    ['a verdict that is not kept',correction((recorded) => (recorded.kept = [])), 'the earlier verdicts that are kept are not the ones recorded'],
+    ['a verdict that is not kept', correction((recorded) => (recorded.kept = [])), 'the earlier verdicts that are kept are not the ones recorded'],
     ['a base that Git would read as an option', (event) => void ((event.type === 'base.recorded' || event.type === 'work.verified') && (event.base = '--output=forged.txt')), 'the log names the base by something else than the full hash of a commit'],
     ['a candidate that Git would read as an option', (event) => void (event.type === 'work.verified' && (event.candidate = '--output=forged.txt')), 'the log names the candidate by something else than the full hash of a commit'],
     ['a base given as a list that reads as an option', (event) => void ((event.type === 'base.recorded' || event.type === 'work.verified') && (event.base = ['--output=forged.txt'])), 'the log names the base by something else than the full hash of a commit'],
