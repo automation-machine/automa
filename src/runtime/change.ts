@@ -13,7 +13,7 @@ import type { Performer } from '../kernel/runner.ts';
 import { readPolicy } from './candidate.ts';
 import { git, resolveCommit } from './git.ts';
 import { changedFiles, commitsOf, contentOf, matchesPath, RUNS_DIRECTORY } from './runs.ts';
-import { checkSpecChange, checkSpecs, highestId, linkTests, parseSpec, SPECS_DIRECTORY } from './specs.ts';
+import { checkSpecChange, checkSpecs, highestId, linkTests, namedIds, parseSpec, SPECS_DIRECTORY } from './specs.ts';
 import type { Spec } from './specs.ts';
 import { removeKept, removeWork, WORK_BRANCHES, worktreeOf } from './writing.ts';
 
@@ -464,8 +464,8 @@ export function correctionOf(repository: string, { since, candidate, verdicts, t
     git(repository, ['diff', '--name-only', '--no-renames', '-z', from, candidate, '--', '.', `:(exclude)${RUNS_DIRECTORY}`]).split('\0').filter(Boolean);
   const filesAt = (commit: string) =>
     new Set(git(repository, ['ls-tree', '-r', '-z', '--name-only', commit]).split('\0').filter((path) => path !== '' && !path.startsWith(`${RUNS_DIRECTORY}/`)));
-  const names = (commit: string, path: string, id: string) =>
-    filesAt(commit).has(path) && new RegExp(`(?<![A-Za-z0-9_-])${id}(?![A-Za-z0-9_])`).test(git(repository, ['cat-file', 'blob', `${commit}:${path}`]));
+  // An ID can come from a log that is being checked, so it is compared as text and never made into a pattern.
+  const names = (commit: string, path: string, id: string) => filesAt(commit).has(path) && namedIds(git(repository, ['cat-file', 'blob', `${commit}:${path}`])).has(id);
   const kept = verdicts.filter((verdict) => {
     const changed = differing(verdict.candidate);
     const there = filesAt(verdict.candidate);

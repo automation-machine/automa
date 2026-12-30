@@ -423,8 +423,9 @@ function reviewTask(context: Context): Task {
       commits: correction === null ? commits : commits.slice(commits.findIndex(({ commit }) => commit === correction.since) + 1),
       files: correction?.files ?? context.verified?.files ?? [],
       checks: context.checks?.results ?? [],
-      // A review has nothing of the candidate to correct, but a plan review is told what was wrong with its answer.
-      ...(kind === 'plan' && context.reviewFeedback.length > 0 ? { correct: context.reviewFeedback } : {}),
+      // A review has nothing of the candidate to correct, but it is told what was wrong with its answer where the answer
+      // is held against what the task asked for: every plan review, and a code review of a correction.
+      ...((kind === 'plan' || correction !== null) && context.reviewFeedback.length > 0 ? { correct: context.reviewFeedback } : {}),
     },
     checkOutputs: fullOutputs(context.checks),
     permissions: ['read'],

@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import { flows } from '../src/flows/index.ts';
 import { answerDecision, pendingDecision } from '../src/kernel/run.ts';
 import type { WorkerTask } from '../src/kernel/runner.ts';
+import { correctionOf } from '../src/runtime/change.ts';
 import { checkIntegration } from '../src/runtime/integration.ts';
 import { ada, answers, changeScene, goodWork, plan } from './helpers/change-scene.ts';
 import type { Edit } from './helpers/change-scene.ts';
@@ -144,6 +145,40 @@ test('CHANGE-067: a review of a correction is asked about the faults of its own 
     [['earlier: the earlier fault F1 has no answer'], ['earlier: the earlier fault F1 has more than one answer'], ['earlier: "F2" is not an earlier fault the review was asked about']],
   );
   assert.equal(scene.run.snapshot().value, 'integrated');
+});
+
+test('CHANGE-067: a code review of a correction whose answers are not valid is asked again with what was wrong', async () => {
+  const scene = changeScene({ policy: both });
+  await approved(scene);
+  const unanswered = (task: WorkerTask) => ({ ...review()(task), earlier: [] });
+
+  await scene.steps({
+    implementer: [first, touches('notes.txt')],
+    reviewer: [review(), review()],
+    'code-reviewer': [review({ findings: [fault('The code fault.')] }), unanswered, review()],
+  });
+
+  const [, refused, again] = tasksOf(scene, 'code-reviewer');
+  assert.equal(refused?.inputs.correct, undefined);
+  assert.deepEqual(again?.inputs.correct, ['earlier: the earlier fault F1 has no answer']);
+  assert.equal(scene.run.snapshot().value, 'integrated');
+});
+
+test('CHANGE-065: an ID of a verdict is compared with the tests as text and not read as a pattern', async () => {
+  const scene = changeScene({ policy: asked });
+  await approved(scene);
+  await scene.steps({ implementer: [first], reviewer: [review()] });
+  const since = String(tasksOf(scene, 'reviewer')[0]?.inputs.candidate);
+  const { repository } = scene;
+  repository.git('checkout', '--quiet', since);
+  repository.write('test/more.test.mjs', '// EXPORT-002\n');
+  const candidate = repository.commit('A test that names the criterion');
+
+  const ids = ['EXPORT-002', 'EXPORT-.*', '(', '(E+)+X'];
+  const verdicts = ids.map((id) => ({ id, candidate: since, files: ['export.mjs'] }));
+  const { kept } = correctionOf(repository.directory, { since, candidate, verdicts, tests: ['test/**'] });
+
+  assert.deepEqual(kept, ['(', '(E+)+X', 'EXPORT-.*']);
 });
 
 test('CHANGE-067: a fault that is not corrected is reported again, goes back with its text and the reason, and is asked about once more', async () => {

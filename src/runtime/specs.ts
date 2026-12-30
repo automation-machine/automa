@@ -140,6 +140,11 @@ export function checkSpecChange(before: readonly Spec[], after: readonly Spec[])
   return problems;
 }
 
+/** The acceptance IDs a text names. */
+export function namedIds(text: string): Set<string> {
+  return new Set([...text.matchAll(new RegExp(`(?<![A-Za-z0-9_-])${ID.source}(?![A-Za-z0-9_])`, 'g'))].map(([id]) => id));
+}
+
 /**
  * The link between criteria and tests, by the acceptance IDs the text of the
  * tests names. It does not say that a test shows the behavior; that is for a
@@ -152,8 +157,7 @@ export function linkTests(specs: readonly Spec[], tests: readonly TestFile[]): {
   const tested = new Map<string, string[]>();
   const problems: string[] = [];
   for (const { path, text } of tests) {
-    const named = new Set([...text.matchAll(new RegExp(`(?<![A-Za-z0-9_-])${ID.source}(?![A-Za-z0-9_])`, 'g'))].map(([id]) => id));
-    for (const id of named) {
+    for (const id of namedIds(text)) {
       if (!prefixes.has(prefixOf(id))) continue;
       const criterion = criteria.get(id);
       if (criterion === undefined) problems.push(`${path} names ${id}, which no spec has`);
