@@ -276,6 +276,28 @@ test('CHANGE-052: after a correction on the updated candidate, every review runs
   assert.equal(eventsOf(scene, 'acceptance.carried').length, 0);
   assert.equal(evidenceOf(scene).reviews.plan.candidate, evidenceOf(scene).candidate);
   assert.equal(evidenceOf(scene).reviews.code.candidate, evidenceOf(scene).candidate);
+  // No review saw the updated candidate, so these are of the whole change and nothing earlier counts.
+  for (const task of reviewTasks(scene).slice(2)) assert.equal(task.inputs.since, undefined);
+  assert.equal(evidenceOf(scene).compared, undefined);
+});
+
+test('CHANGE-048: after a moved base the reviews are of the whole change, also after an earlier correction and one of the updated candidate', async () => {
+  const scene = changeScene({ policy: asked });
+  await scene.steps({ planner: [plan()] });
+  answerDecision(scene.run, ada('approve'));
+  const faulty = (task: WorkerTask) => ({ ...fine(task), findings: [{ severity: 'fault', file: 'export.mjs', line: 1, text: 'A header line.' }] });
+  await scene.steps({ implementer: [goodWork, (put) => put('export.mjs', 'export const lines = []; // no header\n')], reviewer: [faulty, fine] });
+  assert.notEqual(reviewTasks(scene)[1]?.inputs.since, undefined);
+  move(scene, { [GOAL]: '# The month end takes an hour\n', 'value.txt': 'broken\n' });
+  answerDecision(scene.run, ada('accept'));
+
+  await scene.steps({ implementer: [(put) => put('value.txt', 'ok\n')], reviewer: [fine] });
+
+  const inputs = reviewTasks(scene)[2]?.inputs ?? {};
+  assert.equal(inputs.since, undefined);
+  assert.equal(inputs.earlier, undefined);
+  assert.equal(inputs.verdictsFor, undefined);
+  assert.equal(evidenceOf(scene).compared, undefined);
 });
 
 /** Commits the log of the run, as it is or as `alter` makes it, and runs the integration check. */

@@ -8,10 +8,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { z } from 'zod';
+import { fileOf } from '../flows/faults.ts';
 import type { Performer } from '../kernel/runner.ts';
 import { readPolicy } from './candidate.ts';
 import { git, resolveCommit } from './git.ts';
-import { changedFiles, commitsOf, contentOf, matchesPath } from './runs.ts';
+import { changedFiles, commitsOf, contentOf, matchesPath, RUNS_DIRECTORY } from './runs.ts';
 import { checkSpecChange, checkSpecs, highestId, linkTests, parseSpec, SPECS_DIRECTORY } from './specs.ts';
 import type { Spec } from './specs.ts';
 import { removeKept, removeWork, WORK_BRANCHES, worktreeOf } from './writing.ts';
@@ -436,6 +437,46 @@ export function writeSpec(repository: string): Performer {
   };
 }
 
+// --- What a correction changed ---
+
+/** A verdict of shown from an earlier review: the candidate it was made on and the files it names. */
+const shownVerdict = z.strictObject({ id: z.string(), candidate: z.string().min(1), files: z.array(z.string()) });
+
+/** What a review of a correction rests on. */
+export const correction = z.strictObject({
+  /** The last candidate that was reviewed. */
+  since: z.string(),
+  /** The files that differ between that candidate and the new one. */
+  files: z.array(z.string()),
+  /** The criteria whose earlier verdict of shown still counts. */
+  kept: z.array(z.string()),
+});
+
+type Corrected = { since: string; candidate: string; verdicts: z.infer<typeof shownVerdict>[]; tests: string[] };
+
+/**
+ * The files that differ between the last reviewed candidate and a new one, and the earlier verdicts that are kept:
+ * those whose files, and whose tests, are the same in the candidate they were made on and in the new one. The
+ * integration check computes the same.
+ */
+export function correctionOf(repository: string, { since, candidate, verdicts, tests }: Corrected): z.infer<typeof correction> {
+  const differing = (from: string) =>
+    git(repository, ['diff', '--name-only', '--no-renames', '-z', from, candidate, '--', '.', `:(exclude)${RUNS_DIRECTORY}`]).split('\0').filter(Boolean);
+  const filesAt = (commit: string) =>
+    new Set(git(repository, ['ls-tree', '-r', '-z', '--name-only', commit]).split('\0').filter((path) => path !== '' && !path.startsWith(`${RUNS_DIRECTORY}/`)));
+  const names = (commit: string, path: string, id: string) =>
+    filesAt(commit).has(path) && new RegExp(`(?<![A-Za-z0-9_-])${id}(?![A-Za-z0-9_])`).test(git(repository, ['cat-file', 'blob', `${commit}:${path}`]));
+  const kept = verdicts.filter((verdict) => {
+    const changed = differing(verdict.candidate);
+    const there = filesAt(verdict.candidate);
+    return (
+      verdict.files.map(fileOf).every((file) => there.has(file) && !changed.includes(file)) &&
+      !changed.some((path) => tests.some((pattern) => matchesPath(path, pattern)) && (names(verdict.candidate, path, verdict.id) || names(candidate, path, verdict.id)))
+    );
+  });
+  return { since, files: differing(since), kept: kept.map(({ id }) => id).sort() };
+}
+
 // --- What a worker made of it ---
 
 const VerifyParams = z.strictObject({
@@ -447,6 +488,8 @@ const VerifyParams = z.strictObject({
   tests: z.array(z.string()),
   testBasis: z.array(z.string()),
   setup: z.array(z.string()),
+  /** The last reviewed candidate with its verdicts of shown, or null when the reviews are of the whole change. */
+  previous: z.strictObject({ candidate: z.string().min(1), verdicts: z.array(shownVerdict) }).nullable(),
 });
 
 export const workVerified = z.strictObject({
@@ -467,13 +510,15 @@ export const workVerified = z.strictObject({
   /** The changed files that belong to the setup, and to the vision, the goals, the strategy and the decision records. */
   setup: z.array(z.string()),
   frame: z.array(z.string()),
+  /** What the reviews of a correction rest on, or null when they are of the whole change. */
+  correction: correction.nullable(),
 });
 
 export const verifyEffect = { verify: (_: unknown, _params: z.infer<typeof VerifyParams>): void => {} };
 
 export function verifyWork(repository: string): Performer {
   return (params) => {
-    const { base, candidate, needTest, tests, testBasis, setup } = VerifyParams.parse(params);
+    const { base, candidate, needTest, tests, testBasis, setup, previous } = VerifyParams.parse(params);
     const before = specsAt(repository, base);
     const after = specsAt(repository, candidate);
     // What is wrong with the base already is not this change's to settle: a worker often cannot correct it.
@@ -497,6 +542,7 @@ export function verifyWork(repository: string): Performer {
       specProblems,
       linkProblems,
       ...classify(repository, base, changed, { tests, testBasis, setup }),
+      correction: previous === null ? null : correctionOf(repository, { since: previous.candidate, candidate, verdicts: previous.verdicts, tests }),
     };
   };
 }

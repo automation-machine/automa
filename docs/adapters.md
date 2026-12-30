@@ -33,7 +33,7 @@ The same two adapters take a task with the permissions `read` and `write`. The s
 
 ## What is the same for every harness
 
-- **The prompt.** The objective of the task, its inputs, the changes of the candidate against its base, and the JSON Schema of the answer. The runtime writes the commit on the result, so the agent does not copy it ([DR-0008: Evidence is bound to what it was produced from](decisions/DR-0008-evidence-is-bound-to-what-it-was-produced-from.md)).
+- **The prompt.** The objective of the task, its inputs, the changes of the candidate against its base (for [a review of a correction](change-flow.md#a-review-of-a-correction), against the last reviewed candidate), and the JSON Schema of the answer. The runtime writes the commit on the result, so the agent does not copy it ([DR-0008: Evidence is bound to what it was produced from](decisions/DR-0008-evidence-is-bound-to-what-it-was-produced-from.md)).
 - **The directory.** The agent reads a copy of the committed candidate, and in a review the files with [the output of the checks](#the-output-of-the-checks). It has neither the working tree nor the repository.
 - **The comparison afterwards.** A worker that changed anything in a task that only let it read has failed ([DR-0018: The runtime verifies that a worker only read](decisions/DR-0018-the-runtime-verifies-that-a-worker-only-read.md)).
 - **The time limit.** The policy says how long a review may take. Time the computer spends on standby does not count. When the time is up, the runtime stops the harness and records a failed task.

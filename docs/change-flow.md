@@ -98,9 +98,9 @@ A file the change touches is one that the candidate changes against the recorded
 The verification and the checks run on the updated candidate in every case.
 
 - **None is hit:** when the checks pass, the change is integrated under the earlier reviews and the earlier acceptance, and no judge is asked again. The log records `acceptance.carried`: each review with the candidate it was made on, the updated candidate, the files that came in and why that repeats nothing. The reviews keep naming the candidate they were made on.
-- **One is hit:** every review runs again and a judge is asked again. The reviewers and the judge get the goal and the referred texts as the new base has them, and one the new base no longer has is given as missing. All reviews run again or none does, because every review is given the same plan, goal and references.
+- **One is hit:** every review runs again, on the whole change against the new base, and a judge is asked again. No earlier verdict, finding or answer about a fault counts: the difference since the last reviewed candidate would mix the work of others with the correction, and the texts the reviews are held against may have changed. The reviewers and the judge get the goal and the referred texts as the new base has them, and one the new base no longer has is given as missing. All reviews run again or none does, because every review is given the same plan, goal and references.
 
-A base that moves again is handled the same way. A correction ends the carry-over: when a check fails on the updated candidate and the implementer makes a new one, every review runs on it and a judge is asked. The integration check computes the comparison from the repository, so a log cannot claim a carry-over that the repository does not support.
+A base that moves again is handled the same way. A correction ends the carry-over: when a check fails on the updated candidate and the implementer makes a new one, every review runs on it, on the whole change, and a judge is asked. The integration check computes the comparison from the repository, so a log cannot claim a carry-over that the repository does not support.
 
 **What is accepted as a risk:** the base can change the behavior of a file that the change uses and does not touch. No reviewer sees that combination, and only the checks can catch it. The vision and the strategy do not count, because the reviews are not given them. Comparing only the referred texts, and not whole files, would repeat fewer reviews and would miss a new criterion in a referred spec that contradicts the change. Repeating the reviews when an incoming file is used by a file of the change would need the runtime to know the dependencies of every language.
 
@@ -110,16 +110,16 @@ One reviewer can miss what another finds. The policy therefore lists the reviews
 
 | Kind | What it asks | What it answers |
 |---|---|---|
-| `plan` | Does the result do what the approved plan says? | A summary, findings, and one verdict for each criterion the plan added or reworded: `shown`, `not shown` or `not verified`, with a reason. A retired criterion gets none |
+| `plan` | Does the result do what the approved plan says? | A summary, findings, and one verdict for each criterion it is asked about: `shown`, `not shown` or `not verified`, with a reason, and with `shown` the files it was made on. A retired criterion gets none |
 | `code` | What is wrong in the code itself: in correctness, in security, and in how the changes fit the code around them? | A summary and findings, without verdicts |
 
 Every review also gets the result of each check with the end of its output, and can read [the full output as files](adapters.md#the-output-of-the-checks).
 
-A finding is a fault or a remark. A plan review that lacks a verdict, gives one twice or names a criterion the plan did not add or reword is not a valid review, and the reviewer is asked again with what was wrong.
+A finding is a fault or a remark. A plan review that lacks a verdict, gives one twice, names a criterion it was not asked about or gives `shown` without a file is not a valid review, and the reviewer is asked again with what was wrong.
 
 **Chosen:**
 
-- **Every review is made before anything goes back.** They run one after another on the same candidate, and the implementer gets the faults of all of them in one round. A review is given nothing of what another one said. After a correction, or when [the base moved](#a-moved-base) and touched what the reviews rest on, every review runs again.
+- **Every review is made before anything goes back.** They run one after another on the same candidate, and the implementer gets the faults of all of them in one round. A review is given nothing of what another one said. After a correction, every review runs again [on the correction](#a-review-of-a-correction). When [the base moved](#a-moved-base) and touched what the reviews rest on, every review runs again on the whole change.
 - **A criterion that is not shown is a fault. One that is not verified is a risk**, and is not sent back: the implementer may have nothing to correct. The policy then does not accept on its own, and a judge of the policy reads the verdict.
 - **A review that fails is asked for again alone**, which uses a failed round. The reviews that were returned are kept.
 
@@ -130,6 +130,22 @@ A policy may name only a code review. Nobody then holds the result against the a
 The planner and the implementer are given all the suggestions made before. A review is given only those of other runs, as if the log of its own run did not exist: a suggestion of another review, or a count it raised, would show that it spoke.
 
 Automa's own policy asks for both kinds ([the commands](commands.md#automa-changes-itself-through-the-change-flow)). The role of the code review has a neutral name, because the judge sees the policy.
+
+### A review of a correction
+
+Reviewing the whole change again after every correction costs much time, and each full review tends to find something small and new. After reviews sent the work back, or a judge asked for a change, every review the policy names therefore runs on the next candidate and looks at the difference since the last reviewed one. The runtime computes the difference from the two commits, so rounds with a failing check in between are included. A reviewer can read every file of the candidate for context, and is given only the difference to review.
+
+- **Earlier faults.** A review is given the faults that a review of its own kind reported on the last reviewed candidate, repeated ones included, and answers `corrected` or `not corrected` for each, with a reason. It answers `not corrected` also when it cannot tell. Such a fault counts as reported again in the same file and at the same line, with the reason as its text, so the rules for [the same fault twice](#the-same-fault-twice) and the limit of rounds apply unchanged. The implementer is given the earlier text with the reason.
+- **Verdicts.** A verdict of `shown` is kept while the files it names, and every test that names the criterion, are the same in the candidate it was made on and in the new one. The plan review is asked for a new one when one of those was changed, added or removed, when a named file does not exist in the candidate the verdict was made on, and when the verdict was `not shown` or `not verified`.
+- **Remarks.** A remark is kept while its file is unchanged.
+- **The judge.** The request names the candidate that each finding and verdict was made on, the candidate the last reviews compared with, the files that differ and the answers on the earlier faults. After a judge asked for a change, every review of the next candidate is given the judge's reason and reports a fault when the correction does not do what it asks.
+- **The integration check** recomputes from the repository which files differ and which verdicts may be kept.
+
+After [a moved base](#a-moved-base) that touched what the reviews rest on, or when the updated candidate had to be corrected, the reviews are of the whole change.
+
+**Chosen:** the plan review names the files each verdict of `shown` rests on, at the time it gives the verdict, before any correction exists. No agent is asked what has to be looked at again. Asking for every verdict again when a correction touches any file that is not a test would avoid relying on those names, and would repeat nearly every verdict. Skipping the review that reported no fault would let a correction for one review break what the other holds. Never sending back a new fault in a file the correction did not touch would ask a person about faults the implementer can correct. Adding a full review before the acceptance would bring the cost back.
+
+**What is accepted as a risk:** a reviewer can leave out a file, and a verdict is then kept although that file changed; both reviews still see the file in the difference. A fault the first full review missed in code that no correction touches is no longer looked for. A reviewer who sees one anyway reports it, and it goes back like any other.
 
 ## Rounds and their limits
 
@@ -255,7 +271,7 @@ Every worker of the flow, each review among them, is asked for [suggestions](glo
 
 ## Hard cases
 
-Each is a test with simulated workers, in `test/change.test.ts`, `test/moved-base.test.ts`, `test/reviews.test.ts`, `test/rounds.test.ts` and `test/writing.test.ts`, before a real agent runs the flow. A decision request with an option that lacks arguments is refused by the kernel for every flow, and `test/run-log-schema.test.ts` has that case. The cases of [the first trial](strategy.md#the-first-trial) also apply.
+Each is a test with simulated workers, in `test/change.test.ts`, `test/moved-base.test.ts`, `test/reviews.test.ts`, `test/corrections.test.ts`, `test/rounds.test.ts` and `test/writing.test.ts`, before a real agent runs the flow. A decision request with an option that lacks arguments is refused by the kernel for every flow, and `test/run-log-schema.test.ts` has that case. The cases of [the first trial](strategy.md#the-first-trial) also apply.
 
 | Case | Expected behavior |
 |---|---|
@@ -273,7 +289,9 @@ Each is a test with simulated workers, in `test/change.test.ts`, `test/moved-bas
 | The base moves and no longer has a criterion the plan rewords, and Git can bring the two together | The reviews run again, and the old text is given as missing |
 | A review is made by the implementer's worker | The request lists it as a risk, and the policy does not accept on its own |
 | One of several reviews reports a fault | The other reviews are made first, and the faults of all go back together |
-| A plan review leaves out a criterion, or names one the plan did not add or reword | It is asked for again with what was wrong |
+| A plan review leaves out a criterion, names one it was not asked about, or gives `shown` without a file | It is asked for again with what was wrong |
+| A correction leaves the files and tests of a verdict of `shown` alone | The verdict is kept and not asked for again |
+| A review of a correction leaves an earlier fault unanswered | It is asked for again with what was wrong |
 | A criterion is not verified, and no review reports a fault | A judge is asked, with the criterion as a risk |
 | One of several reviews gives no valid result | Only that one is asked for again; at the limit of failed rounds the run stops and says which |
 | The implementer and the reviewers never agree | The flow stops trying at the limit of rounds with faults and asks a judge; the policy does not accept on its own |

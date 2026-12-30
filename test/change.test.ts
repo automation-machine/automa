@@ -1266,7 +1266,7 @@ test('CHANGE-058: a reworded criterion needs a test that names it, also when it 
 test('CHANGE-059: a plan review gives exactly one verdict for each added and reworded criterion, and none for a retired one', async () => {
   const scene = editable({ policy: { checkRounds: 4 } });
   await approved(scene, edit());
-  const answering = (ids: string[]) => (task: Parameters<typeof fine>[0]) => ({ ...fine(task), verdicts: ids.map((id) => ({ id, verdict: 'shown', reason: 'The test shows it.' })) });
+  const answering = (ids: string[]) => (task: Parameters<typeof fine>[0]) => ({ ...fine(task), verdicts: ids.map((id) => ({ id, verdict: 'shown', reason: 'The test shows it.', files: ['export.mjs'] })) });
 
   await scene.steps({
     implementer: [edited],
@@ -1277,7 +1277,7 @@ test('CHANGE-059: a plan review gives exactly one verdict for each added and rew
   assert.deepEqual(scene.tasks.slice(3).map((task) => task.inputs.correct), [
     ['verdicts: the criterion EXPORT-001 has no verdict'],
     ['verdicts: the criterion EXPORT-001 has more than one verdict'],
-    ['verdicts: "EXPORT-002" is not a criterion the plan added or reworded'],
+    ['verdicts: "EXPORT-002" is not a criterion the review was asked about'],
   ]);
 });
 

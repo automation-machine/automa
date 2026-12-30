@@ -8,7 +8,7 @@ import type { Flow } from '../kernel/flow.ts';
 import { checkRun } from '../kernel/integration.ts';
 import { parseLog } from '../kernel/log.ts';
 import type { FlowEvent, LogEntry } from '../kernel/log.ts';
-import { classify, movedFiles, refersOf, SETUP, textsAt } from './change.ts';
+import { classify, correctionOf, movedFiles, refersOf, SETUP, textsAt } from './change.ts';
 import { git, resolveCommit } from './git.ts';
 import { changedFiles, commitsOf, contentOf, logFilesAt, RUNS_DIRECTORY } from './runs.ts';
 
@@ -97,12 +97,13 @@ function checkLog(
     let plan: FlowEvent | null = null;
     // The candidate that was brought up to date and has not been verified yet.
     let updated: unknown = null;
+    const reviewed = reviewedCandidates(repository);
     const verify = (event: FlowEvent): string[] => {
       if (event.type === 'plan.proposed') plan = event;
       if (event.type === 'work.returned') updated = null;
       // A carry-over names the candidate each review was made on, so a review has to name the one that was verified.
       if (event.type === 'plan-review.returned' || event.type === 'code-review.returned') {
-        return event.candidate === verified ? [] : ['the review was not made on the candidate that was verified'];
+        return [...(event.candidate === verified ? [] : ['the review was not made on the candidate that was verified']), ...reviewed.returned(event, plan, policy)];
       }
       if (event.type === 'candidate.recorded') return verifyCandidate(repository, policyPath, event);
       if (event.type === 'base.recorded') {
@@ -115,6 +116,7 @@ function checkLog(
         if (problems.length === 0) problems.push(...verifyIncoming(repository, event, { base, verified, plan }));
         base = event.base;
         updated = event.candidate;
+        reviewed.moved();
         if (problems.length > 0) return problems;
       }
       if (event.type !== 'work.verified') return [];
@@ -123,7 +125,7 @@ function checkLog(
       updated = null;
       verified = event.candidate;
       // A log that names another base than its run recorded could make every comparison below come out empty.
-      return [...replaced, ...(event.base === base ? verifyWork(repository, event, policy) : ['the base is not the one the run recorded'])];
+      return [...replaced, ...(event.base === base ? [...verifyWork(repository, event, policy), ...reviewed.verified(event, policy)] : ['the base is not the one the run recorded'])];
     };
     const recorded = entries.flatMap((entry) => verify(entry.event).map((problem) => `Entry ${entry.seq}: ${problem}`));
     return { problems: [...check.problems, ...recorded], binding: check.binding };
@@ -168,12 +170,12 @@ function verifyWork(repository: string, event: FlowEvent, policy: unknown): stri
   try {
     const problems: string[] = [];
     // What made a judge be asked: the tests, the test basis, the setup and the frame the candidate changes.
-    const patterns = (name: string) => {
-      const value = (policy as Record<string, unknown> | null)?.[name];
-      return Array.isArray(value) ? value.filter((pattern) => typeof pattern === 'string') : [];
-    };
     const changed = changedFiles(repository, String(base), String(candidate));
-    const kinds = classify(repository, String(base), changed, { tests: patterns('tests'), testBasis: patterns('testBasis'), setup: [...SETUP, ...patterns('setup')] });
+    const kinds = classify(repository, String(base), changed, {
+      tests: patternsOf(policy, 'tests'),
+      testBasis: patternsOf(policy, 'testBasis'),
+      setup: [...SETUP, ...patternsOf(policy, 'setup')],
+    });
     for (const [name, what] of [['weakened', 'tests of the base'], ['testBasis', 'files of the test basis'], ['setup', 'files of the setup'], ['frame', 'documents that frame the work']] as const) {
       if (!isDeepStrictEqual(event[name], kinds[name])) problems.push(`the ${what} that the candidate changes are not the ones recorded`);
     }
@@ -184,6 +186,71 @@ function verifyWork(repository: string, event: FlowEvent, policy: unknown): stri
   } catch {
     return ['the recorded commits cannot be read from the repository'];
   }
+}
+
+function patternsOf(policy: unknown, name: string): string[] {
+  const value = (policy as Record<string, unknown> | null)?.[name];
+  return Array.isArray(value) ? value.filter((pattern) => typeof pattern === 'string') : [];
+}
+
+type Verdict = { id: string; verdict: string; candidate: string; files: string[] };
+
+/**
+ * Follows a log of the change flow as far as a review of a correction rests on it: which candidate was reviewed
+ * last, and with which verdicts. A candidate counts as reviewed when every review the policy names was returned
+ * for it, and none counts from before a moved base. `verified` and `returned` compare what the log says about a
+ * correction with what the repository gives.
+ */
+function reviewedCandidates(repository: string) {
+  let last: { candidate: string; verdicts: Verdict[] } | null = null;
+  // The candidate under review: what is kept for it, and what its reviews have returned.
+  let current: { candidate: string; kept: Verdict[]; given: Verdict[]; kinds: Set<string> } = { candidate: '', kept: [], given: [], kinds: new Set() };
+  const list = (value: unknown): any[] => (Array.isArray(value) ? value : []);
+  return {
+    moved() {
+      last = null;
+    },
+    verified(event: FlowEvent, policy: unknown): string[] {
+      const candidate = String(event.candidate);
+      current = { candidate, kept: [], given: [], kinds: new Set() };
+      try {
+        const before = last;
+        const expected =
+          before === null
+            ? null
+            : correctionOf(repository, {
+                since: before.candidate,
+                candidate,
+                verdicts: before.verdicts.filter(({ verdict }) => verdict === 'shown').map(({ id, candidate, files }) => ({ id, candidate, files })),
+                tests: patternsOf(policy, 'tests'),
+              });
+        current.kept = before === null ? [] : before.verdicts.filter(({ id }) => expected?.kept.includes(id));
+        const recorded = (event.correction ?? null) as { since?: unknown; files?: unknown; kept?: unknown } | null;
+        if (expected === null) return recorded === null ? [] : ['a correction is recorded, and no candidate was reviewed before'];
+        if (recorded === null) return ['no correction is recorded, and a candidate was reviewed before'];
+        return [
+          ...(recorded.since === expected.since ? [] : ['the last reviewed candidate is not the one recorded']),
+          ...(isDeepStrictEqual(recorded.files, expected.files) ? [] : ['the files that differ from the last reviewed candidate are not the ones recorded']),
+          ...(isDeepStrictEqual(recorded.kept, expected.kept) ? [] : ['the earlier verdicts that are kept are not the ones recorded']),
+        ];
+      } catch {
+        return ['the commits of the correction cannot be read from the repository'];
+      }
+    },
+    returned(event: FlowEvent, plan: FlowEvent | null, policy: unknown): string[] {
+      const problems: string[] = [];
+      if (event.type === 'plan-review.returned') {
+        const promised = [...list(plan?.criteria), ...list(plan?.rewords)].map((each) => String(each?.id));
+        const asked = promised.filter((id) => !current.kept.some((kept) => kept.id === id));
+        if (event.criteria !== asked.join(' ')) problems.push('the plan review was not asked about the criteria whose verdicts are not kept');
+        current.given = list(event.verdicts).map((each) => ({ id: String(each?.id), verdict: String(each?.verdict), candidate: current.candidate, files: list(each?.files).map(String) }));
+      }
+      current.kinds.add(event.type === 'plan-review.returned' ? 'plan' : 'code');
+      const named = list((policy as { reviews?: unknown } | null)?.reviews);
+      if (named.every((each) => current.kinds.has(each?.kind))) last = { candidate: current.candidate, verdicts: [...current.kept, ...current.given] };
+      return problems;
+    },
+  };
 }
 
 /**

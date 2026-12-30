@@ -28,6 +28,7 @@ const reports = (...findings: Finding[]) => (task: WorkerTask) => ({
   suggestions: [],
 });
 const clean = reports();
+// `verdicts` also answers that each earlier fault is corrected, in a code review too.
 const notShown = (reason: string) => (task: WorkerTask) => ({ candidate: task.inputs.candidate, summary: 'Judged.', findings: [], ...verdicts(task, 'not shown', reason), suggestions: [] });
 const invalid = () => ({ nothing: true });
 

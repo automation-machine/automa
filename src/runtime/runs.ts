@@ -71,9 +71,13 @@ export function commitsOf(repository: string, base: string, candidate: string): 
  * not depend on how Git is set up on the computer, and the attributes come
  * from the base: a candidate could otherwise mark its own files as not to be
  * shown.
+ *
+ * With `since`, it is what differs between that commit and the candidate, as a review of a correction is given
+ * it. The attributes still come from the base: an earlier candidate is as much a worker's as the new one.
  */
-export function diffOf(repository: string, base: string, candidate: string): string {
-  return git(repository, [...exactDiff(base, candidate), '--', '.', `:(exclude)${RUNS_DIRECTORY}`]);
+export function diffOf(repository: string, base: string, candidate: string, since?: string): string {
+  const range = since === undefined ? undefined : `${since}..${candidate}`;
+  return git(repository, [...exactDiff(base, candidate, range), '--', '.', `:(exclude)${RUNS_DIRECTORY}`]);
 }
 
 /** The command by which a person reads the same changes in a terminal. */
@@ -81,6 +85,6 @@ export function diffCommand(base: string, candidate: string): string {
   return ['git', ...exactDiff(base, candidate), '--', '.', `":(exclude)${RUNS_DIRECTORY}"`].join(' ');
 }
 
-function exactDiff(base: string, candidate: string): string[] {
-  return [`--attr-source=${base}`, 'diff', '--no-ext-diff', '--no-textconv', '--no-color', '--find-renames', `${base}...${candidate}`];
+function exactDiff(base: string, candidate: string, range = `${base}...${candidate}`): string[] {
+  return [`--attr-source=${base}`, 'diff', '--no-ext-diff', '--no-textconv', '--no-color', '--find-renames', range];
 }

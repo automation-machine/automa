@@ -79,8 +79,9 @@ test('CHANGE-024: a policy with one review gives one review task, and the result
 test('CHANGE-025: a plan review without exactly one verdict for each criterion of the plan is asked for again, with what was wrong', async () => {
   const scene = changeScene();
   await approved(scene);
-  const answering = (given: { id: string; verdict: string; reason: string }[]) => (task: WorkerTask) => ({ candidate: task.inputs.candidate, summary: 'Reviewed.', findings: [], verdicts: given, suggestions: [] });
-  const shown = { id: 'EXPORT-002', verdict: 'shown', reason: 'The test shows it.' };
+  const answering = (given: { id: string; verdict: string; reason: string; files?: string[] }[]) => (task: WorkerTask) => ({ candidate: task.inputs.candidate, summary: 'Reviewed.', findings: [], verdicts: given, suggestions: [] });
+  const shown = { id: 'EXPORT-002', verdict: 'shown', reason: 'The test shows it.', files: ['export.mjs'] };
+  const { files: _, ...unfiled } = shown;
 
   await scene.steps({ implementer: [goodWork], reviewer: [answering([]), answering([shown, { ...shown, id: 'EXPORT-001' }]), fine] });
 
@@ -88,7 +89,14 @@ test('CHANGE-025: a plan review without exactly one verdict for each criterion o
   const asked = reviewTasks(scene);
   assert.equal(asked[0]?.inputs.correct, undefined);
   assert.deepEqual(asked[1]?.inputs.correct, ['verdicts: the criterion EXPORT-002 has no verdict']);
-  assert.deepEqual(asked[2]?.inputs.correct, ['verdicts: "EXPORT-001" is not a criterion the plan added or reworded']);
+  assert.deepEqual(asked[2]?.inputs.correct, ['verdicts: "EXPORT-001" is not a criterion the review was asked about']);
+
+  for (const without of [unfiled, { ...shown, files: [] }]) {
+    const bare = changeScene({ policy: { checkRounds: 1 } });
+    await approved(bare);
+    await bare.steps({ implementer: [goodWork], reviewer: [answering([without])] });
+    assert.deepEqual(eventsIn(bare.file).find((event) => event.type === 'task.failed')?.issues, ['verdicts: the verdict of shown for EXPORT-002 names no file it was made on']);
+  }
 
   const twice = changeScene({ policy: { checkRounds: 1 } });
   await approved(twice);
@@ -171,24 +179,60 @@ test('CHANGE-030: when a judge asks for a change, the faults every review still 
   assert.deepEqual(scene.tasks.filter((task) => task.role === 'implementer')[1]?.inputs.correct, ['The judge asked for a change: Correct them.', 'export.mjs:1: The first fault.', 'export.mjs:1: The second fault.']);
 });
 
-test('CHANGE-031: every review runs again on a corrected candidate and after the base moved, and only the new ones reach the judge', async () => {
+test('CHANGE-031: every review runs again on the correction, with the difference since the last reviewed candidate over every round', async () => {
   const scene = changeScene({ policy: { ...both, acceptance: { mode: 'ask', judges: ['person'] } } });
   await approved(scene);
-  await scene.steps({ implementer: [goodWork, better], reviewer: [fine, fine], 'code-reviewer': [found('An old fault.'), fine] });
-  assert.equal(reviewTasks(scene).length, 4);
-  assert.doesNotMatch(JSON.stringify(evidenceOf(scene).reviews), /An old fault/);
-  const corrected = evidenceOf(scene).candidate;
+  // The first correction fails its check, so the difference spans two rounds of work.
+  const broken: Edit = (put) => {
+    put('export.mjs', 'export const lines = []; // no header\n');
+    put('value.txt', 'broken\n');
+  };
+  const mended: Edit = (put) => {
+    put('value.txt', 'ok\n');
+    put('note.txt', 'mended\n');
+  };
 
-  // The base changes the goal, which the reviews were made against.
-  scene.repository.write('docs/goals/fast-month-end.md', '# The month end takes an hour\n');
-  scene.repository.commit('Another change');
-  answerDecision(scene.run, ada('accept'));
-  await scene.steps({ reviewer: [fine], 'code-reviewer': [fine] });
+  await scene.steps({ implementer: [goodWork, broken, mended], reviewer: [fine, fine], 'code-reviewer': [found('An old fault.'), fine] });
 
-  assert.equal(reviewTasks(scene).length, 6);
-  assert.notEqual(evidenceOf(scene).candidate, corrected);
+  const tasks = reviewTasks(scene);
+  assert.equal(tasks.length, 4);
+  const first = tasks[0]?.inputs.candidate;
+  for (const task of tasks.slice(2)) {
+    assert.equal(task.inputs.since, first);
+    assert.deepEqual(task.inputs.files, ['export.mjs', 'note.txt']);
+    assert.equal((task.inputs.commits as unknown[]).length, 2);
+    assert.match(task.objective, /Review the changes between the two, which are given to you, and not the rest of the change/);
+  }
+  assert.doesNotMatch(JSON.stringify(evidenceOf(scene).reviews.code.findings), /An old fault/);
   assert.equal(evidenceOf(scene).reviews.plan.candidate, evidenceOf(scene).candidate);
   assert.equal(evidenceOf(scene).reviews.code.candidate, evidenceOf(scene).candidate);
+});
+
+test('CHANGE-031: a reviewer that reads the candidate is given the changes of the correction and not those of the whole change', async () => {
+  const prompts: string[] = [];
+  const shown = { id: 'EXPORT-002', verdict: 'shown', reason: 'The test shows it.', files: ['export.mjs'] };
+  const answer = { summary: 'Fine.', findings: [], suggestions: [] };
+  const given = [
+    { ...answer, findings: [{ severity: 'fault', file: 'export.mjs', line: 1, text: 'A header line.' }], verdicts: [shown] },
+    { ...answer, earlier: [{ fault: 'F1', answer: 'corrected', reason: 'It is gone.' }], verdicts: [shown] },
+  ];
+  const scene = changeScene({
+    reviewing: {
+      identity: { name: 'recording', harness: 'simulated', model: null },
+      run: async ({ prompt }) => {
+        prompts.push(prompt);
+        return given.shift();
+      },
+    },
+  });
+  await approved(scene);
+
+  await scene.steps({ implementer: [goodWork, better] });
+
+  assert.equal(scene.run.snapshot().value, 'integrated');
+  assert.match(prompts[0] ?? '', /\+\/\/ EXPORT-002/);
+  assert.match(prompts[1] ?? '', /\+export const lines = \[\]; \/\/ no header/);
+  assert.doesNotMatch(prompts[1] ?? '', /\+\/\/ EXPORT-002/);
 });
 
 test('CHANGE-032: only the review that failed is asked for again, and it uses a failed round', async () => {
@@ -229,7 +273,7 @@ test('CHANGE-033: a judge is given every review under its kind, and not who made
   assert.deepEqual(Object.keys(reviews), ['plan', 'code']);
   assert.equal(reviews.plan.summary, 'It does what the plan says.');
   assert.deepEqual(reviews.plan.findings, []);
-  assert.deepEqual(reviews.plan.verdicts, [{ id: 'EXPORT-002', verdict: 'shown', reason: 'The test shows it.' }]);
+  assert.deepEqual(reviews.plan.verdicts, [{ id: 'EXPORT-002', verdict: 'shown', reason: 'The test shows it.', files: ['export.mjs'] }]);
   assert.equal(reviews.code.summary, 'It does what the plan says.');
   assert.equal('verdicts' in reviews.code, false);
   assert.doesNotMatch(JSON.stringify(pendingDecision(scene.run)), /the-only-agent|one-model|simulated/);
@@ -292,7 +336,7 @@ test('CHANGE-038: a review is not given the suggestions made in its own run, and
   const made = (title: string, repeats: string[]) => [{ title, text: 'It was missing.', repeats }];
   const answer = { summary: 'Fine.', findings: [] };
   answers.push(
-    { ...answer, verdicts: [{ id: 'EXPORT-002', verdict: 'shown', reason: 'The test shows it.' }], suggestions: made('From the plan review', [elsewhere]) },
+    { ...answer, verdicts: [{ id: 'EXPORT-002', verdict: 'shown', reason: 'The test shows it.', files: ['export.mjs'] }], suggestions: made('From the plan review', [elsewhere]) },
     { ...answer, suggestions: made('A repeat of the planner', [own]) },
     { ...answer, suggestions: [] },
   );

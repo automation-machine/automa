@@ -18,8 +18,8 @@ import {
 import type { ListedSpec } from '../runtime/change.ts';
 import { check, checksEffect, checksFinished, fullOutputs, withoutOutputs } from '../runtime/checks.ts';
 import { suggestions } from '../runtime/suggestions.ts';
-import { faultsOf, sameFault, writtenFault } from './faults.ts';
-import type { Fault } from './faults.ts';
+import { faultName, faultsOf, fileOf, sameFault, writtenFault } from './faults.ts';
+import type { Fault, Finding } from './faults.ts';
 import { review } from './pr-review.ts';
 
 /** Where a project keeps the policy of this flow. */
@@ -110,27 +110,60 @@ const work = z.strictObject({
 });
 
 const verdict = z.strictObject({
-  id: z.string().describe('The acceptance ID of a criterion the plan added or reworded.'),
+  id: z.string().describe('The acceptance ID of a criterion you are asked about.'),
   verdict: z.enum(['shown', 'not shown', 'not verified']).describe('"shown" when the result and its tests show the criterion. "not shown" when they do not, or show something else. "not verified" when you could not establish either.'),
   reason: z.string().min(1).describe('Why this is the verdict.'),
+  files: z
+    .array(z.string().min(1))
+    .optional()
+    .describe('The files the verdict was made on, from the root of the repository: the code and the tests it rests on. A verdict of "shown" needs at least one.'),
 });
 
-/** What a plan review returns: a review, with a verdict for each criterion the plan added or reworded. */
-const planReview = review
+const answered = z.strictObject({
+  fault: z.string().describe('The name of an earlier fault, as the inputs give it, such as F1.'),
+  answer: z.enum(['corrected', 'not corrected']).describe('"not corrected" also when you cannot tell.'),
+  reason: z.string().min(1).describe('Why this is the answer.'),
+});
+
+/** What every review of the change flow returns. */
+const reviewed = review.extend({
+  /** The names of the earlier faults the review is asked about, with a space between them. The runtime writes them. */
+  faults: z.string(),
+  earlier: z.array(answered).optional().describe('Only in a review of a correction: one answer for each fault under earlier in the inputs.'),
+});
+
+/** Says what is wrong when not exactly one answer is given for each name that was asked about, and for no other. */
+function exactlyOne(asked: string, given: string[], wrong: (message: string) => void, words: { one: string; answer: string; other: string }) {
+  const names = asked.split(' ').filter(Boolean);
+  for (const name of names) {
+    const count = given.filter((each) => each === name).length;
+    if (count === 0) wrong(`the ${words.one} ${name} has no ${words.answer}`);
+    if (count > 1) wrong(`the ${words.one} ${name} has more than one ${words.answer}`);
+  }
+  for (const name of given) if (!names.includes(name)) wrong(`"${name}" is not ${words.other} the review was asked about`);
+}
+
+function checkEarlier(answer: z.infer<typeof reviewed>, context: z.RefinementCtx) {
+  const wrong = (message: string) => context.addIssue({ code: 'custom', path: ['earlier'], message });
+  exactlyOne(answer.faults, (answer.earlier ?? []).map(({ fault }) => fault), wrong, { one: 'earlier fault', answer: 'answer', other: 'an earlier fault' });
+}
+
+const codeReview = reviewed.superRefine(checkEarlier);
+
+/** What a plan review returns: a review, with a verdict for each criterion it is asked about. */
+const planReview = reviewed
   .extend({
     /** The acceptance IDs the verdicts are asked for, with a space between them. The runtime writes them. */
     criteria: z.string(),
-    verdicts: z.array(verdict).describe('One verdict for each acceptance criterion the approved plan added or reworded. A retired one gets none.'),
+    verdicts: z.array(verdict).describe('One verdict for each acceptance criterion you are asked about. A retired one gets none.'),
   })
   .superRefine((answer, context) => {
-    const asked = answer.criteria.split(' ').filter(Boolean);
+    checkEarlier(answer, context);
     const wrong = (message: string) => context.addIssue({ code: 'custom', path: ['verdicts'], message });
-    for (const id of asked) {
-      const given = answer.verdicts.filter((each) => each.id === id).length;
-      if (given === 0) wrong(`the criterion ${id} has no verdict`);
-      if (given > 1) wrong(`the criterion ${id} has more than one verdict`);
+    exactlyOne(answer.criteria, answer.verdicts.map(({ id }) => id), wrong, { one: 'criterion', answer: 'verdict', other: 'a criterion' });
+    for (const each of answer.verdicts) {
+      if (each.verdict === 'shown' && (each.files?.length ?? 0) === 0) wrong(`the verdict of shown for ${each.id} names no file it was made on`);
     }
-    for (const { id } of answer.verdicts) if (!asked.includes(id)) wrong(`"${id}" is not a criterion the plan added or reworded`);
   });
 
 const events = {
@@ -143,7 +176,7 @@ const events = {
   'work.verified': workVerified,
   'checks.finished': checksFinished,
   'plan-review.returned': planReview,
-  'code-review.returned': review,
+  'code-review.returned': codeReview,
   'acceptance.carried': acceptanceCarried,
   'change.integrated': changeIntegrated,
   'base.moved': baseMoved,
@@ -153,8 +186,22 @@ const events = {
 type Policy = z.infer<typeof policy>;
 type Plan = Omit<z.infer<typeof plan>, 'suggestions'>;
 /** A review as it was returned, and who made it, as the runtime recorded that. */
-type Returned = { answer: z.infer<typeof review> & { verdicts?: z.infer<typeof verdict>[] }; by: WorkerIdentity | null };
+type Returned = {
+  answer: z.infer<typeof review> & { verdicts?: z.infer<typeof verdict>[]; earlier?: z.infer<typeof answered>[] };
+  by: WorkerIdentity | null;
+};
 type Reviews = Partial<Record<Kind, Returned>>;
+/**
+ * The last candidate that was reviewed and went back, as the next review of its correction needs it. Each verdict
+ * and remark names the candidate it was made on, which is an earlier one for those that were kept.
+ */
+type Reviewed = {
+  candidate: string;
+  /** The faults in files that each kind of review reported, the ones it answered as not corrected among them. */
+  faults: Partial<Record<Kind, Finding[]>>;
+  verdicts: (z.infer<typeof verdict> & { candidate: string })[];
+  remarks: (Finding & { kind: Kind; candidate: string })[];
+};
 /** What counts for a candidate that was brought up to date, when the base touched nothing the reviews rest on. */
 type Carry = {
   /** Each review, with the candidate it was made on. */
@@ -201,6 +248,10 @@ type Context = {
   given: Fault[];
   /** The files that rounds of work and moved bases have changed since that candidate. */
   changed: string[];
+  /** What a review of a correction starts from. Null when the reviews are of the whole change. */
+  previous: Reviewed | null;
+  /** Why a judge asked for a change, until the reviews of the next candidate are done. */
+  judgeReason: string | null;
   /** The faults of the candidate the judge is asked about that are repeated. */
   repeated: Fault[];
   /** How the run ends when its work is given up, and why. */
@@ -219,11 +270,48 @@ const hashOf = (value: unknown) => createHash('sha256').update(JSON.stringify(va
 /** The reviews of the candidate, with the one an event returns. */
 function returnedWith(context: Context, event: Event): Reviews {
   if (event.type === 'plan-review.returned') {
-    const { criteria: _, ...answer } = ownFields(event);
+    const { criteria: _, faults: __, ...answer } = ownFields(event);
     return { ...context.reviews, plan: { answer, by: event.worker ?? null } };
   }
-  if (event.type === 'code-review.returned') return { ...context.reviews, code: { answer: ownFields(event), by: event.worker ?? null } };
+  if (event.type === 'code-review.returned') {
+    const { faults: _, ...answer } = ownFields(event);
+    return { ...context.reviews, code: { answer, by: event.worker ?? null } };
+  }
   return context.reviews;
+}
+
+/** What the reviews of this candidate are of: its correction, or null for the whole change. */
+const correctionIn = (context: Context) => context.verified?.correction ?? null;
+
+/** The earlier faults that a review of a kind is asked about. */
+const earlierFor = (context: Context, kind: Kind): Finding[] => (correctionIn(context) === null ? [] : (context.previous?.faults[kind] ?? []));
+
+/** The earlier verdicts and remarks that still count for the candidate, when its reviews are of a correction. */
+function heldFor(context: Context): Pick<Reviewed, 'verdicts' | 'remarks'> {
+  const correction = correctionIn(context);
+  if (correction === null || context.previous === null) return { verdicts: [], remarks: [] };
+  return {
+    verdicts: context.previous.verdicts.filter(({ id }) => correction.kept.includes(id)),
+    remarks: context.previous.remarks.filter(({ file }) => !correction.files.includes(fileOf(file))),
+  };
+}
+
+/** The candidate that was reviewed, with everything that counts for it, as the review of its correction starts from it. */
+function reviewedNow(context: Context, returned: Reviews): Reviewed {
+  const candidate = context.verified?.candidate ?? '';
+  const held = heldFor(context);
+  const found = inOrder(context, returned);
+  return {
+    candidate,
+    faults: Object.fromEntries(found.map(({ kind, answer }) => [kind, faultsOf(answer, earlierFor(context, kind)).filter((fault) => !('criterion' in fault))])),
+    verdicts: [...held.verdicts, ...found.flatMap(({ answer }) => (answer.verdicts ?? []).map((each) => ({ ...each, candidate })))],
+    remarks: [
+      ...held.remarks,
+      ...found.flatMap(({ kind, answer }) =>
+        answer.findings.filter(({ severity }) => severity === 'remark').map(({ file, line, text }) => ({ kind, candidate, file, ...(line === undefined ? {} : { line }), text })),
+      ),
+    ],
+  };
 }
 
 /** The reviews that were returned, in the order the policy names them. */
@@ -234,7 +322,8 @@ const inOrder = (context: Context, returned: Reviews) =>
   });
 
 /** What the reviews say must be corrected: each fault they report, and each criterion that is not shown. */
-const faultsIn = (context: Context, returned: Reviews = context.reviews): Fault[] => inOrder(context, returned).flatMap(({ answer }) => faultsOf(answer));
+const faultsIn = (context: Context, returned: Reviews = context.reviews): Fault[] =>
+  inOrder(context, returned).flatMap(({ kind, answer }) => faultsOf(answer, earlierFor(context, kind)));
 
 /** The faults of the reviews, with the one an event returns, parted into those that are repeated and those that are not. */
 function parted(context: Context, event: Event) {
@@ -272,26 +361,67 @@ function reviewTask(context: Context): Task {
   const next = nextReview(context);
   const kind: Kind = next?.kind ?? 'plan';
   const suggest = 'The required checks have already passed on this candidate. Under suggestions, say what would have made this review go better; a suggestion is about the process and not about the candidate.';
-  const objective =
+  const report = 'Report a fault only for something that is wrong and should be corrected before the candidate is integrated. Report anything else worth saying as a remark.';
+  const correction = correctionIn(context);
+  const verdictRule =
+    'with its reason: "shown" when the result and the tests that name the criterion show it, "not shown" when they do not, and "not verified" when you could not establish either. With a verdict of "shown", name under files every file the verdict rests on, the code as well as the tests.';
+  const corrects =
+    'The candidate under since was reviewed and sent back, and this one is to correct it. Review the changes between the two, which are given to you, and not the rest of the change. You may read every file of the candidate for context.';
+  const earlierRule = `Under earlier in the inputs is each fault a ${REVIEWS[kind].name} reported on the candidate under since. Under earlier in your answer, say exactly once for each whether it is "corrected" or "not corrected", with a reason; answer "not corrected" also when you cannot tell. Do not report such a fault again under findings.`;
+  const asksFor = context.judgeReason === null ? [] : ['A judge asked for a change, and under judge is the reason. Report a fault when the correction does not do what the reason asks for.'];
+  const whole =
     kind === 'plan'
-      ? `Review the changes of the candidate against the approved plan and report what you find. Hold the result against the goal and the acceptance criteria of the plan. Under changed is each existing criterion the plan rewords or retires, with its old text, its new one and the reason. Under verdicts, give exactly one verdict for each acceptance criterion the plan added or reworded, a reworded one held against its new text, and none for a retired one, with its reason: "shown" when the result and the tests that name the criterion show it, "not shown" when they do not, and "not verified" when you could not establish either. Report a fault only for something that is wrong and should be corrected before the candidate is integrated. Report anything else worth saying as a remark. ${suggest}`
-      : `Review the code of the candidate for what is wrong in the code itself: faults in correctness, faults in security, and faults in how the changes fit the code around them. Report a fault only for something that is wrong and should be corrected before the candidate is integrated. Report anything else worth saying as a remark. ${suggest}`;
+      ? [
+          'Review the changes of the candidate against the approved plan and report what you find. Hold the result against the goal and the acceptance criteria of the plan. Under changed is each existing criterion the plan rewords or retires, with its old text, its new one and the reason.',
+          `Under verdicts, give exactly one verdict for each acceptance criterion the plan added or reworded, a reworded one held against its new text, and none for a retired one, ${verdictRule}`,
+        ]
+      : ['Review the code of the candidate for what is wrong in the code itself: faults in correctness, faults in security, and faults in how the changes fit the code around them.'];
+  const part =
+    kind === 'plan'
+      ? [
+          `Review a correction of the candidate against the approved plan and report what you find. ${corrects} Hold those changes against the goal and the acceptance criteria of the plan. Under changed is each existing criterion the plan rewords or retires, with its old text, its new one and the reason.`,
+          earlierRule,
+          `Under verdicts, give exactly one verdict for each acceptance criterion under verdictsFor in the inputs, a reworded one held against its new text, and none for any other, ${verdictRule}`,
+        ]
+      : [
+          `Review a correction of the code of the candidate for what is wrong in the code itself: faults in correctness, faults in security, and faults in how the changes fit the code around them. ${corrects}`,
+          earlierRule,
+        ];
+  const objective = [...(correction === null ? whole : part), ...asksFor, report, suggest].join(' ');
   const candidate = context.verified?.candidate ?? '';
-  // A plan review's verdicts are checked against the criteria its task asked for.
-  const binding: Record<string, string> = { candidate };
-  if (kind === 'plan') binding['criteria'] = promisedBy(context.plan).join(' ');
+  const earlier = earlierFor(context, kind).map(({ file, line, text, answered: notCorrected }, index) => ({
+    fault: faultName(index),
+    file,
+    ...(line === undefined ? {} : { line }),
+    text,
+    ...(notCorrected === undefined ? {} : { notCorrected }),
+  }));
+  const asked = promisedBy(context.plan).filter((id) => correction === null || !correction.kept.includes(id));
+  // The answer is checked against the earlier faults and the criteria its task asked for.
+  const binding: Record<string, string> = { candidate, faults: earlier.map(({ fault }) => fault).join(' ') };
+  if (kind === 'plan') binding['criteria'] = asked.join(' ');
+  const commits = context.verified?.commits ?? [];
   return {
     role: next?.role ?? '',
     objective,
     inputs: {
       candidate,
       base: context.base,
+      ...(correction === null
+        ? {}
+        : {
+            since: correction.since,
+            earlier,
+            ...(kind === 'plan' ? { verdictsFor: asked } : {}),
+            ...(context.judgeReason === null ? {} : { judge: context.judgeReason }),
+          }),
       plan: context.plan,
       ...changedOf(context),
       goal: context.checked?.goal ?? null,
       referred: context.checked?.referred ?? [],
-      commits: context.verified?.commits ?? [],
-      files: context.verified?.files ?? [],
+      // A review of a correction is given the commits and the files since the candidate that was reviewed.
+      commits: correction === null ? commits : commits.slice(commits.findIndex(({ commit }) => commit === correction.since) + 1),
+      files: correction?.files ?? context.verified?.files ?? [],
       checks: context.checks?.results ?? [],
       // A review has nothing of the candidate to correct, but a plan review is told what was wrong with its answer.
       ...(kind === 'plan' && context.reviewFeedback.length > 0 ? { correct: context.reviewFeedback } : {}),
@@ -380,6 +510,25 @@ function acceptanceRequest(context: Context): DecisionRequest {
     ...reserved,
   ];
   const checks = context.checks?.results.map((result) => result.name) ?? [];
+  const correction = correctionIn(context);
+  const held = heldFor(context);
+  // After a correction, each finding and verdict says which candidate it was made on, the kept ones among them.
+  const shownAs = (kind: Kind, { earlier: answers, ...answer }: Returned['answer']) => {
+    if (correction === null) return answer;
+    const candidate = verified?.candidate ?? '';
+    return {
+      ...answer,
+      findings: [
+        ...answer.findings.map((finding) => ({ ...finding, candidate })),
+        ...held.remarks.filter((remark) => remark.kind === kind).map(({ kind: _, ...remark }) => ({ severity: 'remark' as const, ...remark })),
+      ],
+      ...(answer.verdicts === undefined ? {} : { verdicts: [...answer.verdicts.map((each) => ({ ...each, candidate })), ...held.verdicts] }),
+      earlier: earlierFor(context, kind).map(({ file, line, text }, index) => {
+        const given = answers?.find(({ fault }) => fault === faultName(index));
+        return { file, ...(line === undefined ? {} : { line }), text, candidate: correction.since, answer: given?.answer ?? '', reason: given?.reason ?? '' };
+      }),
+    };
+  };
   return {
     point: 'acceptance',
     title: `Accept the change: ${context.plan?.title ?? ''}`,
@@ -423,8 +572,9 @@ function acceptanceRequest(context: Context): DecisionRequest {
       base: context.base,
       commits: verified?.commits ?? [],
       files: verified?.files ?? [],
+      ...(correction === null ? {} : { compared: { candidate: correction.since, files: correction.files } }),
       // Each review under its kind, without who made it.
-      reviews: Object.fromEntries(returned.map(({ kind, answer }) => [kind, answer])),
+      reviews: Object.fromEntries(returned.map(({ kind, answer }) => [kind, shownAs(kind, answer)])),
       checks: withoutOutputs(context.checks),
       policy: context.policy,
     },
@@ -486,6 +636,8 @@ function afterMove(context: Context, event: Event): Partial<Context> {
   return {
     base: event.base, from: event.candidate, verified: null, checks: null, reviews: {}, reviewFeedback: [], failedRounds: 0, faultRounds: 0,
     changed: [...context.changed, ...event.incoming], repeated: [], carry, checked: event.texts ?? context.checked,
+    // The difference would mix the work of others with a correction, so the next reviews are of the whole change.
+    previous: null, judgeReason: null,
   };
 }
 
@@ -509,13 +661,16 @@ const machine = setup({
     // reports has then been given to the implementer, now or earlier.
     sendFaults: assign(({ context, event }) => {
       const { reported, fresh } = parted(context, event);
-      return { faultRounds: context.faultRounds + 1, feedback: fresh.map(writtenFault), given: reported, changed: [], repeated: [] };
+      return {
+        faultRounds: context.faultRounds + 1, feedback: fresh.map(writtenFault), given: reported, changed: [], repeated: [],
+        previous: reviewedNow(context, returnedWith(context, event)), judgeReason: null,
+      };
     }),
     // The reviews go to a judge. What they report for the first time was not given to the implementer.
     judgeReviews: assign(({ context, event }) => {
       // The last review was kept before this, and is counted once.
       const { repeated } = parted(context, event);
-      return { given: repeated, changed: [], repeated };
+      return { given: repeated, changed: [], repeated, judgeReason: null };
     }),
     keepReview: assign(({ context, event }) => ({ reviews: returnedWith(context, event), reviewFeedback: [] })),
     stopWith: assign((_, reason: string) => ({ outcome: 'stopped' as const, reason })),
@@ -549,11 +704,11 @@ const machine = setup({
   },
 }).createMachine({
   id: 'change',
-  version: '9',
+  version: '10',
   description: 'Takes a change from a request to an integrated result.',
   context: ({ input }) => ({
     input, base: '', branch: '', policy: unread, policyVersion: '', goals: [], vision: null, strategy: null, specs: [], plan: null, checked: null,
-    carry: null, feedback: [], reasons: [], from: '', verified: null, checks: null, reviews: {}, reviewFeedback: [], implementedBy: null, plans: 0, failedRounds: 0, faultRounds: 0, given: [], changed: [], repeated: [], outcome: 'stopped', reason: '',
+    carry: null, feedback: [], reasons: [], from: '', verified: null, checks: null, reviews: {}, reviewFeedback: [], implementedBy: null, plans: 0, failedRounds: 0, faultRounds: 0, given: [], changed: [], previous: null, judgeReason: null, repeated: [], outcome: 'stopped', reason: '',
   }),
   initial: 'recording',
   states: {
@@ -737,7 +892,7 @@ const machine = setup({
       },
     },
     verifying: {
-      description: 'verifies the specs of the candidate, that every new and reworded criterion has a test that names it, and that no test names a retired one',
+      description: 'verifies the specs of the candidate, that every new and reworded criterion has a test that names it, and that no test names a retired one, and finds what a correction changed',
       entry: {
         type: 'verify',
         params: ({ context }) => ({
@@ -747,6 +902,13 @@ const machine = setup({
           tests: context.policy.tests,
           testBasis: context.policy.testBasis,
           setup: [...SETUP, ...context.policy.setup],
+          previous:
+            context.previous === null
+              ? null
+              : {
+                  candidate: context.previous.candidate,
+                  verdicts: context.previous.verdicts.flatMap(({ id, verdict, candidate, files = [] }) => (verdict === 'shown' ? [{ id, candidate, files }] : [])),
+                },
         }),
       },
       on: {
@@ -810,7 +972,7 @@ const machine = setup({
       },
     },
     reviewing: {
-      description: 'makes the reviews the policy names of the result, one after the other, read-only',
+      description: 'makes the reviews the policy names of the result or of its correction, one after the other, read-only',
       entry: { type: 'task', params: ({ context }) => reviewTask(context) },
       on: {
         'plan-review.returned': afterReview('the plan review'),
@@ -855,6 +1017,8 @@ const machine = setup({
               faultRounds: 0,
               given: faultsIn(context),
               repeated: [],
+              previous: reviewedNow(context, context.reviews),
+              judgeReason: event.type === 'decision.answered' ? event.reason : null,
               feedback: event.type === 'decision.answered' ? [`The judge asked for a change: ${event.reason}`, ...faultsIn(context).map(writtenFault)] : [],
             })),
           },

@@ -66,12 +66,15 @@ test('CHECKS-001: a reviewer of the PR review flow has a file for each check wit
 test('CHECKS-002: every review of the change flow has the files of the candidate under review, also when asked again', async () => {
   const seen: string[] = [];
   const faulty = { summary: 'One fault.', findings: [{ severity: 'fault', file: 'export.mjs', text: 'Wrong.' }], suggestions: [] };
-  const answers = [{ summary: 1 }, faulty, answer, answer, answer];
+  // After the correction, the plan review says whether its own fault is corrected.
+  const corrected = { ...answer, earlier: [{ fault: 'F1', answer: 'corrected', reason: 'It was changed.' }] };
+  const answers = [{ summary: 1 }, faulty, answer, corrected, answer];
   const reviewing = harness((request) => {
     seen.push(filesOf(request).map((file) => file.text).join('|'));
     const given = answers.shift()!;
     const planReview = Object.hasOwn(request.form?.properties as object, 'verdicts');
-    return planReview ? { ...given, verdicts: [{ id: 'EXPORT-002', verdict: 'shown', reason: 'The test shows it.' }] } : given;
+    // The verdict rests on a file the correction changes, so it is asked for again.
+    return planReview ? { ...given, verdicts: [{ id: 'EXPORT-002', verdict: 'shown', reason: 'The test shows it.', files: ['long.mjs'] }] } : given;
   });
   const made = changeScene({
     reviewing,
@@ -188,7 +191,7 @@ test('CHECKS-007: a decision request of either flow holds only the end of each o
     goodWork(put, directory, task);
     put('long.mjs', LONG);
   };
-  await changed.steps({ implementer: [work], reviewer: [() => ({ ...answer, verdicts: [{ id: 'EXPORT-002', verdict: 'shown', reason: 'The test shows it.' }] })] });
+  await changed.steps({ implementer: [work], reviewer: [() => ({ ...answer, verdicts: [{ id: 'EXPORT-002', verdict: 'shown', reason: 'The test shows it.', files: ['export.mjs'] }] })] });
 
   for (const [made, decision] of [[reviewed, person], [changed, ada('accept')]] as const) {
     const request = pendingDecision(made.run)!;

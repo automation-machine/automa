@@ -150,7 +150,7 @@ With `revise`, the planner makes a new plan from your reason and you are asked a
 
 ## 3. Wait
 
-The implementer writes the code and its tests in a directory of its own, without access to your repository. Automa commits what it wrote on a branch named `automa/<run>`, runs your checks and has the reviews made. A failed check or a fault that a reviewer finds sends the work back to the implementer, up to the number of rounds in your policy. A fault the implementer was already given is not sent back again. When the reviews report only such faults, you are asked about the result at once. [The same fault twice](../docs/change-flow.md#the-same-fault-twice) says how Automa tells.
+The implementer writes the code and its tests in a directory of its own, without access to your repository. Automa commits what it wrote on a branch named `automa/<run>`, runs your checks and has the reviews made. A failed check or a fault that a reviewer finds sends the work back to the implementer, up to the number of rounds in your policy. The reviews after a correction look at what the correction changed, and say for each earlier fault whether it is corrected; earlier verdicts on unchanged code are kept ([a review of a correction](../docs/change-flow.md#a-review-of-a-correction)). A fault the implementer was already given is not sent back again. When the reviews report only such faults, you are asked about the result at once. [The same fault twice](../docs/change-flow.md#the-same-fault-twice) says how Automa tells.
 
 This can take from a few minutes to an hour. You do not have to keep watching:
 
@@ -178,7 +178,7 @@ automa answer --option change --reason "CSV fields with a comma must be quoted"
 automa answer --option reject --reason "This went in the wrong direction"
 ```
 
-With `change`, the implementer does another round from your reason, and the checks and the reviews run again.
+With `change`, the implementer does another round from your reason, and the checks and the reviews run again. The reviews look at the correction and are given your reason. When you are asked again, the request says which candidate each finding and verdict was made on.
 
 ### When the base moved
 
@@ -187,7 +187,7 @@ Someone else may commit to your base branch before the change is integrated. Aut
 A file the change touches includes one that the updated result changes compared with the new base. So when your base branch was reset or amended, and the change would bring dropped work back, the reviews are made again.
 
 - If the checks pass and nothing that came in is a file the change touches, the goal the plan names, a spec or a decision record the plan refers to, the change is integrated under the reviews and the acceptance it already has. You are not asked. The log says what was carried over and why.
-- If the checks pass and something that came in is one of those, every review is made again, and the result is accepted again.
+- If the checks pass and something that came in is one of those, every review is made again, of the whole change, and the result is accepted again.
 - If a check fails, also when nothing that came in concerns the change, the implementer corrects it, when your policy leaves a round. The corrected result is reviewed and accepted again. With no round left, the run stops and the branch of the change is removed.
 
 A change on the base can alter how a file behaves that the change uses but does not touch. No reviewer looks at that combination again, so only your checks can catch it.

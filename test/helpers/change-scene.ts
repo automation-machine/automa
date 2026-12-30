@@ -60,11 +60,21 @@ export const goodWork: Edit = (put) => {
   put('test/empty-month.test.mjs', '// EXPORT-002\n');
 };
 
-/** A verdict for each criterion the plan adds or rewords, when the task is a plan review. A code review has none. */
+/** An answer for each earlier fault a review of a correction is asked about. A first review is asked about none. */
+export const answers = (task: WorkerTask, answer = 'corrected', reason = 'It was changed.') => {
+  const earlier = (task.inputs.earlier ?? []) as { fault: string }[];
+  return earlier.length === 0 ? {} : { earlier: earlier.map(({ fault }) => ({ fault, answer, reason })) };
+};
+
+/**
+ * A verdict for each criterion the plan review is asked about, made on the file the work writes, and an answer
+ * that each earlier fault is corrected. A code review has no verdicts.
+ */
 export const verdicts = (task: WorkerTask, verdict = 'shown', reason = 'The test shows it.') => {
-  if (task.result !== 'plan-review.returned') return {};
+  if (task.result !== 'plan-review.returned') return answers(task);
   const { criteria, rewords } = task.inputs.plan as { criteria: { id: string }[]; rewords: { id: string }[] };
-  return { verdicts: [...criteria, ...rewords].map(({ id }) => ({ id, verdict, reason })) };
+  const ids = (task.inputs.verdictsFor as string[] | undefined) ?? [...criteria, ...rewords].map(({ id }) => id);
+  return { ...answers(task), verdicts: ids.map((id) => ({ id, verdict, reason, files: ['export.mjs'] })) };
 };
 
 export const fine = (task: WorkerTask) => ({ candidate: task.inputs.candidate, summary: 'It does what the plan says.', findings: [], ...verdicts(task), suggestions: [] });

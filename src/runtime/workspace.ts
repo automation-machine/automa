@@ -44,6 +44,8 @@ export type Harness = {
 export function readsCandidate(repository: string, harness: Harness): Worker {
   const worker = async (task: WorkerTask, { signal, report }: { signal: AbortSignal; report?: (usage: Usage) => void }): Promise<unknown> => {
     const { candidate, base } = task.inputs;
+    // A review of a correction is given only what differs from the candidate that was reviewed before.
+    const since = typeof task.inputs.since === 'string' ? task.inputs.since : undefined;
     if (typeof candidate !== 'string' || typeof base !== 'string') throw new Error('The task names no candidate and base to read');
     if (task.permissions.length !== 1 || task.permissions[0] !== 'read') {
       throw new Error(`This worker only reads, and the task gives the permissions ${JSON.stringify(task.permissions)}`);
@@ -58,7 +60,15 @@ export function readsCandidate(repository: string, harness: Harness): Worker {
         'The current directory holds the files of the candidate. You may read them. You may not change anything, run commands or use the network.',
         ...outputs.lines,
         // A task about the base itself, such as planning, has no changes to show.
-        ...(candidate === base ? [] : ['', 'The changes of the candidate against its base:', '```diff', changes(repository, base, candidate).trimEnd(), '```']),
+        ...(candidate === base
+          ? []
+          : [
+              '',
+              since === undefined ? 'The changes of the candidate against its base:' : `The changes of the candidate since ${since}, which was reviewed before:`,
+              '```diff',
+              changes(repository, base, candidate, since).trimEnd(),
+              '```',
+            ]),
         ...earlier.lines,
       ]);
       const result = await harness.run({ prompt, form: task.form, directory, root, write: false, signal, report });
@@ -160,8 +170,8 @@ function repeatedIn(result: unknown): string[] {
   });
 }
 
-function changes(repository: string, base: string, candidate: string): string {
-  const diff = diffOf(repository, base, candidate);
+function changes(repository: string, base: string, candidate: string, since?: string): string {
+  const diff = diffOf(repository, base, candidate, since);
   return diff.length <= DIFF_LIMIT ? diff : `${diff.slice(0, DIFF_LIMIT)}\n[The diff is longer than this. Read the files for the rest.]`;
 }
 
