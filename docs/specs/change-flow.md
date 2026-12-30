@@ -287,3 +287,31 @@ Given the log of a change in which a candidate was reviewed as a correction, whe
 ### CHANGE-071: The reviews and the judge are told which files are removed
 
 Given work that removes a file, when a review task is given out or a judge is asked to accept the result, then the inputs or the request list the removed files by path, apart from the list of all files that differ. The runtime computes the list from the commits: against the base for the judge and for a review of the whole change, and against the last reviewed candidate for a review of a correction. A file that was moved is listed as removed under its old path.
+
+### CHANGE-072: A plan says of each rewording whether the behavior changes
+
+Given a plan that rewords a criterion, when the planner returns it, then it is a valid plan only if it says for each rewording whether the behavior changes or only the text is corrected. The judge of the plan, the implementer, the reviews and the judge of the result are given that statement with the old and the new text.
+
+### CHANGE-073: The judge of the plan and the implementer are told which tests name the criteria a plan rewords and retires
+
+Given a plan that rewords or retires criteria, when a judge is asked to approve it or the implementer is given its task, then the request or the inputs hold, for each such criterion, every test of the base that names it, by file, line and name, or that there is none. A test names a criterion by the acceptance ID in its own name or in that of a group around it. Where a test file holds the ID and the runtime finds no test in it that names the criterion, the file is listed in place of a test. In a round after a verification, the implementer is given the record of CHANGE-074 instead, computed against the base the run goes by.
+
+### CHANGE-074: The runtime records what became of each test of a reworded or retired criterion
+
+Given work on a plan that rewords or retires criteria, when the runtime verifies it, then the log holds for each such criterion every test of the base that names it with exactly one outcome. It is kept when the same file holds it with the same text under the same groups, and moved when only another test file does. It is altered when it is found in another form that names the criterion, and no longer naming the criterion when it is found in another form that does not. Otherwise it is removed. A test is found in another form when a test of the candidate that equals none of the base has the same name apart from acceptance IDs, or the same text apart from its name, and a test of the candidate stands for at most one of the base. The record says where a test that was found now is, gives the old text of one that is altered, removed or no longer naming the criterion, and lists the tests that name the criterion and stand for none of the base. A file that is listed in place of a test gets its outcome by its path, its content and whether it holds the ID. No worker is asked, and the same commits, policy and plan give the same record.
+
+### CHANGE-075: A rewording that changes the behavior needs a test the base did not have
+
+Given a criterion that the plan rewords with a change of behavior, when every test that names it in the candidate has, apart from its name, the text of a test of the base, then the verification does not hold, and the work goes back to the implementer with the ID and those tests, while failed rounds are left. A test file that stands in place of its tests is enough when it is new or its content was changed. Old tests that were kept beside such a new or altered test do not send the work back. For a rewording that only corrects the text, the work is not sent back because its tests were kept.
+
+### CHANGE-076: A judge is told which tests of a changed criterion were dropped
+
+Given a result in which a test of a reworded or retired criterion was removed or no longer names it, when a judge is asked to accept the result, then the request lists one risk for each such criterion. The risk gives the ID, whether the criterion was reworded or retired, and each such test by its old file and name with what became of it. For each test it also names the other accepted criteria that the test named in the base, saying which of them no test names any more, and the accepted criteria that the test names now.
+
+### CHANGE-077: The reviews and the judge are given what became of the tests, and the plan review holds them to the criteria
+
+Given a plan that rewords or retires criteria, when a review task is given out or a judge is asked to accept the result, then the inputs or the request hold the record of CHANGE-074 for the candidate, compared with the base, also for a review of a correction. The task of the plan review asks it to hold each kept or moved test of a reworded criterion against the new text, and not to give a verdict of shown because such a test passes when the test does not show the new text. It also asks it to report a fault when a test that was removed or no longer names its criterion showed behavior that an accepted criterion still promises and no remaining test shows.
+
+### CHANGE-078: The integration check holds what became of the tests to the repository
+
+Given the log of a change that rewords or retires criteria, when the integration check runs, then it computes from the commits, the policy and the plan which tests of the base name these criteria and what became of each. A log that lacks a test or names another, gives another outcome, place or old text, or went on with work that CHANGE-058 or CHANGE-075 sends back does not let the candidate be integrated. A log that agrees with the repository passes.
