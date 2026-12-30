@@ -15,7 +15,7 @@ Automa has two predecessors: the Go tool [Cliewen](https://github.com/cliewen/cl
 
 **The foundation comes first:** the vision, the strategy, the decisions and the glossary. Flows, code and guides follow from them.
 
-**Automa covers what Cliewen does.** The capabilities that the Go tool gave its projects are listed in [the strategy](../strategy.md#capabilities-to-cover-from-cliewen), and each lands as a step, a check or a record in a flow. Behavior is ported, not code.
+**Automa covers what Cliewen does.** The capabilities that the Go tool gave its projects are listed in [the strategy](../strategy.md#from-cliewen), and each lands as a step, a check or a record in a flow. Behavior is ported, not code.
 
 **Flows decide the shape.** A capability from a predecessor is added where a flow needs it. It is not added because a predecessor had it.
 

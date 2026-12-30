@@ -32,7 +32,7 @@ The predecessor openspec-schemas answered this with one settings file for the pr
 
 **What the settings cannot express is a flow of its own.** A project that needs another order of steps, a new step or another control point writes a flow with its own name and version. A shipped flow is not edited in place.
 
-**A flow that is shared carries its defaults.** Whoever takes it into use sets only what shall differ.
+**A flow that is shared carries its defaults.** Whoever takes it into use sets only what shall differ. The policy file itself is still required: a base without a valid policy is a fault, and no run starts on defaults alone ([DR-0015: A policy is a JSON file read from the base](DR-0015-a-policy-is-a-json-file-read-from-the-base.md)). A default fills in a setting that a valid policy leaves out.
 
 ## Consequences
 

@@ -95,7 +95,7 @@ Two things are left out on purpose: anything that is an OpenSpec schema or depen
 | Observing that something works, accepting it, and authorizing a release as three separate acts | Release flow | Not built |
 | A setting for each check: off, advisory or enforced | The policy of each flow | Partly. A policy names the checks, the reviews, the judges and what counts as a risk. A step cannot be set to advise only |
 
-Its agent trials also left lessons that the flows of Automa respect:
+Its agent trials also left lessons that the flows of Automa are to respect. The first is not met until the controlled faults above are built:
 
 - A passing test can lack the assertion that matters, so a test gets credit only for a fault it was seen to find.
 - A reviewer can be wrong, and a review without findings does not show that a review took place.
