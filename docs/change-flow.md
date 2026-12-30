@@ -200,6 +200,8 @@ The judge's request holds one risk for each reason, with the reason, the number 
 
 The record names the candidate the faults were made in. The log holds it in the event `faults.finished`, the reviews and the judge are given it under `controlledFaults`, and it is carried over with the reviews after [a moved base](#a-moved-base). The integration check computes the tests, the criteria they name and the possible faults from the commits and the policy and holds the record to them, including the two reasons of other criteria and of files that are left out. It runs no test. A change that creates or alters no test makes no checkout. Without the setting the reviews follow the checks, and the request to accept the result says that it was not tried whether the tests can fail.
 
+### What controlled faults do not do
+
 **What is not built:**
 
 - Other languages than JavaScript and TypeScript, JSX, and code that is compiled or bundled into other files before the tests run. Such tests are not decided.

@@ -33,4 +33,4 @@ For the undecided tests that run only files the policy leaves out, a note in pla
 - A surviving test can cost further runs of the shown tests, within the limits of the policy.
 - Only created and altered tests claim a line. When the test that is about a line was left alone, another test can still be sent back for it.
 - A line is the smallest unit. A weak test on a line that a test of another criterion covers is not sent back.
-- A change to a file that is left out, with new or altered tests, always asks a judge.
+- A new or altered test whose only changed code is in files that are left out always asks a judge.
