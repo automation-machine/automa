@@ -2,7 +2,7 @@
 // reviews, and what a judge and the integration check see of it, with
 // simulated workers.
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { flows } from '../src/flows/index.ts';
@@ -313,6 +313,7 @@ test('CHANGE-070: the integration check passes a correction the repository suppo
     ['a verdict that is not kept', correction((recorded) => (recorded.kept = [])), 'the earlier verdicts that are kept are not the ones recorded'],
     ['a base that Git would read as an option', (event) => void ((event.type === 'base.recorded' || event.type === 'work.verified') && (event.base = '--output=forged.txt')), 'the log names the base by something else than the full hash of a commit'],
     ['a candidate that Git would read as an option', (event) => void (event.type === 'work.verified' && (event.candidate = '--output=forged.txt')), 'the log names the candidate by something else than the full hash of a commit'],
+    ['a base given as a list that reads as an option', (event) => void ((event.type === 'base.recorded' || event.type === 'work.verified') && (event.base = ['--output=forged.txt'])), 'the log names the base by something else than the full hash of a commit'],
     ['a candidate named by a branch', (event) => void (event.type === 'work.verified' && (event.candidate = 'main')), 'the log names the candidate by something else than the full hash of a commit'],
     ['no correction', (event) => void (event.type === 'work.verified' && (event.correction = null)), 'no correction is recorded, and a candidate was reviewed before'],
   ];
@@ -320,7 +321,7 @@ test('CHANGE-070: the integration check passes a correction the repository suppo
     const problems = problemsOf(alter).logs[0]?.problems ?? [];
     assert.equal(problems.some((each) => each.endsWith(problem)), true, `${name}: ${problems.join('; ')}`);
   }
-  assert.equal(existsSync(join(scene.repository.directory, 'forged.txt')), false);
+  assert.deepEqual(readdirSync(scene.repository.directory).filter((name) => name.startsWith('forged')), []);
 });
 
 test('CHANGE-070: a log that keeps a verdict on a file that the correction changed is refused', async () => {

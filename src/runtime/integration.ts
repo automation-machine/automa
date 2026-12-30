@@ -132,7 +132,8 @@ function checkLog(
     const unnamed = entries.flatMap((entry) =>
       ['base', 'candidate'].flatMap((key) => {
         const name = entry.event[key];
-        return typeof name === 'string' && !COMMIT_HASH.test(name) ? [`Entry ${entry.seq}: the log names the ${key} by something else than the full hash of a commit`] : [];
+        // Only a field that is absent, or null as a moved base records for a candidate, names nothing.
+        return name !== undefined && name !== null && !(typeof name === 'string' && COMMIT_HASH.test(name)) ? [`Entry ${entry.seq}: the log names the ${key} by something else than the full hash of a commit`] : [];
       }),
     );
     if (unnamed.length > 0) return { problems: [...check.problems, ...unnamed], binding: check.binding };

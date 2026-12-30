@@ -42,7 +42,7 @@ The check computes from the repository what an updated candidate holds: it has t
 
 ### A change that was corrected after a review
 
-When a candidate was reviewed and corrected, the change flow [reviews the correction](change-flow.md#a-review-of-a-correction) and keeps earlier verdicts whose files did not change. The check computes the same from the repository: which candidate was reviewed last, which files differ between it and the corrected one, and which verdicts of shown may be kept. It refuses a log that names another candidate or other files, or that keeps a verdict the repository does not support. 
+When a candidate was reviewed and corrected, the change flow [reviews the correction](change-flow.md#a-review-of-a-correction) and keeps earlier verdicts whose files did not change. The check computes the same from the repository: which candidate was reviewed last, which files differ between it and the corrected one, and which verdicts of shown may be kept. It refuses a log that names another candidate or other files, or that keeps a verdict the repository does not support.
 
 ### A log that names something else than a commit
 
