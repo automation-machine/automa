@@ -127,8 +127,8 @@ function refusedBy(kept: string[]): (file: string) => boolean {
 /**
  * Removes the files a worker named, with the directories they leave empty. Every name is checked before anything is
  * removed. A name counts only when it is exactly the path of a regular file as the directory lists it, so no name
- * leads out of the directory or through a link. A file of the start commit that is already gone counts as removed:
- * an attempt can have been interrupted just after the runtime removed it.
+ * leads out of the directory or through a link. A file of the start commit that is already gone, with nothing else
+ * at its path, counts as removed: an attempt can have been interrupted just after the runtime removed it.
  */
 function removeNamed(repository: string, start: string, directory: string, names: string[], held: Map<string, string>, mayNot: (file: string) => boolean): void {
   if (names.length === 0) return;
@@ -145,7 +145,8 @@ function removeNamed(repository: string, start: string, directory: string, names
     else if (way.some((path) => found.repositories.has(path) || held.get(path) === GITLINK)) barred.push(`${name} (a repository inside the repository, or a path into one)`);
     else if (mayNot(name)) refused.push(name);
     else if (found.files.has(name)) there.push(name);
-    else if (!committed.has(name)) unknown.push(name);
+    // A file of the start commit is gone only when nothing else has taken its path, such as a directory.
+    else if (!committed.has(name) || found.directories.has(name) || found.others.has(name)) unknown.push(name);
   }
   const wrong = [
     ...(barred.length > 0 ? [`The worker named to be removed what a worker may not remove: ${barred.sort().join(', ')}`] : []),
@@ -380,7 +381,7 @@ function prepare(repository: string, start: string, place: string | null, root: 
   return unfinished;
 }
 
-type Contents = { files: Set<string>; links: Set<string>; directories: Set<string>; repositories: Set<string> };
+type Contents = { files: Set<string>; links: Set<string>; directories: Set<string>; repositories: Set<string>; others: Set<string> };
 
 /** Says whether a name is the one that makes a directory a repository. Git reads it in any capitals. */
 const isGit = (name: string): boolean => name.toLowerCase() === '.git';
@@ -389,7 +390,7 @@ const isGit = (name: string): boolean => name.toLowerCase() === '.git';
  * What a directory holds, by path from it. A link is named and never followed. A directory with a `.git` in it is a
  * repository, whatever that is and leads to. In the directory itself, the `.git` alone is named as the repository.
  */
-function contentsOf(directory: string, prefix = '', found: Contents = { files: new Set(), links: new Set(), directories: new Set(), repositories: new Set() }): Contents {
+function contentsOf(directory: string, prefix = '', found: Contents = { files: new Set(), links: new Set(), directories: new Set(), repositories: new Set(), others: new Set() }): Contents {
   // What was a directory when the one above it was read may be a link by now.
   const entries = readInside(directory, prefix, () => readdirSync(join(directory, prefix), { withFileTypes: true }));
   if (prefix !== '') {
@@ -405,6 +406,7 @@ function contentsOf(directory: string, prefix = '', found: Contents = { files: n
     else if (entry.isSymbolicLink()) found.links.add(path);
     else if (entry.isFile()) found.files.add(path);
     else if (entry.isDirectory()) contentsOf(directory, path, found);
+    else found.others.add(path);
   }
   return found;
 }

@@ -329,7 +329,7 @@ When the worker is done, the runtime checks every name before it removes anythin
 | Named | What follows |
 |---|---|
 | Exactly the path of a regular file in the worker's directory, one the worker added itself among them, also in an earlier attempt | It is removed |
-| A file of the start commit that is already gone from the directory | It counts as removed: an attempt can have been interrupted just after the runtime removed it |
+| A file of the start commit that is already gone from the directory, with nothing else at its path | It counts as removed: an attempt can have been interrupted just after the runtime removed it |
 | Anything else: a file that is not there, a directory, a path that leads out, a name in other capitals | The task fails with all such names, and the next attempt is told |
 | A file the worker may not change, a log, a link, an inner repository or a path through one | Refused like any other change to it. No link is followed |
 

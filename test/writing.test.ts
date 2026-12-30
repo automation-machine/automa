@@ -205,6 +205,16 @@ test('WRITE-019: a file of the start commit that is already gone counts as remov
   assert.deepEqual((await again(removing(['check.mjs', 'check.mjs']), task)).files, ['check.mjs']);
 });
 
+test('WRITE-019: a file of the start commit that was removed and has made way for a directory fails the task when it is named', async () => {
+  const { from, perform, branch } = setting();
+  const task = ofRun(taskFor(from));
+  interrupted(perform, task, ({ directory }) => rmSync(join(directory, 'check.mjs')));
+  const harness = removing(['check.mjs'], ({ directory }) => put(directory, 'check.mjs/inside.txt', 'inside\n'));
+
+  await assert.rejects(perform(harness, task), /not a file in its directory: "check\.mjs"/);
+  assert.equal(branch(), null);
+});
+
 test('WRITE-019: a file the worker added, also in an earlier attempt, can be named and is not part of the result, and directories left empty go with it', async () => {
   const { from, perform, repository } = setting();
   const task = ofRun(taskFor(from));
