@@ -242,6 +242,9 @@ Commit .automa/runs/4c1f0a52-....jsonl so the decision is kept with the reposito
 - **A decision covers what the judge was given and what repeats it.** A later item that only repeats what was decided is counted, and nobody is asked again. When an item joins a decided group with one that no judge has seen, the whole group is open again, so a worker that names two items cannot close one unseen. The same holds when an item joins two groups that were each decided on their own, also when both were dropped: neither answer covers the whole group, so it is open again.
 - **Two branches can decide the same group each.** When they are merged, the earliest take up or drop that covers the whole group counts, and the list of what was decided shows one that went the other way. A log that cannot be read may hide a decision, so the request lists it as a risk.
 - **Taking up changes nothing by itself.** Doing the work is a change of its own, which a person starts.
+- **A decision cannot be changed.** An item that was decided by mistake is put in again without naming the old one.
+
+The exit code of `answer` is 0 for take up and 1 for drop and put off.
 
 ### A change for an item
 
@@ -262,9 +265,6 @@ Without `--request`, the text of the named item is the request. The run records 
 - Linking changes that were started without an item.
 - Seeing an item, a decision or a run whose log is only on another branch.
 - The integration check does not hold the recorded items to the logs they came from, because those logs need not be in the candidate.
-- **A decision cannot be changed.** An item that was decided by mistake is put in again without naming the old one.
-
-The exit code of `answer` is 0 for take up and 1 for drop and put off.
 
 ## Suggestions
 
