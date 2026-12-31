@@ -371,6 +371,22 @@ test('MILESTONE-007: a group joined from two of which one was placed before the 
   assert.deepEqual(orderIn(directory), { first: [a, c], second: [] });
 });
 
+test('MILESTONE-006: a place before an item is before it also when the clock was set back after the item was put in', async () => {
+  const { directory } = project();
+  const a = await taken(directory, 'A.');
+  const b = await taken(directory, 'B.');
+  await placed(directory, b, 'first');
+  // The log that put b in says a later time than every answer that follows.
+  const runs = join(directory, '.automa', 'runs');
+  const file = logsIn(directory).find((each) => each.startsWith(b.slice(0, 8))) ?? '';
+  const ahead = readFileSync(join(runs, file), 'utf8').replace(/"at":"\d{4}/g, '"at":"2999');
+  writeFileSync(join(runs, file), ahead);
+
+  await placed(directory, a, 'first', b);
+
+  assert.deepEqual(orderIn(directory), { first: [a, b], second: [] });
+});
+
 test('MILESTONE-007: a group that was taken out of its milestone does not take the place from the one it is joined with', async () => {
   const { directory } = project();
   const a = await taken(directory, 'A.');

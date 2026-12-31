@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { DECISION_ANSWERED } from '../kernel/decision.ts';
 import type { Performer } from '../kernel/runner.ts';
 import { oneLine } from '../render.ts';
-import { described, groupsFrom, itemRead, joined, logsIn, notTakenUp } from './inbox.ts';
+import { described, groupsFrom, itemRead, logsIn, notTakenUp } from './inbox.ts';
 import type { Group, Logs, StartedChange } from './inbox.ts';
 
 /** The document in which the owner states the milestones. */
@@ -100,11 +100,11 @@ export function statedIn({ text, goals }: MilestonesSource): Stated {
 const readPlaceRun = z.object({
   members: z.array(z.object({ item: z.string() })),
   milestone: z.object({ name: z.string() }).nullable(),
-  before: z.string().nullable(),
+  beforeMembers: z.array(z.string()),
 });
 
 /** A run that asked a judge about a place. `choice` is null while nobody answered. */
-type Asked = { run: string; asked: string; at: string; given: string[]; milestone: string | null; before: string | null; choice: string | null; waits: boolean };
+type Asked = { run: string; at: string; given: string[]; milestone: string | null; before: string[]; choice: string | null; waits: boolean };
 
 function askedIn({ logs }: Logs): Asked[] {
   return logs.flatMap(({ run, entries }) => {
@@ -112,16 +112,15 @@ function askedIn({ logs }: Logs): Asked[] {
     if (first?.event.flow !== PLACE_FLOW) return [];
     const read = readPlaceRun.safeParse(entries.find((entry) => entry.event.type === 'place.read')?.event);
     if (!read.success) return [];
-    const { members, milestone, before } = read.data;
+    const { members, milestone, beforeMembers } = read.data;
     const answer = entries.find((entry) => entry.event.type === DECISION_ANSWERED);
     return [
       {
         run,
-        asked: first.at,
         at: answer?.at ?? first.at,
         given: members.map(({ item }) => item),
         milestone: milestone?.name ?? null,
-        before,
+        before: beforeMembers,
         choice: answer === undefined ? null : String(answer.event.option),
         waits: answer === undefined && first.event.version === PLACE_VERSION,
       },
@@ -142,25 +141,18 @@ function holder(groups: Group[]): (item: string) => string | undefined {
 type Placed = { given: string[]; milestone: string; at: string };
 
 /**
- * Applies the recorded answers from the earliest to the latest, each to the group as the judge was given it, also when
- * it has joined another one since. A group that was joined from several that were placed has the place decided last.
+ * Applies the recorded answers from the earliest to the latest, each to the groups as the judge was given them, also
+ * when one has joined another since. A group that was joined from several that were placed has the place decided last.
  */
 function orderOf(groups: Group[], asked: Asked[]): Order {
-  const items = groups.flatMap(({ members }) => members);
-  /** The names of the items that were in one group with an item at a time. */
-  const groupAt = (item: string, time: string): string[] =>
-    joined(items.filter(({ at }) => at <= time))
-      .map((members) => members.map(({ id }) => id))
-      .find((names) => names.includes(item)) ?? [];
   const places = new Map<string, Placed[]>();
   const answered = asked.filter(({ choice }) => choice === 'place').sort((one, other) => one.at.localeCompare(other.at) || one.run.localeCompare(other.run));
-  for (const { asked: askedAt, at, given, milestone, before } of answered) {
+  for (const { at, given, milestone, before } of answered) {
     for (const [name, list] of places) places.set(name, list.filter((place) => !place.given.some((item) => given.includes(item))));
     if (milestone === null) continue;
     const list = places.get(milestone) ?? [];
-    const named = before === null ? [] : groupAt(before, askedAt);
     // Of several places the named group then had, it stood at the one decided last.
-    const [target] = list.filter((place) => place.given.some((item) => named.includes(item))).sort((one, other) => other.at.localeCompare(one.at));
+    const [target] = list.filter((place) => place.given.some((item) => before.includes(item))).sort((one, other) => other.at.localeCompare(one.at));
     list.splice(target === undefined ? list.length : list.indexOf(target), 0, { given, milestone, at });
     places.set(milestone, list);
   }
@@ -279,6 +271,8 @@ export const placeRead = z.strictObject({
   milestone: z.strictObject({ name: z.string(), title: z.string(), outcome: z.string(), goal: z.strictObject({ id: z.string(), title: z.string(), text: z.string() }) }).nullable(),
   /** The item to stand before, or null to stand last. */
   before: z.string().nullable(),
+  /** The names of the items that the group of that item held when the judge was asked. */
+  beforeMembers: z.array(z.string()),
   /** The groups of the proposed milestone in the order they would get. */
   order: z.array(listed),
   /** The logs that could not be read. */
@@ -321,12 +315,14 @@ export function readPlace(repository: string, sourceAt: (commit: string) => Mile
     if (milestone === undefined) return unavailable(`The base has no milestone named "${oneLine(name ?? '')}".`);
     if (milestone === null && !current) return unavailable('It is in no milestone, so it cannot be taken out of one.');
     let order: z.infer<typeof listed>[] = [];
+    let beforeMembers: string[] = [];
     if (milestone !== null) {
       const stands = before === null ? undefined : groupOf(before);
       if (before !== null) {
         if (stands === found.id) return unavailable(`"${oneLine(before)}", which it is to stand before, belongs to the same group.`);
         if (stands === undefined || !listOf(milestone.name).includes(stands)) return unavailable(`"${oneLine(before)}" is not in the milestone "${milestone.name}".`);
       }
+      beforeMembers = groups.find(({ id }) => id === stands)?.members.map(({ id }) => id) ?? [];
       order = inserted(listOf(milestone.name), found.id, stands).flatMap((id) => {
         const group = groups.find((each) => each.id === id);
         return group === undefined ? [] : [{ item: id, kind: group.members[0].kind, text: group.members[0].text }];
@@ -344,6 +340,7 @@ export function readPlace(repository: string, sourceAt: (commit: string) => Mile
       changes: found.changes.map(({ run, standing, why }) => ({ run: oneLine(run), standing, why })),
       milestone,
       before,
+      beforeMembers,
       order,
       unread: logs.unread.map(oneLine),
     };

@@ -272,7 +272,7 @@ function placeOf({ id }: Item): number {
 }
 
 /** Puts the items that repeat each other in one group. One that repeats items of two groups joins them. */
-export function joined(items: Item[]): [Item, ...Item[]][] {
+function joined(items: Item[]): [Item, ...Item[]][] {
   const groupOf = new Map(items.map((item) => [item.id, item.id]));
   const top = (id: string): string => {
     let at = id;
