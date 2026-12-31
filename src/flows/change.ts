@@ -21,7 +21,7 @@ import { changesOf, droppedRisks } from '../runtime/changed-tests.ts';
 import type { NamingTests, TestRecord } from '../runtime/changed-tests.ts';
 import { CHANGE_VERSION, itemsRead, itemsUnavailable, takenEffect } from '../runtime/inbox.ts';
 import { checksEffect, checksFinished, fullOutputs, hasFailed, reportingCheck, withoutOutputs } from '../runtime/checks.ts';
-import { faultsEffect, faultsFinished, faultsSetting, lineBelongs, REASONS } from '../runtime/mutation.ts';
+import { changedCriteria, faultsEffect, faultsFinished, faultsSetting, lineBelongs, REASONS } from '../runtime/mutation.ts';
 import type { TriedTest } from '../runtime/mutation.ts';
 import { notShown } from '../runtime/report.ts';
 import { suggestions } from '../runtime/suggestions.ts';
@@ -1233,6 +1233,7 @@ const machine = setup({
           candidate: context.verified?.candidate ?? '',
           tests: context.policy.tests,
           testBasis: context.policy.testBasis,
+          changed: changedCriteria(context.plan),
           setting: context.policy.faults!,
           report: context.policy.checks.find(({ report }) => report !== undefined)!.report!,
         }),

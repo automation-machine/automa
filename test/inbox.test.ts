@@ -270,7 +270,7 @@ test('INBOX-005: a run of the change flow below version 17 gives no remark and n
   await accept(made);
   assert.equal(openIn(made.repository.directory).length, 2);
 
-  writeFileSync(made.file, readFileSync(made.file, 'utf8').replace('"flow":"change","version":"19"', '"flow":"change","version":"16"'));
+  writeFileSync(made.file, readFileSync(made.file, 'utf8').replace(/"flow":"change","version":"\d+"/, '"flow":"change","version":"16"'));
 
   assert.deepEqual(openIn(made.repository.directory), []);
 });

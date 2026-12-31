@@ -2,13 +2,15 @@
 // the behavior is wrong. The runtime finds those tests in the two commits, puts
 // one small fault at a time into the code the change touched, in a checkout of
 // its own, and records which fault made which test fail on an assertion. A test
-// that survives is held only to the lines that belong to what it is about. No
+// that survives is held only to the lines that belong to what it is about, and
+// one the base had is not held when the plan leaves its criteria alone. No
 // agent takes part, and no other test is run. docs/change-flow.md gives the
 // design.
 import { lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
 import { limitAwake } from '../kernel/limit.ts';
 import type { Performer } from '../kernel/runner.ts';
@@ -52,6 +54,8 @@ export type PossibleFault = RecordedFault & { start: number; end: number; replac
 const ENDED = ['assertion', 'passed', 'error', 'timeout', 'no-report', 'no-result'] as const;
 
 export const REASONS = {
+  'unchanged-criteria':
+    'every fault it exercises was tried, at least one left it passing and none showed it, and it stands for a test of the base and names only criteria whose behavior the plan leaves alone',
   'other-criteria': 'every fault that left it passing is on a line that belongs only to other criteria',
   'files-left-out': 'the only changed code it exercises that has a place for a fault is in files the policy does not allow faults in',
   'no-fault': 'it exercises no place that can be given a fault in any file',
@@ -94,6 +98,8 @@ const Params = z.strictObject({
   candidate: z.string().min(1),
   tests: z.array(z.string()),
   testBasis: z.array(z.string()),
+  /** The criteria the plan adds, and those it rewords with a change of behavior. */
+  changed: z.array(z.string()),
   setting: faultsSetting,
   report,
 });
@@ -129,16 +135,56 @@ function testsIn(repository: string, files: Map<string, string>, patterns: strin
     });
 }
 
-export type CreatedTest = { file: string; line: number; names: string[]; computed: boolean };
+export type CreatedTest = {
+  file: string;
+  line: number;
+  names: string[];
+  computed: boolean;
+  /** Whether it stands for a test of the base: one with the same names that no test of the candidate equals. */
+  stands: boolean;
+};
 
 /** The tests of the candidate for which no test file of the base holds a test with the same text under the same groups. */
 export function createdTests(repository: string, base: string, candidate: string, patterns: string[]): CreatedTest[] {
   const identity = (test: { names: string[]; text: string }) => JSON.stringify([test.names.slice(0, -1), test.text]);
-  const known = new Set(testsIn(repository, regularFiles(repository, base), patterns).map(identity));
-  return testsIn(repository, regularFiles(repository, candidate), patterns)
+  const before = testsIn(repository, regularFiles(repository, base), patterns);
+  const after = testsIn(repository, regularFiles(repository, candidate), patterns);
+  const known = new Set(before.map(identity));
+  const present = new Set(after.map(identity));
+  const created = after
     .filter((test) => !known.has(identity(test)))
-    .map(({ file, line, names, computed }) => ({ file, line, names, computed }))
     .sort((one, other) => (one.file < other.file ? -1 : one.file > other.file ? 1 : one.line - other.line));
+
+  // At most one test stands for each test of the base, and one in the same file is taken before one elsewhere.
+  const gone = before.filter((test) => !present.has(identity(test)));
+  const standing = new Set<(typeof created)[number]>();
+  const pair = (sameFile: boolean) => {
+    for (let index = gone.length - 1; index >= 0; index -= 1) {
+      const old = gone[index]!;
+      const now = created.find((each) => !standing.has(each) && (!sameFile || each.file === old.file) && isDeepStrictEqual(each.names, old.names));
+      if (now === undefined) continue;
+      standing.add(now);
+      gone.splice(index, 1);
+    }
+  };
+  pair(true);
+  pair(false);
+  return created.map((test) => ({ file: test.file, line: test.line, names: test.names, computed: test.computed, stands: standing.has(test) }));
+}
+
+/** The criteria a plan adds, and those it rewords with a change of behavior. The plan can come from a log, so it is read as data. */
+export function changedCriteria(plan: object | null): string[] {
+  const list = (value: unknown): any[] => (Array.isArray(value) ? value : []);
+  const { criteria, rewords } = (plan ?? {}) as { criteria?: unknown; rewords?: unknown };
+  return [...list(criteria), ...list(rewords).filter((each) => each?.behavior === 'changes')].map((each) => String(each?.id));
+}
+
+/**
+ * Whether no changed line belongs to a test, whatever the runs record: it stands for a test of the base and names
+ * accepted criteria, none of which the plan adds or changes.
+ */
+export function leftAlone({ stands }: { stands: boolean }, criteria: readonly string[], changed: readonly string[]): boolean {
+  return stands && criteria.length > 0 && !criteria.some((id) => changed.includes(id));
 }
 
 /** The lines of a file of the candidate that the change added or altered, or null when all of them are new. */
@@ -233,9 +279,9 @@ const foundOn = (test: Judged, { file, line }: { file: string; line: number }) =
 const sharesCriterion = (one: Judged, other: Judged) => one.criteria.some((id) => other.criteria.includes(id));
 
 /**
- * Whether a changed line belongs to a test, from the recorded results alone. It does not only when a test of another
- * criterion found a fault on it, and no test that found one there names a criterion of this test. To a test that names
- * no accepted criterion every line belongs.
+ * Whether a changed line belongs to a test that is not left alone (`leftAlone`), from the recorded results. It does not
+ * only when a test of another criterion found a fault on it, and no test that found one there names a criterion of this
+ * test. To a test that names no accepted criterion every line belongs.
  */
 export function lineBelongs(test: Judged, place: { file: string; line: number }, tests: readonly Judged[]): boolean {
   if (test.criteria.length === 0) return true;
@@ -370,7 +416,7 @@ function putBack(directory: string, file: string, content: Buffer): boolean {
 
 export function tryFaults(repository: string): Performer {
   return async (params) => {
-    const { base, candidate, tests, testBasis, setting, report: form } = Params.parse(params);
+    const { base, candidate, tests, testBasis, changed, setting, report: form } = Params.parse(params);
     const created = createdTests(repository, base, candidate, tests);
     const criteriaNamed = criteriaNamedIn(repository, candidate);
     const record = (test: CreatedTest, outcome: TriedTest['outcome'], reason?: Reason, faults: TriedTest['faults'] = []): TriedTest => ({
@@ -463,7 +509,10 @@ export function tryFaults(repository: string): Performer {
           if (run.ended === 'assertion') return ends(record(test, 'shown', undefined, made));
         }
         if (made.length < faults.length) return ends(record(test, 'not decided', 'limit', made));
-        return ends(made.some(({ ended }) => ended === 'passed') ? record(test, 'survived', undefined, made) : record(test, 'not decided', 'no-verdict', made));
+        if (!made.some(({ ended }) => ended === 'passed')) return ends(record(test, 'not decided', 'no-verdict', made));
+        // It is not held to any line, so no further run is made to settle whom its lines belong to.
+        const excused = leftAlone(test, criteriaNamed(test.names.join(' > ')), changed);
+        return ends(excused ?record(test, 'not decided', 'unchanged-criteria', made) : record(test, 'survived', undefined, made));
       };
 
       const tried: Tried[] = [];

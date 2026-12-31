@@ -101,8 +101,8 @@ function commits(base: Record<string, string>, candidate: Record<string, string>
 }
 
 /** Takes the step itself on two commits. */
-async function tried({ repository, base, candidate }: ReturnType<typeof commits>, setting: Record<string, unknown> = {}) {
-  const params = { base, candidate, tests: ['test/**'], testBasis: [], setting: { ...SETTING, ...setting }, report: REPORT };
+async function tried({ repository, base, candidate }: ReturnType<typeof commits>, setting: Record<string, unknown> = {}, changed: string[] = []) {
+  const params = { base, candidate, tests: ['test/**'], testBasis: [], changed, setting: { ...SETTING, ...setting }, report: REPORT };
   const event = (await tryFaults(repository.directory)(params, {} as never)) as any;
   return event.tests as any[];
 }
@@ -603,7 +603,7 @@ test('MUTATION-005: the faults that left a test passing are also tried on the sh
   assert.deepEqual(verdictOf(limited[survivor]), ['not decided', 'limit']);
 });
 
-test('MUTATION-013: a line is not about a test only when a test of another criterion found a fault on it and none of its own did', async () => {
+test('MUTATION-013: a line is not about a new test only when a test of another criterion found a fault on it and none of its own did', async () => {
   const other = ['not decided', 'other-criteria'];
   const survived = ['survived', undefined];
 
@@ -631,6 +631,154 @@ test('MUTATION-013: a line is not about a test only when a test of another crite
   const unclaimed = await aboutOf([runsOnly, calls('EXPORT-003: calls')]);
   assert.deepEqual(verdictOf(unclaimed['EXPORT-003: calls']), survived);
   assert.deepEqual(runsOf(unclaimed['EXPORT-002: shown']), [[2, 'assertion'], [5, 'passed'], [5, 'passed']]);
+});
+
+/** The candidate alters a test file of the base, and adds the code its tests run. */
+const alteredFrom = (before: string[], after: string[]) =>
+  commits(
+    { 'docs/specs/export.md': SPEC, 'test/a.test.mjs': testFile(before.join('\n'), 'isEmpty, label') },
+    { 'export.mjs': LABELLED, 'test/a.test.mjs': testFile(after.join('\n'), 'isEmpty, label') },
+  );
+
+/** A test of the base that the change alters without changing what it does: only a number in it follows. */
+const numbered = (name: string, number: number) => `test('${name}', () => { label([${number}]); });`;
+
+test('MUTATION-013: no line is about a test that stands for one of the base and names only criteria the plan leaves alone', async () => {
+  const name = 'EXPORT-003: calls';
+  const made = alteredFrom([numbered(name, 1)], [FIRST, numbered(name, 2)]);
+
+  const found = byName(await tried(made, {}, ['EXPORT-002']));
+  assert.deepEqual(verdictOf(found[name]), ['not decided', 'unchanged-criteria']);
+  assert.deepEqual(runsOf(found[name]), [[5, 'passed'], [5, 'passed']]);
+  // No further run is made to settle whom the line belongs to.
+  assert.deepEqual(runsOf(found['EXPORT-002: shown']), [[2, 'assertion']]);
+
+  // A criterion the plan adds or changes holds the test, also beside one it leaves alone.
+  assert.deepEqual(verdictOf((await tried(alteredFrom([numbered(name, 1)], [numbered(name, 2)]), {}, ['EXPORT-003']))[0]), ['survived', undefined]);
+  const two = 'EXPORT-002 EXPORT-003: calls';
+  assert.deepEqual(verdictOf((await tried(alteredFrom([numbered(two, 1)], [numbered(two, 2)]), {}, ['EXPORT-002']))[0]), ['survived', undefined]);
+  // So is a test that names no accepted criterion.
+  for (const none of ['calls', 'EXPORT-004: calls']) {
+    assert.deepEqual(verdictOf((await tried(alteredFrom([numbered(none, 1)], [numbered(none, 2)])))[0]), ['survived', undefined], none);
+  }
+  // A new test that asserts nothing gains nothing by naming an old criterion.
+  const [added] = await tried(alteredFrom([numbered(name, 1)], [numbered(name, 1), numbered('EXPORT-003: new', 2)]));
+  assert.deepEqual([added.name, ...verdictOf(added)], ['EXPORT-003: new', 'survived', undefined]);
+  // Nor does a copy beside a test that was left unchanged.
+  const unchanged = `test('${name}', () => { assert.ok(true); });`;
+  const copies = await tried(alteredFrom([unchanged], [unchanged, numbered(name, 2)]));
+  assert.deepEqual(copies.map(verdictOf), [['survived', undefined]]);
+  // At most one test stands for each test of the base.
+  const twice = await tried(alteredFrom([numbered(name, 1)], [numbered(name, 2), numbered(name, 3)]));
+  assert.deepEqual(twice.map(verdictOf), [['not decided', 'unchanged-criteria'], ['survived', undefined]]);
+});
+
+test('MUTATION-013: a test stands for a test of the base with the same names, wherever it is now, and one in its file first', () => {
+  const head = "import { describe, test } from 'node:test';\n";
+  const made = commits(
+    {
+      'test/a.test.mjs': `${head}test('moved', () => { 1; });\ndescribe('group', () => { test('regrouped', () => { 1; }); });\ntest('both', () => { 1; });\ntest('renamed', () => { 1; });\n`,
+    },
+    {
+      'test/a.test.mjs': `${head}test('regrouped', () => { 2; });\ntest('both', () => { 2; });\ntest('renamed again', () => { 1; });\n`,
+      'test/0.test.mjs': `${head}test('both', () => { 3; });\ntest('moved', () => { 2; });\n`,
+    },
+  );
+
+  const found = createdTests(made.repository.directory, made.base, made.candidate, ['test/**']).map(({ file, names, stands }) => [file, names.join(' > '), stands]);
+
+  assert.deepEqual(found, [
+    ['test/0.test.mjs', 'both', false],
+    ['test/0.test.mjs', 'moved', true],
+    ['test/a.test.mjs', 'regrouped', false],
+    ['test/a.test.mjs', 'both', true],
+    ['test/a.test.mjs', 'renamed again', false],
+  ]);
+});
+
+/**
+ * Work that also alters the test the base had, which then runs new code and asserts nothing about it. No other test
+ * runs that code, so no test claims its line.
+ */
+const alters: Edit = (put) => {
+  workOf(STRONG, LABELLED)(put, '', {} as never);
+  put('test/export.test.mjs', "import { test } from 'node:test';\nimport { label } from '../export.mjs';\ntest('EXPORT-001: every invoice', () => { label([]); });\n");
+};
+
+/** A plan that also rewords the criterion the test of the base names. */
+const rewording = (behavior: 'changes' | 'text only') =>
+  plan({ rewords: [{ id: 'EXPORT-001', title: 'Every invoice of the month is in the file', text: 'Every invoice of the month is a line of the file.', behavior, reason: 'It was unclear.' }] });
+
+test('MUTATION-013: the change flow holds an altered test of the base to its lines only when the plan changes a criterion it names', async () => {
+  for (const [behavior, expected] of [['changes', ['survived', undefined]], ['text only', ['not decided', 'unchanged-criteria']]] as const) {
+    const made = scene({ checkRounds: 1 });
+    await made.steps({ planner: [rewording(behavior)] });
+    answerDecision(made.run, ada('approve'));
+
+    await made.steps({ implementer: [alters], reviewer: [fine] });
+
+    const old = faultEvents(made)[0].tests.find((each: any) => each.file === 'test/export.test.mjs');
+    assert.deepEqual(verdictOf(old), expected, behavior);
+  }
+});
+
+test('MUTATION-008: an emptied test of the base whose criteria the plan leaves alone is a risk by name, and the work is not sent back', async () => {
+  const made = scene();
+  await approved(made);
+
+  await made.steps({ implementer: [alters], reviewer: [fine] });
+
+  assert.equal(made.run.snapshot().value, 'accepting');
+  assert.equal(implementerTasks(made).length, 1);
+  const risks = pendingDecision(made.run)?.risks ?? [];
+  assert.equal(
+    risks[0],
+    'It is not shown that 1 test can fail. For each, every fault it exercises was tried, at least one left it passing and none showed it, and it stands for a test of the base and names only criteria whose behavior the plan leaves alone. The test: "EXPORT-001: every invoice" in test/export.test.mjs.',
+  );
+  assert.match(String(risks[1]), /alters or removes tests the base already had/);
+  assert.equal(risks.length, 2);
+});
+
+test('MUTATION-012: the integration check computes from the commits and the plan which tests may be left alone', async () => {
+  const run = async (proposed: ReturnType<typeof plan>) => {
+    const made = scene({ checkRounds: 1 });
+    await made.steps({ planner: [proposed] });
+    answerDecision(made.run, ada('approve'));
+    await made.steps({ implementer: [alters], reviewer: [fine] });
+    answerDecision(made.run, ada('accept'));
+    await made.steps();
+    assert.equal(made.run.snapshot().value, 'integrated');
+    const log = readFileSync(made.file, 'utf8');
+    const checked = (text: string) => {
+      writeFileSync(made.file, text);
+      made.repository.git('add', '--force', '.automa/runs');
+      made.repository.git('commit', '--quiet', '--allow-empty', '--message', 'Keep the log');
+      return checkIntegration({ repository: made.repository.directory, flows, candidate: 'main', base: made.base });
+    };
+    assert.deepEqual(checked(log).problems, []);
+    /** Whether the check refuses a log that says the plan leaves the test alone. */
+    return (name: string) => {
+      const forged = log
+        .trimEnd()
+        .split('\n')
+        .map((line) => {
+          const entry = JSON.parse(line);
+          if (entry.event.type === 'faults.finished') Object.assign(entry.event.tests.find((each: any) => each.name === name), { outcome: 'not decided', reason: 'unchanged-criteria' });
+          return JSON.stringify(entry);
+        })
+        .join('\n') + '\n';
+      const problem = `the record says "${name}" stands for a test of the base and names only criteria the plan leaves alone, which the commits and the plan do not give`;
+      return (checked(forged).logs[0]?.problems ?? []).some((each) => each.endsWith(problem));
+    };
+  };
+
+  const added = await run(plan());
+  // A new test stands for none of the base.
+  assert.equal(added('EXPORT-002: an empty month is empty'), true);
+  assert.equal(added('EXPORT-001: every invoice'), false);
+  // A test of a criterion whose behavior the plan changes is held.
+  const reworded = await run(rewording('changes'));
+  assert.equal(reworded('EXPORT-001: every invoice'), true);
 });
 
 test('MUTATION-007: a limit on a test of the same criterion leaves a survivor undecided only when another criterion found a fault on the line', async () => {
