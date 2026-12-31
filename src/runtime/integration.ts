@@ -265,6 +265,8 @@ function verifyFaults(repository: string, record: FlowEvent | null, run: { polic
           problems.push(`the record says ${name} survived only on lines of other criteria, which its results do not give`);
         }
       } else if (test?.reason === 'unchanged-criteria') {
+        // The reason says of the runs that a fault left the test passing and none showed it.
+        if (!leftPassing) problems.push(`the record says ${name} was left alone after a fault left it passing, which its results do not give`);
         const stands = standing.has(key(test.file, test.line, test.name));
         if (!leftAlone({ stands }, each.criteria, changed)) {
           problems.push(`the record says ${name} stands for a test of the base and names only criteria the plan leaves alone, which the commits and the plan do not give`);

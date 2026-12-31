@@ -756,29 +756,48 @@ test('MUTATION-012: the integration check computes from the commits and the plan
       return checkIntegration({ repository: made.repository.directory, flows, candidate: 'main', base: made.base });
     };
     assert.deepEqual(checked(log).problems, []);
-    /** Whether the check refuses a log that says the plan leaves the test alone. */
-    return (name: string) => {
+    /** The problems the check has with a log that says the test was left alone, with its record changed by `change`. */
+    return (name: string, change: (test: any) => object = () => ({})) => {
       const forged = log
         .trimEnd()
         .split('\n')
         .map((line) => {
           const entry = JSON.parse(line);
-          if (entry.event.type === 'faults.finished') Object.assign(entry.event.tests.find((each: any) => each.name === name), { outcome: 'not decided', reason: 'unchanged-criteria' });
+          if (entry.event.type === 'faults.finished') {
+            const test = entry.event.tests.find((each: any) => each.name === name);
+            Object.assign(test, { outcome: 'not decided', reason: 'unchanged-criteria' });
+            Object.assign(test, change(test));
+          }
           return JSON.stringify(entry);
         })
         .join('\n') + '\n';
-      const problem = `the record says "${name}" stands for a test of the base and names only criteria the plan leaves alone, which the commits and the plan do not give`;
-      return (checked(forged).logs[0]?.problems ?? []).some((each) => each.endsWith(problem));
+      return (checked(forged).logs[0]?.problems ?? []).join('\n');
     };
   };
+  const notAlone = (name: string) => `the record says "${name}" stands for a test of the base and names only criteria the plan leaves alone, which the commits and the plan do not give`;
+  const old = 'EXPORT-001: every invoice';
 
   const added = await run(plan());
   // A new test stands for none of the base.
-  assert.equal(added('EXPORT-002: an empty month is empty'), true);
-  assert.equal(added('EXPORT-001: every invoice'), false);
+  const fresh = 'EXPORT-002: an empty month is empty';
+  assert.ok(added(fresh).includes(notAlone(fresh)));
+  assert.ok(!added(old).includes(notAlone(old)));
+  // Nor can the reason be given to results other than a fault that left the test passing and none that showed it.
+  const unfounded = `the record says "${old}" was left alone after a fault left it passing, which its results do not give`;
+  assert.ok(!added(old).includes(unfounded));
+  const ending = (ended: string) => (test: any) => ({ faults: test.faults.map((fault: any) => ({ ...fault, ended })) });
+  for (const change of [
+    () => ({ outcome: 'shown' }),
+    () => ({ outcome: 'survived' }),
+    () => ({ faults: [] }),
+    ending('error'),
+    (test: any) => ({ faults: [...test.faults, { ...test.faults[0], ended: 'assertion' }] }),
+  ]) {
+    assert.ok(added(old, change).includes(unfounded), String(change));
+  }
   // A test of a criterion whose behavior the plan changes is held.
   const reworded = await run(rewording('changes'));
-  assert.equal(reworded('EXPORT-001: every invoice'), true);
+  assert.ok(reworded(old).includes(notAlone(old)));
 });
 
 test('MUTATION-007: a limit on a test of the same criterion leaves a survivor undecided only when another criterion found a fault on the line', async () => {
