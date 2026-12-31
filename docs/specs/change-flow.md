@@ -50,7 +50,7 @@ Given work on which a required check fails, when failed rounds are left, then th
 
 ### CHANGE-012: The workers correct faults between themselves, up to the limit
 
-Given a review that reports faults of which at least one is not repeated (CHANGE-063), when rounds with faults are left, then the implementer gets the faults that are not repeated and the judge is not asked. When those rounds are used and faults remain, a judge is asked, with the faults as a risk, and the policy does not accept on its own. A planner or an implementer that fails its task is told again what it was asked to correct, with why the attempt failed. A code reviewer whose answer to a review of the whole change is not valid is asked again as before, because that review has nothing to correct. A plan reviewer is told what was wrong with its answer (CHANGE-025), and so is a code reviewer whose answers on the earlier faults in a review of a correction are not valid (CHANGE-067).
+Given a review that reports faults of which at least one is not repeated (CHANGE-063), when rounds with faults are left, then the implementer gets the faults that are not repeated and the judge is not asked. When those rounds are used and faults remain, a judge is asked, with the faults as a risk, and the policy does not accept on its own. A planner or an implementer that fails its task is told again what it was asked to correct, with why the attempt failed. A reviewer whose answer is not valid is asked again with what was wrong with that answer, whatever the kind of the review and whether it is of the whole change or of a correction. This includes an answer in which a finding or a suggestion names an item that the task did not list, and the reviewer is then told which name was wrong.
 
 ### CHANGE-013: A change to the documents that frame the work asks a person
 
@@ -315,3 +315,23 @@ Given a plan that rewords or retires criteria, when a review task is given out o
 ### CHANGE-078: The integration check holds what became of the tests to the repository
 
 Given the log of a change that rewords or retires criteria, when the integration check runs, then it computes from the commits, the policy and the plan which tests of the base name these criteria and what became of each. A log that lacks a test or names another, gives another outcome, place or old text, or went on with work that CHANGE-058 or CHANGE-075 sends back does not let the candidate be integrated. A log that agrees with the repository passes.
+
+### CHANGE-079: A change can be started for an item that was taken up
+
+Given an item of the inbox whose group was taken up, when a change is started with the name of that item, then the run goes on to the planning. A request that was given with it is the request for the change. Without one, the text of the named item is. Any item of the group can be named, not only the earliest.
+
+### CHANGE-080: The items a change is started for are recorded before any task
+
+Given a change started for an item that was taken up, when the first task is given out, then the log of the run already holds every item of the group with its name, its kind, its title where it has one, its whole text and where it came from, and the reason it was taken up. It does not name the worker that made an item. Whatever the run gives of the items later comes from that record, also when it is taken up after items joined the group or logs were removed.
+
+### CHANGE-081: The planner and the judges are given the items a change is started for
+
+Given a change started for an item that was taken up, when the planner is given its task, also when it is asked again, or a judge is asked to approve the plan or to accept the result, then the inputs or the request hold every recorded item of the group with its kind and its text, and the reason the group was taken up. A change that was started without an item gives no such list.
+
+### CHANGE-082: A change for an item that is not taken up does not start
+
+Given a name that no log holds, or an item whose group was dropped or is open, whether it was put off, never decided, waits for a judge or was opened again by an item no judge was given, when a change is started for it, then the run ends as stopped and says which of these is the case. This holds also when a request was given. No task was given out, and no branch exists.
+
+### CHANGE-083: A judge of a result sees what a finding repeats
+
+Given a review with a finding that names items of the inbox it repeats, when a judge is asked to accept the result, then the request holds for each named item its name, its kind and its text, as the reviewer was given them. This holds also for a remark that was kept from an earlier candidate and for an earlier fault that was answered as not corrected. The runtime records the kind and the text with the result of the review, from the list the task gave and not from the answer, so the request is the same when the inbox has changed since.

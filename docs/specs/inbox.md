@@ -30,7 +30,7 @@ Given a run in which a worker made suggestions, when the inbox is listed, then e
 
 ### INBOX-007: One command lists what is open, oldest first
 
-Given open items of several kinds, when the inbox is listed, then all of them are in one list, ordered by when they came in, each with a name that no other item has, its kind, where it came from and its text. A group that waits for a judge is shown as waiting, with the run, and any other with the command that asks a judge about it. A remark or a fault came in when its change was integrated, a suggestion when the result that holds it was recorded, and a group when its earliest item did.
+Given open items of several kinds, when the inbox is listed, then all of them are in one list, ordered by when they came in, each with a name that no other item has, its kind, where it came from and its text. A group is listed once with every item of it in this way, oldest first, and not only its earliest. A group that waits for a judge is shown as waiting, with the run, and any other with the command that asks a judge about it. A remark or a fault came in when its change was integrated, a suggestion when the result that holds it was recorded, and a group when its earliest item did.
 
 ### INBOX-008: The list is computed from the logs and records nothing
 
@@ -86,8 +86,16 @@ Given a group that was taken up or dropped, when a later item joins it by repeat
 
 ### INBOX-021: The list can show what was decided, by whom and why
 
-Given groups that were taken up or dropped, when the list is asked for what was decided, then it shows each of them once under the name of its earliest item, with the kind and the text of that item, how often it was made, the choice, who decided and the reason. A group that is open is not in that list.
+Given groups that were taken up or dropped, when the list is asked for what was decided, then it shows each of them once under the name of its earliest item, with the name, the kind, the origin and the text of every item of the group, oldest first, how often it was made, the choice, who decided and the reason. A group that is open is not in that list.
 
 ### INBOX-022: The answers of the earlier suggestion flow still count
 
 Given the log of a run of the suggestion flow, which Automa no longer has, when the inbox is listed, then an answer that accepted counts as taken up and one that rejected as dropped, with who decided and the reason, for the suggestions that log says the judge was given. A run that can no longer be answered, because its flow was removed or has another version now, decides nothing and does not keep its items from being decided.
+
+### INBOX-023: The list of what was decided shows the changes started for an item
+
+Given a group that was taken up and one or more runs of the change flow that were started for any of its items, when the list is asked for what was decided, then it shows each of these runs with the group, oldest first, and whether it was integrated, ended without being integrated or has not ended. A run that did not start because its item was not taken up (CHANGE-082) is not shown.
+
+### INBOX-024: An item without a change is shown with the command that starts one
+
+Given a group that was taken up and for none of whose items a run of the change flow was started, when the list is asked for what was decided, then it says that there is none and shows the command that starts a change for the group. A group that was dropped is shown with neither.
