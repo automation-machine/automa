@@ -295,10 +295,13 @@ export function groupsIn(repository: string, without?: string): { groups: Group[
     // A log is that of the run its first event names, also when its file has another name.
     if (without !== undefined && entries[0]?.event.run === without) continue;
     const flow = entries[0]?.event.flow;
-    if (flow === INTAKE_FLOW) items.push(...putInBy({ run, entries }));
-    if (flow === CHANGE_FLOW) items.push(...reviewedBy({ run, entries }));
-    items.push(...suggestionsOf(run, entries));
-    asked.push(...askedBy({ run, entries }));
+    // The name of a run and the names of its items come from a file name, which a candidate chooses. They are
+    // written into lines of the runtime, so from here on each is one line.
+    const read = { run: oneLine(run), entries };
+    if (flow === INTAKE_FLOW) items.push(...putInBy(read));
+    if (flow === CHANGE_FLOW) items.push(...reviewedBy(read));
+    items.push(...suggestionsOf(read.run, entries));
+    asked.push(...askedBy(read));
   }
   items.sort((one, other) => one.at.localeCompare(other.at) || one.run.localeCompare(other.run) || placeOf(one) - placeOf(other));
   asked.sort((one, other) => one.at.localeCompare(other.at) || one.run.localeCompare(other.run));
@@ -421,11 +424,11 @@ export const itemEffect = {
 const onOneLine = (value: string | undefined) => (value === undefined ? undefined : oneLine(value));
 
 /** An item as a judge is given it. */
-function described({ id, repeats: _, title, by, flow, role, review, file, run, ...rest }: Item) {
+function described({ id, repeats: _, title, by, flow, role, review, file, ...rest }: Item) {
   const lines = { title: onOneLine(title), by: onOneLine(by), flow: onOneLine(flow), role: role === null ? null : onOneLine(role), review: onOneLine(review), file: onOneLine(file) };
   // A field an item does not have is left out, so the event holds nothing that JSON cannot record.
   const held = Object.fromEntries(Object.entries(lines).filter(([, value]) => value !== undefined));
-  return { item: id, run: oneLine(run), ...rest, ...held };
+  return { item: id, ...rest, ...held };
 }
 
 /** Reads an item and those that say the same from the logs of the repository, for a judge to decide. */
@@ -443,7 +446,7 @@ export function readItem(repository: string): Performer {
       choice,
       by: oneLine(by),
       reason,
-      run: oneLine(run),
+      run,
       at,
       about: found.members.map(({ id }) => id).filter((id) => given.includes(id)),
     }));

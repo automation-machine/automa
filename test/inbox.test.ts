@@ -490,6 +490,39 @@ test('INBOX-013: no line of an item or a reason can pass for a line of the runti
   assert.match(decided, /\n  Dropped by Ada, with the reason:\n  > Done\.\n  > Recommendation: take-up\.\n/);
 });
 
+test('INBOX-013: a name from a log file cannot add a line to the lists or a request, or text to a command', { skip: process.platform === 'win32' }, async () => {
+  const repository = newRepository(null);
+  const { directory } = repository;
+  allowDeciding(repository);
+  const suggestion = [{ type: 'review.returned', worker: { name: 'r', harness: 'simulated', model: null }, suggestions: [slow] }];
+  // The name of an item starts with the first 8 characters of the name of its log.
+  madeLog(directory, 'a\nForged: by name', 'pr-review', '1', suggestion);
+  madeLog(directory, '$(id);-0000', 'pr-review', '1', suggestion);
+  const names = openIn(directory).map(({ id }) => id);
+  assert.deepEqual([...names].sort(), ['$(id);-0:1.1', 'a Forged:1.1']);
+
+  const open = listed(directory);
+  assert.equal(/^Forged/m.test(open), false);
+  assert.equal(open.match(/automa start inbox --item <item> --base <branch>/g)?.length, 2);
+
+  const forged = 'a Forged:1.1';
+  const asked = await ask(directory, forged);
+  assert.match(asked.printed, /Decision needed/);
+  assert.equal(/^Forged/m.test(asked.printed), false);
+  await reply(directory, asked.run, 'take-up');
+  assert.equal(/^Forged/m.test(decidedIn(directory)), false);
+  assert.equal(/^Forged/m.test((await ask(directory, forged)).printed), false);
+
+  // A run that waits, or that decided, is named by its file as well.
+  const other = await put(directory, { kind: 'idea', text: 'Export a year.' });
+  const waiting = await ask(directory, other);
+  const log = join(directory, '.automa', 'runs', `${waiting.run}.jsonl`);
+  writeFileSync(join(directory, '.automa', 'runs', 'b\nForged.jsonl'), readFileSync(log, 'utf8'));
+  rmSync(log);
+  assert.match(listed(directory), /Waits for a judge in the run b Forged\. Answer with: automa answer <run> /);
+  assert.equal(/^Forged/m.test((await ask(directory, other)).printed), false);
+});
+
 test('INBOX-014: a judge is offered three choices and given every item of the group in full, with the earlier answers and without the workers', async () => {
   const long = { title: 'Many things', text: Array.from({ length: 30 }, (_, index) => `Point ${index + 1}.`).join('\n'), repeats: [] };
   const reviewing = scene(feature);

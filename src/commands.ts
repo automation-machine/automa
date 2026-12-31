@@ -158,12 +158,13 @@ function printStanding(context: Context, { id, waiting, answers }: Group): void 
     printQuoted(context, putOff.reason);
   }
   if (waiting === null) {
-    context.print(`  Not decided. Ask a judge with: automa start inbox --item ${id} --base <branch>`);
+    // The name of an item starts with that of a file, as the name of a run does, and a person copies the command.
+    const item = /^[0-9A-Za-z-]+:\d+\.\d+$/.test(id) ? id : '<item>';
+    context.print(`  Not decided. Ask a judge with: automa start inbox --item ${item} --base <branch>`);
     return;
   }
-  // The name of a run comes from a file name, and a person copies the command.
   const run = /^[0-9A-Za-z-]+$/.test(waiting) ? waiting.slice(0, 8) : '<run>';
-  context.print(`  Waits for a judge in the run ${oneLine(waiting)}. Answer with: automa answer ${run} --option <take-up|drop|put-off> --reason "<why>"`);
+  context.print(`  Waits for a judge in the run ${waiting}. Answer with: automa answer ${run} --option <take-up|drop|put-off> --reason "<why>"`);
 }
 
 /** What was decided about a group, by whom and why. */
