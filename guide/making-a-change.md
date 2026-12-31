@@ -130,6 +130,14 @@ automa start change --request "Let a user export the list of runs as CSV" --base
 
 `--request` is what you want, in your own words. `--base` is the branch the change is integrated into. The command runs until it has a question for you, which takes a few minutes while the planner works.
 
+When the work is an item of the inbox that was taken up, name it with `--item` instead, or with `--request` beside it to say how much of it you want:
+
+```sh
+automa start change --item de891fd8:3.1 --base main
+```
+
+The planner and whoever decides are then given the item, with those that say the same, and `automa inbox --decided` shows how the change went. [A change for an item](../docs/commands.md#a-change-for-an-item) says more.
+
 ## 2. Approve the plan
 
 The command prints a decision request. It holds what you need to decide, so you do not have to look anything up:

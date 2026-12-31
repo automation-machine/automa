@@ -124,12 +124,12 @@ node src/cli.ts start change --request "<what is wanted>" --base main
 
 | Command | What happens |
 |---|---|
-| `start` | Starts a run of a flow and takes steps until the run ends or waits. The options are what the run is about; the flow defines them. For `pr-review`: `--candidate` and `--base`. For `inbox`: `--item` and `--base` ([deciding an item](#deciding-an-item)). For `intake`: `--kind`, `--text`, and optionally `--repeats` and `--by` ([the inbox](#the-inbox)). For `change`: `--request`, the change that is wanted in your own words, and `--base`, the branch it is integrated into. |
+| `start` | Starts a run of a flow and takes steps until the run ends or waits. The options are what the run is about; the flow defines them. For `pr-review`: `--candidate` and `--base`. For `inbox`: `--item` and `--base` ([deciding an item](#deciding-an-item)). For `intake`: `--kind`, `--text`, and optionally `--repeats` and `--by` ([the inbox](#the-inbox)). For `change`: `--base`, the branch it is integrated into, and `--request`, the change that is wanted in your own words, `--item`, the name of an item that was taken up ([a change for an item](#a-change-for-an-item)), or both. |
 | `runs` | Lists the runs in `.automa/runs/` of the working tree: the identifier, the flow, the state, what a waiting run waits for or [which run superseded it](#superseded-reviews), and what the harnesses reported that its tasks cost, when any did. When some of the tasks reported no cost, the line says how many the sum covers. For a run that has not ended and waits for no decision, it shows when the last event was recorded. The log does not tell whether a process is working on that run or was interrupted |
 | `show` | Prints the decision request a run waits on: the question, the evidence, the changes, the risks, the recommendation, and the options with what speaks for (`+`) and against (`-`) each. Of the changes it prints the first 200 lines and the command that shows them all. Characters that could hide or reorder text in a terminal are printed as codes, such as `<U+001B>`. The evidence is written as indented lines, one field on each, whatever the flow put there. Text of more than twelve lines, such as the output of a check, is shortened in the middle; the log has all that was recorded |
 | `answer` | Records a person's answer and goes on. The name is `--by`, or the `user.name` of Git. The runtime refuses an option the request does not have, and an answer from a person where the policy names none |
 | `resume` | Takes up a run that was interrupted or stopped with a fault. A worker that writes [goes on from its unfinished work](change-flow.md#unfinished-work) |
-| `inbox` | Lists [what waits for a decision](#the-inbox) on whether it becomes work, oldest first. With `--decided`, lists what was taken up or dropped, by whom and why |
+| `inbox` | Lists [what waits for a decision](#the-inbox) on whether it becomes work, oldest first. With `--decided`, lists what was taken up or dropped, by whom and why, and the changes started for what was taken up |
 | `check` | Runs [the integration check](integration-check.md) |
 
 A fault, such as a role without a worker or a workers file that is not valid, stops the command and leaves the run in its state. Nothing is recorded for that step, and `resume` takes the run up when the fault is gone. A harness that is not installed or a model that cannot be reached is not such a fault: the task has failed, which is recorded and counts against the attempts or rounds the policy allows.
@@ -180,14 +180,17 @@ Other items come in by themselves:
 - **Remarks and faults**, when a change run is integrated: the remarks in the request on which the result was last accepted, and the faults it was accepted with. A fault that was corrected does not come in. A review of the change flow is given the items, open and decided, and a finding can name those it repeats.
 - **Suggestions**, every one in the logs ([suggestions](#suggestions)).
 
-Items that repeat each other are one group. It is listed once, under the name and with the text of its earliest item, and decided as one. The name is the start of the item's run, the number of the event in its log, and its place in that event.
+Items that repeat each other are one group. It is listed once, under the name of its earliest item, with every item of it, oldest first, and decided as one. Each later item follows after the word `Also`, with its name, kind, text and origin. A group that was made very often is long in the list; a reviewer is given the text of its earliest item only. A name is the start of the item's run, the number of the event in its log, and its place in that event.
 
 ```text
 $ automa inbox
 de891fd8:3.1  suggestion  Give the reviewer the full output of the checks
   > The check output in the inputs is cut off at the front, so the earliest test names are missing.
   From the reviewer of a pr-review run, 2026-12-26, in the run de891fd8-....
-  Made 3 times, last 2026-12-27.
+  Made 2 times, last 2026-12-27.
+  Also 5b21c09a:3.1  suggestion  Show the whole output of the checks
+  > I could not see which tests ran.
+  From the reviewer of a pr-review run, 2026-12-27, in the run 5b21c09a-....
   Not decided. Ask a judge with: automa start inbox --item de891fd8:3.1 --base <branch>
 
 7d0e41b2:1.1  idea
@@ -198,7 +201,7 @@ de891fd8:3.1  suggestion  Give the reviewer the full output of the checks
   Not decided. Ask a judge with: automa start inbox --item 7d0e41b2:1.1 --base <branch>
 ```
 
-A group that waits for a judge says so, with the run and the command that answers it. Every line of what another wrote has `>` in front of it. `automa inbox --decided` lists the groups that were taken up or dropped, with how often each was made, who decided and why.
+A group that waits for a judge says so, with the run and the command that answers it. Every line of what another wrote has `>` in front of it. `automa inbox --decided` lists the groups that were taken up or dropped, with every item, how often each was made, who decided and why. Under a group that was taken up it shows each change run started for any of its items, oldest first, and whether it was integrated, ended without being integrated or has not ended. Without such a run it shows the command that starts one ([a change for an item](#a-change-for-an-item)).
 
 An item is seen only when its log is in the working tree, so one whose log is on another branch is not listed.
 
@@ -238,7 +241,27 @@ Commit .automa/runs/4c1f0a52-....jsonl so the decision is kept with the reposito
 - **A group that was put off stays open** and a judge can be asked again. A group that was taken up or dropped, or that a run waits to decide, is not asked about: a second run ends as stopped and says which run holds the decision.
 - **A decision covers what the judge was given and what repeats it.** A later item that only repeats what was decided is counted, and nobody is asked again. When an item joins a decided group with one that no judge has seen, the whole group is open again, so a worker that names two items cannot close one unseen. The same holds when an item joins two groups that were each decided on their own, also when both were dropped: neither answer covers the whole group, so it is open again.
 - **Two branches can decide the same group each.** When they are merged, the earliest take up or drop that covers the whole group counts, and the list of what was decided shows one that went the other way. A log that cannot be read may hide a decision, so the request lists it as a risk.
-- **Taking up changes nothing by itself.** Doing the work is a change of its own, which a person starts with a request in their own words. Nothing links the two yet.
+- **Taking up changes nothing by itself.** Doing the work is a change of its own, which a person starts.
+
+### A change for an item
+
+A change is started for an item that was taken up by naming it, or any item of its group:
+
+```sh
+automa start change --item de891fd8:3.1 --base main
+automa start change --item de891fd8:3.1 --base main --request "<how much of it is wanted>"
+```
+
+Without `--request`, the text of the named item is the request. The run records every item of the group, with why the judge took it up, and gives them to the planner and to the judges of the plan and of the result. When no log holds the name, or the group was dropped or is open, the run ends as stopped and says why, before any task and without a branch. Several changes can be started for one group, because a change can be stopped, rejected or cover only a part.
+
+**Not built:**
+
+- An item is not closed when its change is integrated. The list only shows that it was.
+- One change for several groups.
+- Priorities, milestones and choosing the next work.
+- Linking changes that were started without an item.
+- Seeing an item, a decision or a run whose log is only on another branch.
+- The integration check does not hold the recorded items to the logs they came from, because those logs need not be in the candidate.
 - **A decision cannot be changed.** An item that was decided by mistake is put in again without naming the old one.
 
 The exit code of `answer` is 0 for take up and 1 for drop and put off.

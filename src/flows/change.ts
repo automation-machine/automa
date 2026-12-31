@@ -1,4 +1,5 @@
-// The change flow: a change goes from a request to an integrated result. A
+// The change flow: a change goes from a request to an integrated result. It can
+// be started for an item of the inbox that was taken up. A
 // planner proposes a plan with acceptance criteria and a judge approves it.
 // The runtime writes the criteria into the specs, an implementer does the
 // work in a directory of its own, the runtime commits and checks it, the
@@ -18,6 +19,7 @@ import {
 import type { ListedSpec } from '../runtime/change.ts';
 import { changesOf, droppedRisks } from '../runtime/changed-tests.ts';
 import type { NamingTests, TestRecord } from '../runtime/changed-tests.ts';
+import { itemsRead, itemsUnavailable, takenEffect } from '../runtime/inbox.ts';
 import { checksEffect, checksFinished, fullOutputs, hasFailed, reportingCheck, withoutOutputs } from '../runtime/checks.ts';
 import { faultsEffect, faultsFinished, faultsSetting, lineBelongs, REASONS } from '../runtime/mutation.ts';
 import type { TriedTest } from '../runtime/mutation.ts';
@@ -90,12 +92,16 @@ export const policy = z.strictObject({
   error: 'controlled faults need a check that names a test report',
 });
 
-const input = z.strictObject({
-  /** What is wanted, in the words of whoever asks. */
-  request: z.string().min(1),
-  /** The branch the change is integrated into. */
-  base: z.string().min(1),
-});
+const input = z
+  .strictObject({
+    /** What is wanted, in the words of whoever asks. With an item it may be left out, and the text of the item is the request. */
+    request: z.string().min(1).optional(),
+    /** The name of an item of the inbox that was taken up, which the change is started for. */
+    item: z.string().min(1).optional(),
+    /** The branch the change is integrated into. */
+    base: z.string().min(1),
+  })
+  .refine(({ request, item }) => request !== undefined || item !== undefined, { path: ['request'], error: 'expected a request, or the name of an item with --item' });
 
 const plan = z.strictObject({
   /** The commit the plan was made for. */
@@ -153,6 +159,11 @@ const reviewed = review.extend({
   /** The names of the earlier faults the review is asked about, with a space between them. The runtime writes them. */
   faults: z.string(),
   earlier: z.array(answered).optional().describe('Only in a review of a correction: one answer for each fault under earlier in the inputs.'),
+  /**
+   * The name, kind and text of each item of the inbox the findings name, from the list the review was given. The
+   * runtime writes it. It is left out when the findings name none.
+   */
+  repeated: z.array(z.strictObject({ name: z.string(), kind: z.string(), text: z.string() })).optional(),
 });
 
 /** Says what is wrong when not exactly one answer is given for each name that was asked about, and for no other. */
@@ -191,6 +202,8 @@ const planReview = reviewed
 
 const events = {
   'base.recorded': baseRecorded(policy),
+  'items.read': itemsRead,
+  'items.unavailable': itemsUnavailable,
   'workers.found': workersFound,
   'plan.proposed': plan,
   'plan.checked': planChecked,
@@ -241,6 +254,12 @@ type Carry = {
 };
 type Context = {
   input: z.infer<typeof input>;
+  /** What is wanted: the request of the input, or the text of the item it names. */
+  request: string;
+  /** The items the change was started for, with why their group was taken up, or null when it was started for none. */
+  items: Pick<z.infer<typeof itemsRead>, 'reason' | 'members'> | null;
+  /** The kind and the text of each item that a finding of a review has named, by the name of the item. */
+  named: Record<string, { kind: string; text: string }>;
   base: string;
   branch: string;
   policy: Policy;
@@ -304,11 +323,11 @@ const hashOf = (value: unknown) => createHash('sha256').update(JSON.stringify(va
 /** The reviews of the candidate, with the one an event returns. */
 function returnedWith(context: Context, event: Event): Reviews {
   if (event.type === 'plan-review.returned') {
-    const { criteria: _, faults: __, ...answer } = ownFields(event);
+    const { criteria: _, faults: __, repeated: ___, ...answer } = ownFields(event);
     return { ...context.reviews, plan: { answer, by: event.worker ?? null } };
   }
   if (event.type === 'code-review.returned') {
-    const { faults: _, ...answer } = ownFields(event);
+    const { faults: _, repeated: __, ...answer } = ownFields(event);
     return { ...context.reviews, code: { answer, by: event.worker ?? null } };
   }
   return context.reviews;
@@ -557,9 +576,8 @@ function reviewTask(context: Context): Task {
       // Every criterion, also one whose earlier verdict is kept.
       ...(tests === null ? {} : { tests }),
       ...(tried === null ? {} : { controlledFaults: tried }),
-      // A review has nothing of the candidate to correct, but it is told what was wrong with its answer where the answer
-      // is held against what the task asked for: every plan review, and a code review of a correction.
-      ...((kind === 'plan' || correction !== null) && context.reviewFeedback.length > 0 ? { correct: context.reviewFeedback } : {}),
+      // A review has nothing of the candidate to correct, but it is told what was wrong with its last answer.
+      ...(context.reviewFeedback.length > 0 ? { correct: context.reviewFeedback } : {}),
     },
     checkOutputs: fullOutputs(context.checks),
     permissions: ['read'],
@@ -570,7 +588,28 @@ function reviewTask(context: Context): Task {
     withoutOwnSuggestions: true,
     // This run is not integrated yet, so none of its own findings is among them.
     openItems: true,
+    runtimeFields: ['repeated'],
   };
+}
+
+/** Under `items`, what the change was started for. A change that was started without an item gives no such key. */
+const itemsOf = ({ items }: Context) => (items === null ? {} : { items });
+
+/**
+ * The name, kind and text of each item that the findings of the reviews name, as a judge is shown them: those of
+ * the current candidate, the remarks that are kept and the earlier faults.
+ */
+function repeatedIn(context: Context, shown: object[]): { name: string; kind: string; text: string }[] {
+  const names = new Set(
+    shown.flatMap((review) => {
+      const { findings = [], earlier = [] } = review as { findings?: { repeats?: string[] }[]; earlier?: { repeats?: string[] }[] };
+      return [...findings, ...earlier].flatMap(({ repeats }) => repeats ?? []);
+    }),
+  );
+  return [...names].flatMap((name) => {
+    const item = Object.hasOwn(context.named, name) ? context.named[name] : undefined;
+    return item === undefined ? [] : [{ name, ...item }];
+  });
 }
 
 /** Whether every check of the event passed on the candidate that was verified. */
@@ -606,7 +645,8 @@ function planRequest(context: Context): DecisionRequest {
       { id: 'reject', label: 'Reject', effect: 'The run ends as rejected, and nothing is changed.', for: ['The change should not be made.'], against: ['The request stays unmet.'] },
     ],
     evidence: {
-      request: context.input.request,
+      request: context.request,
+      ...itemsOf(context),
       plan,
       ...changedOf(context),
       ...testsOfChanged(context.baseTests),
@@ -673,6 +713,9 @@ function acceptanceRequest(context: Context): DecisionRequest {
       }),
     };
   };
+  // Each review under its kind, without who made it.
+  const reviewsShown = Object.fromEntries(returned.map(({ kind, answer }) => [kind, shownAs(kind, answer)]));
+  const repeatedItems = repeatedIn(context, Object.values(reviewsShown));
   return {
     point: 'acceptance',
     title: `Accept the change: ${context.plan?.title ?? ''}`,
@@ -706,6 +749,7 @@ function acceptanceRequest(context: Context): DecisionRequest {
       { id: 'reject', label: 'Reject', effect: 'The run ends as rejected, and the branch of the change is removed.', for: ['The change should not be integrated.'], against: ['The work that was done is given up.'] },
     ],
     evidence: {
+      ...itemsOf(context),
       plan: context.plan,
       ...changedOf(context),
       ...testsOfChanged(verified?.tests ?? []),
@@ -720,8 +764,9 @@ function acceptanceRequest(context: Context): DecisionRequest {
       files: verified?.files ?? [],
       removed: verified?.removed ?? [],
       ...(correction === null ? {} : { compared: { candidate: correction.since, files: correction.files } }),
-      // Each review under its kind, without who made it.
-      reviews: Object.fromEntries(returned.map(({ kind, answer }) => [kind, shownAs(kind, answer)])),
+      reviews: reviewsShown,
+      // What the findings above name under repeats, as the reviewer was given it.
+      ...(repeatedItems.length > 0 ? { repeatedItems } : {}),
       checks: withoutOutputs(context.checks),
       // Said also when there is nothing to show, and not as a risk: a project without a report goes on as before.
       tests: tests ?? 'No check of the policy names a test report, so no report shows that the tests of the criteria ran.',
@@ -809,18 +854,18 @@ function afterMove(context: Context, event: Event): Partial<Context> {
 
 /** What follows when a review is returned. Every review is made before anything goes back. */
 const afterReview = (name: string) => [
-  { guard: 'moreReviews', target: 'reviewing', reenter: true, description: `${name}: another review follows`, actions: 'keepReview' } as const,
-  { guard: 'noFaults', target: 'accepting', description: `${name}, the last: no faults`, actions: ['keepReview', 'judgeReviews'] } as const,
-  { guard: 'allRepeated', target: 'accepting', description: `${name}, the last: only repeated faults`, actions: ['keepReview', 'judgeReviews'] } as const,
-  { guard: 'faultRoundsLeft', target: 'implementing', description: `${name}, the last: new faults, rounds with faults left`, actions: 'sendFaults' } as const,
+  { guard: 'moreReviews', target: 'reviewing', reenter: true, description: `${name}: another review follows`, actions: ['keepNamed', 'keepReview'] } as const,
+  { guard: 'noFaults', target: 'accepting', description: `${name}, the last: no faults`, actions: ['keepNamed', 'keepReview', 'judgeReviews'] } as const,
+  { guard: 'allRepeated', target: 'accepting', description: `${name}, the last: only repeated faults`, actions: ['keepNamed', 'keepReview', 'judgeReviews'] } as const,
+  { guard: 'faultRoundsLeft', target: 'implementing', description: `${name}, the last: new faults, rounds with faults left`, actions: ['keepNamed', 'sendFaults'] } as const,
   // The workers did not agree within the limit, so a judge sees the result with its faults.
-  { target: 'accepting', description: `${name}, the last: new faults, limit of rounds with faults reached`, actions: ['keepReview', 'judgeReviews'] } as const,
+  { target: 'accepting', description: `${name}, the last: new faults, limit of rounds with faults reached`, actions: ['keepNamed', 'keepReview', 'judgeReviews'] } as const,
 ];
 
 const machine = setup({
   types: {} as { context: Context; input: z.infer<typeof input>; events: Event },
   actions: {
-    ...effects, ...baseEffect, ...rolesEffect, ...planEffect, ...specEffect, ...verifyEffect, ...checksEffect, ...faultsEffect, ...carryEffect, ...integrateEffect, ...discardEffect,
+    ...effects, ...baseEffect, ...takenEffect, ...rolesEffect, ...planEffect, ...specEffect, ...verifyEffect, ...checksEffect, ...faultsEffect, ...carryEffect, ...integrateEffect, ...discardEffect,
     // A worker that failed its task still has to correct what it was asked to, so that is kept.
     nextFailedRound: assign(({ context, event }) => ({ failedRounds: context.failedRounds + 1, feedback: event.type === 'task.failed' ? [...context.feedback, ...feedbackOf(context, event)] : feedbackOf(context, event) })),
     // The last review sends the work back, with the faults of all of them that are not repeated. Every fault it
@@ -841,9 +886,20 @@ const machine = setup({
     // Work that goes back keeps what became of the tests, for the implementer.
     keepRecord: assign(({ event }) => (event.type === 'work.verified' ? { record: event.tests } : {})),
     keepReview: assign(({ context, event }) => ({ reviews: returnedWith(context, event), reviewFeedback: [] })),
+    // What a finding names is kept while the run lasts, for a remark or a fault that counts for a later candidate.
+    keepNamed: assign(({ context, event }) => {
+      if (event.type !== 'plan-review.returned' && event.type !== 'code-review.returned') return {};
+      return { named: { ...context.named, ...Object.fromEntries((event.repeated ?? []).map(({ name, kind, text }) => [name, { kind, text }])) } };
+    }),
+    keepBase: assign(({ event }) => {
+      if (event.type !== 'base.recorded') return {};
+      const { base, branch, policy, policyVersion, goals, vision, strategy, specs } = event;
+      return { base, branch, policy, policyVersion, goals, vision, strategy, specs };
+    }),
     stopWith: assign((_, reason: string) => ({ outcome: 'stopped' as const, reason })),
   },
   guards: {
+    forItem: ({ context }) => context.input.item !== undefined,
     plansLeft: ({ context }) => context.plans + 1 < context.policy.attempts,
     failedRoundsLeft: ({ context }) => context.failedRounds + 1 < context.policy.checkRounds,
     faultRoundsLeft: ({ context }) => context.faultRounds + 1 < context.policy.reviewRounds,
@@ -877,10 +933,10 @@ const machine = setup({
   },
 }).createMachine({
   id: 'change',
-  version: '17',
+  version: '18',
   description: 'Takes a change from a request to an integrated result.',
   context: ({ input }) => ({
-    input, base: '', branch: '', policy: unread, policyVersion: '', goals: [], vision: null, strategy: null, specs: [], plan: null, checked: null, baseTests: [], record: null,
+    input, request: input.request ?? '', items: null, named: {}, base: '',branch: '', policy: unread, policyVersion: '', goals: [], vision: null, strategy: null, specs: [], plan: null, checked: null, baseTests: [], record: null,
     carry: null, feedback: [], reasons: [], from: '', verified: null, checks: null, tried: null, reviews: {}, reviewFeedback: [], implementedBy: null, plans: 0, failedRounds: 0, faultRounds: 0, given: [], changed: [], previous: null, judgeReason: null, repeated: [], outcome: 'stopped', reason: '',
   }),
   initial: 'recording',
@@ -889,15 +945,26 @@ const machine = setup({
       description: 'records the base, the policy of the base, the goals, the vision and the strategy the project has, and a list of its specs',
       entry: { type: 'base', params: ({ context }) => ({ base: context.input.base, policy: POLICY_PATH }) },
       on: {
-        'base.recorded': {
+        'base.recorded': [
+          { guard: 'forItem', target: 'taking', description: 'recorded, and the change is for an item', actions: 'keepBase' },
+          { target: 'staffing', description: 'recorded', actions: 'keepBase' },
+        ],
+      },
+    },
+    taking: {
+      description: 'reads the item the change is for and those that say the same from the logs, and finds out whether they were taken up',
+      entry: { type: 'taken', params: ({ context }) => ({ item: context.input.item ?? '' }) },
+      on: {
+        'items.read': {
           target: 'staffing',
-          description: 'recorded',
-          actions: assign(({ event }) => {
-            if (event.type !== 'base.recorded') return {};
-            const { base, branch, policy, policyVersion, goals, vision, strategy, specs } = event;
-            return { base, branch, policy, policyVersion, goals, vision, strategy, specs };
+          description: 'taken up',
+          actions: assign(({ context, event }) => {
+            if (event.type !== 'items.read') return {};
+            const { named, members, reason } = event;
+            return { items: { reason, members }, request: context.input.request ?? members.find(({ item }) => item === named)?.text ?? '' };
           }),
         },
+        'items.unavailable': { target: 'stopped', description: 'not found, or not taken up' },
       },
     },
     staffing: {
@@ -916,10 +983,14 @@ const machine = setup({
           objective: [
             'Propose a plan for the change that is requested. Read the vision, the goals, the strategy and the decisions of the project first. Under specs is a list of the existing specs, each with its file, title, purpose, prefix and highest acceptance ID, and what is wrong with it when it cannot be read in full. Choose the spec, the prefix and the number of each criterion from that list, and read a spec whose behavior the change touches. Name the goal the change serves, or say that it serves none. State what the change shall do as acceptance criteria, each one behavior that can hold or fail on its own. Every criterion must be unique among the new and the accepted ones: two cases with the same outcome are one criterion, what follows from other criteria gets none, and a criterion that speaks of the same situation as an existing one rewords or retires that one. Put new criteria under criteria, an existing one with its new title and text and the reason under rewords, saying under behavior whether the behavior changes or only the text is corrected, and one that no longer holds with the reason under retires. Each of the three may be empty, but not all of them. Name the criteria and decision records you build on. When there was a real choice, give the alternatives with what speaks for and against each.',
             ...(context.reasons.length > 0 ? ['A judge asked for another plan. Under previous is the plan you proposed last, and under reasons is why judges asked for another, oldest first. Change what the reasons ask for and keep the rest.'] : []),
+            ...(context.items === null
+              ? []
+              : ['The change was started for items of the inbox that were taken up. Under items is each of them, all saying the same, and the reason the judge gave for taking them up, which can say how far the work should go.']),
             'Under suggestions, say what would have made this planning go better; a suggestion is about the process and not about the change.',
           ].join(' '),
           inputs: {
-            request: context.input.request,
+            request: context.request,
+            ...itemsOf(context),
             candidate: context.base,
             base: context.base,
             goals: context.goals,

@@ -13,7 +13,7 @@ import type { Run } from './kernel/run.ts';
 import { runSteps } from './kernel/runner.ts';
 import { git } from './runtime/git.ts';
 import { CHOSEN, inboxIn } from './runtime/inbox.ts';
-import type { Group, Item } from './runtime/inbox.ts';
+import type { Group, Item, StartedChange } from './runtime/inbox.ts';
 import { checkIntegration } from './runtime/integration.ts';
 import { localHost } from './runtime/local-host.ts';
 import { oneLine, quoted, render } from './render.ts';
@@ -129,17 +129,31 @@ function printQuoted(context: Context, text: string): void {
   for (const line of quoted(text, '  ')) context.print(line);
 }
 
-/** A group under the name and with the text of its earliest item. */
-function printGroup(context: Context, { id, members }: Group): void {
-  const [first] = members;
-  context.print(`${id}  ${first.kind}${first.title === undefined ? '' : `  ${oneLine(first.title)}`}`);
-  printQuoted(context, first.text);
-  if (first.notCorrected !== undefined) {
-    context.print('  Answered as not corrected, with the reason:');
-    printQuoted(context, first.notCorrected);
+/** A group under the name of its earliest item, with every item of it, oldest first. */
+function printGroup(context: Context, { members }: Group): void {
+  const [first, ...later] = members;
+  context.print(headingOf(first));
+  printItem(context, first);
+  if (later.length === 0) return;
+  context.print(`  Made ${members.length} times, last ${day(members.at(-1)?.at ?? first.at)}.`);
+  for (const item of later) {
+    // The name comes from a file, so words of the runtime stand before it.
+    context.print(`  Also ${headingOf(item)}`);
+    printItem(context, item);
   }
-  context.print(`  ${originOf(first)}`);
-  if (members.length > 1) context.print(`  Made ${members.length} times, last ${day(members.at(-1)?.at ?? first.at)}.`);
+}
+
+/** The name of an item, its kind and, for a suggestion, its title, on one line. */
+const headingOf = ({ id, kind, title }: Item) => `${id}  ${kind}${title === undefined ? '' : `  ${oneLine(title)}`}`;
+
+/** The text of an item and where it came from. */
+function printItem(context: Context, item: Item): void {
+  printQuoted(context, item.text);
+  if (item.notCorrected !== undefined) {
+    context.print('  Answered as not corrected, with the reason:');
+    printQuoted(context, item.notCorrected);
+  }
+  context.print(`  ${originOf(item)}`);
 }
 
 /** Where an item came from, on one line. */
@@ -158,23 +172,41 @@ function printStanding(context: Context, { id, waiting, answers }: Group): void 
     printQuoted(context, putOff.reason);
   }
   if (waiting === null) {
-    // The name of an item starts with that of a file, as the name of a run does, and a person copies the command.
-    const item = /^[0-9A-Za-z-]+:\d+\.\d+$/.test(id) ? id : '<item>';
-    context.print(`  Not decided. Ask a judge with: automa start inbox --item ${item} --base <branch>`);
+    context.print(`  Not decided. Ask a judge with: automa start inbox --item ${typed(id)} --base <branch>`);
     return;
   }
   const run = /^[0-9A-Za-z-]+$/.test(waiting) ? waiting.slice(0, 8) : '<run>';
   context.print(`  Waits for a judge in the run ${waiting}. Answer with: automa answer ${run} --option <take-up|drop|put-off> --reason "<why>"`);
 }
 
+/**
+ * The name of an item as it goes into a command that a person copies. The name starts with that of a file, as the
+ * name of a run does, so one that could be read as something else is left to be typed.
+ */
+const typed = (name: string) => (/^[0-9A-Za-z-]+:\d+\.\d+$/.test(name) ? name : '<item>');
+
+const HOW_IT_STANDS: Record<StartedChange['state'], string> = { integrated: 'integrated', ended: 'ended without being integrated', 'not ended': 'has not ended' };
+
+/** The changes that were started for a group that was taken up, or the command that starts one. */
+function printChanges(context: Context, { id, changes }: Group): void {
+  if (changes.length === 0) {
+    context.print(`  No change was started for it. Start one with: automa start change --item ${typed(id)} --base <branch>`);
+    return;
+  }
+  context.print('  Changes started for it:');
+  for (const { run, state } of changes) context.print(`    In the run ${oneLine(run)}: ${HOW_IT_STANDS[state]}.`);
+}
+
 /** What was decided about a group, by whom and why. */
-function printDecision(context: Context, { members, decided, otherwise, since }: Group): void {
+function printDecision(context: Context, group: Group): void {
+  const { members, decided, otherwise, since } = group;
   if (decided === null) return;
   if (members.length === 1) context.print('  Made once.');
   context.print(`  ${capital(CHOSEN[decided.choice])} by ${oneLine(decided.by)}, with the reason:`);
   printQuoted(context, decided.reason);
   for (const other of otherwise) context.print(`  Another run decided otherwise: ${CHOSEN[other.choice]} by ${oneLine(other.by)}, in the run ${oneLine(other.run)}.`);
   if (since > 0) context.print(`  ${since} ${since === 1 ? 'item' : 'items'} joined since that decision.`);
+  if (decided.choice === 'take-up') printChanges(context, group);
 }
 
 const capital = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;

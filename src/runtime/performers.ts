@@ -6,7 +6,7 @@ import { runChecks } from './checks.ts';
 import { git } from './git.ts';
 import { publishDecision } from './host.ts';
 import type { Host } from './host.ts';
-import { readItem, takeIn } from './inbox.ts';
+import { readItem, readTakenUp, takeIn } from './inbox.ts';
 import { tryFaults } from './mutation.ts';
 
 /** The name Git has for the user of the repository, or nothing when it has none. */
@@ -23,6 +23,7 @@ export function performers(repository: string, hosts: Record<string, Host>): Rec
   return {
     candidate: recordCandidate(repository), checks: runChecks(repository), publish: publishDecision(hosts),
     policy: recordPolicy(repository), item: readItem(repository),
+    taken: readTakenUp(repository),
     intake: takeIn(repository, () => userName(repository)),
     base: recordBase(repository),
     roles: findWorkers(),

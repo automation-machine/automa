@@ -51,6 +51,7 @@ A flow starts nothing itself. A statechart that uses XState's own actors, delays
 | `intake` | The runtime | Records an item that a person or a program puts into [the inbox](commands.md#the-inbox), after checking its kind, its text and the items it says it repeats |
 | `policy` | The runtime | Records the policy of a flow that has a base and no candidate, as the base holds it |
 | `item` | The runtime | Reads an item of the inbox and those that say the same from the logs of the repository, for a judge to decide |
+| `taken` | The runtime | Reads the group of the item a change is started for from the logs, and records its items, or why no change is started |
 | `base`, `plan`, `spec`, `verify`, `integrate`, `discard` | The runtime | The runtime's own steps of [the change flow](flows/change.md): recording the base, checking a plan, writing the approved criteria, verifying the work, integrating the accepted result, and removing the branch of a change that is given up |
 
 The kernel knows `task` and `decision`. The other effects are performed by trusted code of the runtime that the runner is given, and each returns one event. More effects are added the same way.
@@ -69,10 +70,11 @@ A state that asks for nothing waits for an event from outside.
 | `binding` | The inputs the result is about, such as the candidate. The runtime writes them on the result |
 | `timeoutMs` | How long the worker may take, counted while the computer is awake. When the time is up, the runtime tells the worker to stop and records a failed task |
 | `result` | The event that a valid result becomes |
+| `runtimeFields` | Fields of the result that the runtime states itself, from what it gave the worker |
 
 With the result, the runtime records who performed the task and, when the worker's harness reported it, what the task used: the cost and the tokens.
 
-The worker also receives `form`: the JSON Schema its result must have. It is the definition of that event without the fields of `binding`, which the runtime fills in. A worker gets a copy of the task, so it cannot change what the runtime holds.
+The worker also receives `form`: the JSON Schema its result must have. It is the definition of that event without the fields of `binding` and of `runtimeFields`, which the runtime fills in. A worker gets a copy of the task, so it cannot change what the runtime holds.
 
 ## A result
 
@@ -81,6 +83,7 @@ A result is data. The runner makes it an event only when it is valid:
 - The task names the event. A worker cannot choose another by returning a `type`.
 - A result that is not valid by the event's definition is recorded as `task.failed` with reason `invalid-result` and what was wrong.
 - The runtime writes the task's `binding` on the result, so a worker does not repeat it. A result that states another value was produced from something else. It is recorded as `task.failed` with reason `other-input`, and a review of another revision is rejected this way, however well formed it is.
+- An answer that the runtime's own checks refuse, such as one that names an item the task did not list, is `invalid-result` too. A result that states a field of `runtimeFields` is not valid.
 - A worker that fails, or does not answer in time, is recorded as `task.failed` with reason `worker-failed`.
 - The runtime names the worker on the result: its name, its harness and its model. A worker cannot name another.
 
@@ -88,7 +91,7 @@ The flow decides what a failure leads to. It counts failures in its own state an
 
 A role without a worker, a task that is not valid, an event definition without a field for what its task is bound to, and an effect the runtime cannot perform are faults in the flow or the configuration. The runner stops with an error and records nothing. When the event definition gives a JSON Schema, a missing field is found before a worker is asked. A flow can ask before any task whether a worker takes each role it needs, as [the change flow](change-flow.md) does.
 
-A worker is also told which run its task belongs to. A task can say that the worker is not to be told of the suggestions made in that run. A task can also say, with `openItems`, that the worker is given the items of the inbox other than suggestions, open and decided, so that a finding can name those it repeats.
+A worker is also told which run its task belongs to. A task can say that the worker is not to be told of the suggestions made in that run. A task can also say, with `openItems`, that the worker is given the items of the inbox other than suggestions, open and decided, so that a finding can name those it repeats. The code around the harness then states, under the runtime field `repeated`, the name, kind and text of each item the findings named.
 
 ## The candidate
 
@@ -224,7 +227,7 @@ A simulated worker returns what a script says, turn by turn. The tests use it to
 | `src/runtime/host.ts` | Publishing a decision to the host |
 | `src/runtime/workspace.ts` | A worker that reads a candidate through an agent harness |
 | `src/runtime/suggestions.ts` | The suggestions a worker gives with a result, and finding them in a log |
-| `src/runtime/inbox.ts` | The items of the inbox and what was decided about them, computed from the logs, recording one that is put in, and reading one for a judge |
+| `src/runtime/inbox.ts` | The items of the inbox and what was decided about them, computed from the logs, recording one that is put in, reading one for a judge, and reading the items a change is started for |
 | `src/runtime/writing.ts` | A worker that writes through an agent harness, and the commit the runtime makes of its changes |
 | `src/adapters/` | The adapters for Claude Code, OpenCode and GitHub |
 | `src/runtime/runs.ts` | Where the logs are kept, and the content of a candidate |

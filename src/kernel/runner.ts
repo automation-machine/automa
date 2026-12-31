@@ -17,8 +17,21 @@ export type WorkerTask = Task & { form: Record<string, unknown> | null; run?: st
  * `signal` is aborted when the task has run out of time. `identity` says who
  * the worker is, for the record. With `report` a worker says what the task
  * used, and the runtime records it with the result, also when the task failed.
+ * With `state` the code of the runtime around a harness states the fields the
+ * task names under `runtimeFields`; nothing of the answer itself gets there.
  */
-export type Worker = ((task: WorkerTask, context: { signal: AbortSignal; report?: (usage: Usage) => void }) => unknown) & { identity?: WorkerIdentity };
+export type Worker = ((task: WorkerTask, context: WorkerContext) => unknown) & { identity?: WorkerIdentity };
+
+export type WorkerContext = { signal: AbortSignal; report?: (usage: Usage) => void; state?: (fields: Record<string, unknown>) => void };
+
+/**
+ * An answer that the runtime's own checks found not to be valid, such as one
+ * that names something its task did not list. A worker that throws it has not
+ * failed: its answer is recorded as not valid.
+ */
+export class InvalidAnswer extends Error {
+  override name = 'InvalidAnswer';
+}
 
 /**
  * Trusted code of the runtime that performs one effect, such as running the
@@ -100,6 +113,8 @@ async function performTask(run: Run, task: Task, worker: Worker): Promise<void> 
     run.record({ type: TASK_FAILED, worker: identity, ...used(), role: task.role, reason, issues });
 
   let result: unknown;
+  // What the code of the runtime around a harness says of the fields that are the runtime's to state.
+  let byRuntime: Record<string, unknown> = {};
   const limit = new AbortController();
   let stopCounting = () => {};
   try {
@@ -109,10 +124,11 @@ async function performTask(run: Run, task: Task, worker: Worker): Promise<void> 
         reject(new Error(`The worker did not answer within ${task.timeoutMs} ms`));
       });
     });
-    const given = { ...structuredClone(task), form: formOf(eventSchemas(run.flow)[task.result] ?? null, Object.keys(task.binding)), run: run.id };
-    result = await Promise.race([Promise.resolve().then(() => worker(given, { signal: limit.signal, report: (reported) => (usage = reported) })), outOfTime]);
+    const given = { ...structuredClone(task), form: formOf(eventSchemas(run.flow)[task.result] ?? null, [...Object.keys(task.binding), ...(task.runtimeFields ?? [])]), run: run.id };
+    const context: WorkerContext = { signal: limit.signal, report: (reported) => (usage = reported), state: (fields) => (byRuntime = fields) };
+    result = await Promise.race([Promise.resolve().then(() => worker(given, context)), outOfTime]);
   } catch (error) {
-    failed('worker-failed', [error instanceof Error ? error.message : String(error)]);
+    failed(error instanceof InvalidAnswer ? 'invalid-result' : 'worker-failed', [error instanceof Error ? error.message : String(error)]);
     return;
   } finally {
     stopCounting();
@@ -137,8 +153,15 @@ async function performTask(run: Run, task: Task, worker: Worker): Promise<void> 
     failed('invalid-result', ['usage: a worker cannot state this field']);
     return;
   }
+  const runtimes = task.runtimeFields ?? [];
+  const claimed = runtimes.filter((field) => Object.hasOwn(stated, field));
+  if (claimed.length > 0) {
+    failed('invalid-result', claimed.map((field) => `${field}: a worker cannot state this field`));
+    return;
+  }
+  const added = Object.fromEntries(Object.entries(byRuntime).filter(([field]) => runtimes.includes(field)));
   // The task names the event, and the runtime names the worker. A worker cannot choose either.
-  const checked = checkEvent(run.flow, { ...stated, ...task.binding, type: task.result, worker: identity, ...used() });
+  const checked = checkEvent(run.flow, { ...stated, ...added, ...task.binding, type: task.result, worker: identity, ...used() });
   if (!checked.ok) {
     failed('invalid-result', checked.issues);
     return;

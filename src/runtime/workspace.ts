@@ -8,7 +8,8 @@ import { lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, w
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Usage, WorkerIdentity } from '../kernel/flow.ts';
-import type { Worker, WorkerTask } from '../kernel/runner.ts';
+import { InvalidAnswer } from '../kernel/runner.ts';
+import type { Worker, WorkerContext, WorkerTask } from '../kernel/runner.ts';
 import { exportCommit, holdsCommit } from './git.ts';
 import { itemsForReview, knownSuggestions } from './inbox.ts';
 import { diffOf } from './runs.ts';
@@ -42,7 +43,7 @@ export type Harness = {
 
 /** Makes a worker that performs a read-only task on the candidate the task names in its inputs. */
 export function readsCandidate(repository: string, harness: Harness): Worker {
-  const worker = async (task: WorkerTask, { signal, report }: { signal: AbortSignal; report?: (usage: Usage) => void }): Promise<unknown> => {
+  const worker = async (task: WorkerTask, { signal, report, state }: WorkerContext): Promise<unknown> => {
     const { candidate, base } = task.inputs;
     // A review of a correction is given only what differs from the candidate that was reviewed before.
     const since = typeof task.inputs.since === 'string' ? task.inputs.since : undefined;
@@ -80,6 +81,8 @@ export function readsCandidate(repository: string, harness: Harness): Worker {
       }
       earlier.check(result, items.listed);
       items.check(result);
+      const repeated = items.repeated(result);
+      if (repeated.length > 0) state?.({ repeated });
       return result;
     } finally {
       rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
@@ -159,7 +162,7 @@ export function earlierSuggestions(repository: string, task: WorkerTask): { line
     // `listed` holds the items the task listed beside the suggestions, which a suggestion may repeat as well.
     check(result, listed = new Set()) {
       const unknown = repeatedIn(result).filter((name) => !known.ids.has(name) && !listed.has(name));
-      if (unknown.length > 0) throw new Error(`The answer says that a suggestion repeats ${unknown.map((name) => `"${name}"`).join(', ')}, which no earlier suggestion is named`);
+      if (unknown.length > 0) throw new InvalidAnswer(`The answer says that a suggestion repeats ${unknown.map((name) => `"${name}"`).join(', ')}, which no earlier suggestion is named`);
     },
   };
 }
@@ -167,9 +170,14 @@ export function earlierSuggestions(repository: string, task: WorkerTask): { line
 /**
  * What a review is told of the items of the inbox other than suggestions, open and decided, and the check of the
  * names its findings give. A review that is not to be told is given nothing, and its names are not checked.
+ * `repeated` gives the name, kind and text of each item the findings of an answer name, from the list the review
+ * was given, for the record of its result.
  */
-function itemsToRepeat(repository: string, task: WorkerTask): { lines: string[]; listed: Set<string>; check(result: unknown): void } {
-  if (task.openItems !== true) return { lines: [], listed: new Set(), check: () => {} };
+function itemsToRepeat(
+  repository: string,
+  task: WorkerTask,
+): { lines: string[]; listed: Set<string>; check(result: unknown): void; repeated(result: unknown): { name: string; kind: string; text: string }[] } {
+  if (task.openItems !== true) return { lines: [], listed: new Set(), check: () => {}, repeated: () => [] };
   const items = itemsForReview(repository, task.withoutOwnSuggestions === true ? task.run : undefined);
   const listed = new Set(items.map(({ name }) => name));
   return {
@@ -184,7 +192,11 @@ function itemsToRepeat(repository: string, task: WorkerTask): { lines: string[];
           ],
     check(result) {
       const unknown = repeatedByFindings(result).filter((name) => !listed.has(name));
-      if (unknown.length > 0) throw new Error(`The answer says that a finding repeats ${unknown.map((name) => `"${name}"`).join(', ')}, which the task did not list as an item`);
+      if (unknown.length > 0) throw new InvalidAnswer(`The answer says that a finding repeats ${unknown.map((name) => `"${name}"`).join(', ')}, which the task did not list as an item`);
+    },
+    repeated(result) {
+      const named = new Set(repeatedByFindings(result));
+      return items.filter(({ name }) => named.has(name)).map(({ name, kind, text }) => ({ name, kind, text }));
     },
   };
 }

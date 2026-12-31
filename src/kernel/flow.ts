@@ -73,6 +73,11 @@ export type Task = {
   withoutOwnSuggestions?: boolean;
   /** When true, the worker is told of the items of the inbox, so it can name those a finding repeats. */
   openItems?: boolean;
+  /**
+   * Fields of the result that the runtime itself states, from what it gave the worker. They are not in the form the
+   * worker answers in, and an answer that states one is not valid.
+   */
+  runtimeFields?: string[];
 };
 
 /** Who performed a task. The runtime records it with the result; a worker does not state it. */
@@ -210,6 +215,7 @@ export function readTask(flow: Flow, params: unknown): { ok: true; task: Task } 
   }
   if (task.withoutOwnSuggestions !== undefined && typeof task.withoutOwnSuggestions !== 'boolean') issues.push('withoutOwnSuggestions: expected true or false');
   if (task.openItems !== undefined && typeof task.openItems !== 'boolean') issues.push('openItems: expected true or false');
+  if (task.runtimeFields !== undefined && !isTextList(task.runtimeFields)) issues.push('runtimeFields: expected a list of names');
   if (typeof task.result !== 'string' || !Object.hasOwn(flow.events, task.result)) {
     issues.push('result: expected an event the flow defines');
   } else if (isRecord(task.binding)) {

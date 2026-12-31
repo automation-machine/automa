@@ -9,7 +9,8 @@ const usage = `Usage: automa <command> [--repository <directory>]
 
   start <flow> --<input> <value> ...   Start a run. For pr-review: --candidate <name> --base <name>.
                                        For inbox: --item <name> --base <branch>.
-                                       For change: --request <text> --base <branch>.
+                                       For change: --base <branch>, with --request <text>,
+                                       --item <name> of an item that was taken up, or both.
                                        For intake: --kind <idea|task|issue|learning> --text <text>
                                        [--repeats <names>] [--by <name>].
   inbox [--decided]                    List what waits for a decision on whether it becomes work,

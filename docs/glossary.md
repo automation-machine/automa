@@ -47,7 +47,7 @@ Example: in a team of three, an agent implements a change (worker), a colleague 
 | Verdict | What a plan review says of one acceptance criterion: shown, not shown or not verified, with the reason. A verdict of shown also names the files it was made on, and it is kept after a correction while those files and the tests that name the criterion are unchanged. Not shown is a fault, and not verified is a risk a judge sees. |
 | Suggestion | What a worker says would make its kind of task go better: about the task, its inputs, the checks or the flow, and not about the candidate. The runtime asks for it with every result and keeps it in the log of the run. It is an item of the inbox, where a judge decides whether it becomes work. |
 | Inbox | The one list of everything that waits for a decision on whether it becomes work, computed from the logs of runs. |
-| Item | One thing in the inbox: an idea, a task, an issue or a learning that was put in, a remark or a fault of the reviews of an integrated change, or a suggestion. Items that say the same, as whoever made them saw it, are one group. A judge takes a group up, drops it or puts it off. |
+| Item | One thing in the inbox: an idea, a task, an issue or a learning that was put in, a remark or a fault of the reviews of an integrated change, or a suggestion. Items that say the same, as whoever made them saw it, are one group. A judge takes a group up, drops it or puts it off. A change can be started for a group that was taken up. |
 | Adapter | The code that connects the runtime to one thing outside it: an agent harness, or a host. |
 | Host | Where a project's work is integrated and discussed, such as GitHub. A flow publishes a decision there. |
 

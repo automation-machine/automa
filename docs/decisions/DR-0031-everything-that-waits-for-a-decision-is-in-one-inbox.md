@@ -36,13 +36,17 @@ People and agents see things that should perhaps lead to work: an idea, a task, 
 
 **Reviewers are also given decided items,** marked as such. Otherwise a dropped remark would come back as a new item with every review, and dropping it would settle nothing.
 
-**The next change starts a change for an item that was taken up,** gives its items to the planner and the judges, and shows in the list the change runs started for it and whether each was integrated. With it, a reviewer is told which name was wrong when a finding names an item the task did not list, the judge of a result is shown the kind and the text of what a finding repeats, and a group is listed with every text.
+**A change can be started for an item that was taken up.** Its run records the group and the reason it was taken up, gives them to the planner and the judges, and the list of what was decided shows the change runs started for it and whether each was integrated. A reviewer is told which name was wrong when a finding names an item the task did not list, the judge of a result is shown the kind and the text of what a finding repeats, and a group is listed with every text. This was built in the change after the one that built the way in and the list.
+
+**Not built:** closing an item by itself when its change is integrated (the list only shows that it was), one change for several groups, priorities, milestones and choosing the next work (the change after this one), linking changes that were started before, seeing an item, a decision or a run whose log is only on another branch, and holding the recorded items to the logs in the integration check, because those logs need not be in the candidate.
 
 [The inbox](../specs/inbox.md) states the behavior, and [the commands](../commands.md#the-inbox) shows the use.
 
 ## Consequences
 
-- An item that was taken up leads nowhere by itself until a change can be started for it. A person starts one with a request in their own words, and nothing links the two.
+- An item that was taken up leads nowhere by itself. A person starts a change for it, and an integrated change does not close it.
+- The change flow got version 18 with the start of a change for an item, so a run of version 17 that had not ended cannot be taken up.
+- A group that was made many times is long in the lists.
 - A project has to commit a policy of the inbox before it can decide an item.
 - A decision cannot be changed. An item decided by mistake is put in again without naming the old one.
 - A command does not yet record the answer of a judge agent, although a policy can name one.

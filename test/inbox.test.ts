@@ -227,6 +227,19 @@ test('INBOX-003: a run that was not integrated gives no remark', async () => {
   assert.deepEqual(openIn(made.repository.directory), []);
 });
 
+test('INBOX-003: the remarks of a log of version 17, which records no texts of what a finding repeats, are read with their groups', async () => {
+  const { directory, name } = await suggested(slow);
+  const findings = [{ severity: 'remark', file: 'export.mjs', line: 1, text: 'It is slow here.', repeats: [name(1)] }];
+  madeLog(directory, 'aaaaaaaa-0000-4000-8000-000000000000', 'change', '17', [
+    { type: 'decision.answered', request: { point: 'acceptance', evidence: { reviews: { plan: { findings } } } }, option: 'accept', by: { kind: 'person', name: 'Bo' }, through: 'automa answer', reason: 'Good.' },
+    { type: 'change.integrated', baseName: 'main', commit: 'abc' },
+  ]);
+
+  // The log written by hand is older than the suggestion, so the remark comes first and repeats it.
+  assert.deepEqual(namesOf(openIn(directory)), [['aaaaaaaa:1.1', 2]]);
+  assert.deepEqual(itemsOf(directory), [{ kind: 'remark', review: 'plan', text: 'It is slow here.', file: 'export.mjs', line: 1 }]);
+});
+
 test('INBOX-004: a fault and a criterion that is not shown, with which a change was accepted, are items', async () => {
   const made = await reviewed([review({ findings: [fault('A header line.')], verdict: 'not shown', why: 'The test is empty.' })]);
   await accept(made);
@@ -257,7 +270,7 @@ test('INBOX-005: a run of the change flow below version 17 gives no remark and n
   await accept(made);
   assert.equal(openIn(made.repository.directory).length, 2);
 
-  writeFileSync(made.file, readFileSync(made.file, 'utf8').replace('"flow":"change","version":"17"', '"flow":"change","version":"16"'));
+  writeFileSync(made.file, readFileSync(made.file, 'utf8').replace('"flow":"change","version":"18"', '"flow":"change","version":"16"'));
 
   assert.deepEqual(openIn(made.repository.directory), []);
 });
@@ -312,6 +325,12 @@ test('INBOX-007: open items of every kind are in one list, oldest first, each wi
   assert.match(printed, new RegExp(`  Waits for a judge in the run ${waiting.run}\\. Answer with: automa answer ${waiting.run.slice(0, 8)} --option <take-up\\|drop\\|put-off> --reason "<why>"`));
   assert.equal(printed.match(/  Not decided\. Ask a judge with: automa start inbox --item \S+ --base <branch>/g)?.length, 3);
   assert.equal(printed.includes(`--item ${task} `), false);
+  // Every item of a group is listed, each with its name, its kind, its text and where it came from, oldest first.
+  const added = open[2]?.members[1];
+  assert.match(
+    printed,
+    new RegExp(`\\n${idea}  idea\\n  > Export a year\\.\\n  Put in by Ada, .*\\n  Made 2 times, last \\S+\\.\\n  Also ${added?.id}  issue\\n  > A year is missing\\.\\n  Put in by Ada, \\S+, in the run ${added?.run}\\.\\n`),
+  );
 });
 
 test('INBOX-008: listing the inbox writes nothing, and the same logs give the same list whatever order they are in', async () => {
@@ -359,7 +378,7 @@ test('INBOX-010: items of any kinds, a suggestion among them, that repeat each o
   await put(directory, { kind: 'issue', text: 'Both are about speed.', repeats: `${idea}, ${name(1)}` });
 
   assert.deepEqual(namesOf(openIn(directory)), [[name(1), 3]]);
-  assert.match(listed(directory), new RegExp(`^${name(1)}  suggestion  Cache the install\\n  > It is slow\\.\\n  From the reviewer .*\\n  Made 3 times, last \\d{4}-\\d{2}-\\d{2}\\.\\n  Not decided\\.`));
+  assert.match(listed(directory), new RegExp(`^${name(1)}  suggestion  Cache the install\\n  > It is slow\\.\\n  From the reviewer .*\\n  Made 3 times, last \\d{4}-\\d{2}-\\d{2}\\.\\n  Also `));
 });
 
 test('INBOX-010: a suggestion that repeats earlier ones joins their groups, and a name that no log holds is passed over', async () => {
@@ -717,13 +736,13 @@ test('INBOX-020: a decision covers what repeats what the judge was given, and a 
   assert.doesNotMatch(decidedIn(directory), /decided otherwise|joined since/);
 });
 
-test('INBOX-021: the list of what was decided shows each group once, with its earliest item, how often it was made, the choice, who and why', async () => {
+test('INBOX-021: the list of what was decided shows each group once, with every item of it oldest first, how often it was made, the choice, who and why', async () => {
   const repository = newRepository(null);
   const { directory } = repository;
   allowDeciding(repository);
   assert.equal(decidedIn(directory), 'Nothing in .automa/runs/ has been taken up or dropped.');
   const one = await put(directory, { kind: 'idea', text: 'Export a year.' });
-  await put(directory, { kind: 'task', text: 'A year at once.', repeats: one });
+  const also = await put(directory, { kind: 'task', text: 'A year at once.', repeats: one });
   const two = await put(directory, { kind: 'issue', text: 'A day is missing.' });
   await put(directory, { kind: 'learning', text: 'Still open.' });
   await decide(directory, one, 'take-up', 'Twice is enough.');
@@ -734,7 +753,8 @@ test('INBOX-021: the list of what was decided shows each group once, with its ea
   assert.match(
     printed,
     new RegExp(
-      `^${one}  idea\\n  > Export a year\\.\\n  Put in by Ada, .*\\n  Made 2 times, last \\d{4}-\\d{2}-\\d{2}\\.\\n  Taken up by Ada, with the reason:\\n  > Twice is enough\\.\\n\\n` +
+      `^${one}  idea\\n  > Export a year\\.\\n  Put in by Ada, .*\\n  Made 2 times, last \\d{4}-\\d{2}-\\d{2}\\.\\n  Also ${also}  task\\n  > A year at once\\.\\n  Put in by Ada, .*\\n` +
+        `  Taken up by Ada, with the reason:\\n  > Twice is enough\\.\\n  No change was started for it\\. Start one with: automa start change --item ${one} --base <branch>\\n\\n` +
         `${two}  issue\\n  > A day is missing\\.\\n  Put in by Ada, .*\\n  Made once\\.\\n  Dropped by Bo, with the reason:\\n  > It is not\\.\\n$`,
     ),
   );

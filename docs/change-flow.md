@@ -39,6 +39,8 @@ The agents correct faults between themselves. A judge sees the result when the r
 
 The diagram shows the design. [The generated page of the flow](flows/change.md) shows every step and transition as the code has them, and [the spec](specs/change-flow.md) states the behavior as acceptance criteria.
 
+**A change can be started for an item of [the inbox](commands.md#a-change-for-an-item)** that was taken up. After the base is recorded, the runtime reads the item's group from the logs in the working tree and records every item with its kind, title, text and origin, and the judge's reason for taking it up. The worker that made an item is not named. Without a request, the text of the named item is the request. The planner, the judge of the plan and the judge of the result are given the items; the implementer and the reviewers work from the approved plan. Everything comes from that record, so a replay gives the same run whatever has happened to the inbox since. A name no log holds, and a group that was dropped, put off, never decided, waits for a judge or was opened again by an unseen item, ends the run as stopped with the reason, before any task and without a branch. In a request the items are evidence like any other: indented, without the `>` marks of the inbox, and shortened when printed if a text has more than twelve lines. The log holds all of it.
+
 **Before the planning**, the runtime checks that the planner, the implementer and the role of each review have a worker. When one is missing, the run stops with a fault that names all of them, and `resume` takes it up when the file of the workers names them. No task has been given out, no attempt is used and no branch exists. A role that is misspelled in the policy needs a new run, because the run has recorded its policy. The check does not try the harness or the model of a worker.
 
 **The planner is given a list of the existing specs**, as `specs`: for each one its file under `docs/specs/`, its title, its purpose, its prefix and its highest acceptance ID, retired criteria included. It chooses the spec, the prefix and the number of a new criterion from the list, and reads a spec whose behavior the change touches. A spec that cannot be read in full is in the list with what is wrong with it, and a prefix or an ID that could not be found is `null`. The runtime makes the list from the base commit when it records the base, so every attempt of a run is given the same one. The list holds no criteria, and it replaces no check: the plan is still checked against the specs.
@@ -269,9 +271,9 @@ One reviewer can miss what another finds. The policy therefore lists the reviews
 
 Every review also gets the result of each check with the end of its output, and can read [the full output as files](adapters.md#the-output-of-the-checks).
 
-A review is also given the items of [the inbox](commands.md#the-inbox) other than suggestions: each group that holds one, with its name, the kind and the text of its earliest item, and whether it is open, was taken up or was dropped. The decided ones are given too, because a dropped remark would otherwise come back as a new item with every review that sees it. The review reports what it sees all the same, and a finding can name under `repeats` the items it says the same as. An answer in which a finding names an item the task did not list is not a valid review. When the change is integrated, its remarks and the faults it was accepted with come into the inbox, in the groups those names give.
+A review is also given the items of [the inbox](commands.md#the-inbox) other than suggestions: each group that holds one, with its name, the kind and the text of its earliest item, and whether it is open, was taken up or was dropped. The decided ones are given too, because a dropped remark would otherwise come back as a new item with every review that sees it. The review reports what it sees all the same, and a finding can name under `repeats` the items it says the same as. An answer in which a finding or a suggestion names an item the task did not list is not a valid review, and the reviewer is told which name was wrong. The runtime records, with the result of a review, the kind and the text of each item its findings name, from the list the reviewer was given, and the judge of the result is shown them as `repeatedItems`, also for a remark that is kept and for an earlier fault that was not corrected. When the change is integrated, its remarks and the faults it was accepted with come into the inbox, in the groups those names give.
 
-A finding is a fault or a remark. A plan review that lacks a verdict, gives one twice, names a criterion it was not asked about or gives `shown` without a file is not a valid review, and the reviewer is asked again with what was wrong.
+A finding is a fault or a remark. A plan review that lacks a verdict, gives one twice, names a criterion it was not asked about or gives `shown` without a file is not a valid review. A reviewer whose answer is not valid is asked again with what was wrong with it, whatever the kind of the review and whether it is of the whole change or of a correction. A harness that fails, a time-out and a reviewer that changed files are failures of the worker instead.
 
 **Chosen:**
 
@@ -500,6 +502,9 @@ Each is a test with simulated workers, in `test/change.test.ts`, `test/moved-bas
 | A plan names a goal that does not exist | The plan is refused before a judge is asked |
 | A plan refers to a criterion or a decision that does not exist | The plan is refused before a judge is asked |
 | A decision request has an option without arguments for and against | The request is refused |
+| A change is started for an item that was not taken up, or that no log holds | The run stops and says which, with no task given out and no branch |
+| A log of an item is removed, or an item joins the group, after the change started | The run goes on with what it recorded |
+| A review of the whole change names an item the task did not list | It is not a valid result, and the reviewer is told which name |
 | The project has no vision or goals | The flow runs, and the decision request says so |
 | The user has uncommitted work | It is left as it is, and the integration waits |
 | The base is checked out in another working tree of the repository | The files there are brought along, and uncommitted work in the way there makes the integration wait |
@@ -524,7 +529,7 @@ Each is a test with simulated workers, in `test/change.test.ts`, `test/moved-bas
 
 - Plans across several changes, and selecting the next piece of work.
 - Planning again when the base moved and the change cannot be brought up to date. The run stops, and the work that was done is given up with its branch.
-- A way to start a change from an item of the inbox that was taken up.
+- Closing an item when its change is integrated, and one change for several groups of the inbox. [A change for an item](commands.md#a-change-for-an-item) says what is built.
 - Investigations that end without a delivery.
 - A choice between several workers for the same role. `.automa/workers.json` names one worker for each role, so the planner, the implementer and each review can already be different agents.
 - Other forms of a test report than JUnit XML, and more than one check with a report. [Evidence from the tests](#evidence-from-the-tests) says what is built.

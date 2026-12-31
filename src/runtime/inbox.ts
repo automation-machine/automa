@@ -82,6 +82,15 @@ export type Answer = {
   given: string[];
 };
 
+/** A run of the change flow that was started for an item. */
+export type StartedChange = {
+  run: string;
+  at: string;
+  /** The name of the item it was started with. */
+  item: string;
+  state: 'integrated' | 'ended' | 'not ended';
+};
+
 /** The items that say the same, with what judges answered about them. A judge decides a group as one. */
 export type Group = {
   /** The name of the group: that of its earliest item. */
@@ -98,6 +107,8 @@ export type Group = {
   waiting: string | null;
   /** Every answer about an item of the group, oldest first. */
   answers: Answer[];
+  /** The runs of the change flow that were started for an item of the group, oldest first. */
+  changes: StartedChange[];
 };
 
 type Read = { run: string; entries: readonly LogEntry[] };
@@ -216,6 +227,20 @@ function askedBy({ run, entries }: Read): Asked[] {
   return [{ run, at: entry.at, given, answer: { choice, by: by.name, reason, run, at: entry.at, given } }];
 }
 
+const startedFor = z.object({ item: z.string() });
+
+/**
+ * A run of the change flow that was started for an item. One that was refused at its start, because the item was not
+ * taken up, is none. How it stands is read from its events, so a run of an earlier version is read too.
+ */
+function changedBy({ run, entries }: Read): StartedChange[] {
+  const input = startedFor.safeParse(entries[0]?.event.input);
+  const has = (type: string) => entries.some((entry) => entry.event.type === type);
+  if (!input.success || has('items.unavailable')) return [];
+  const state = has('change.integrated') ? 'integrated' : has('work.discarded') ? 'ended' : 'not ended';
+  return [{ run, at: entries[0]?.at ?? '', item: input.data.item, state }];
+}
+
 /** Where an item stands in its run: the number of its event, then its place in the event. */
 function placeOf({ id }: Item): number {
   const [seq = '0', index = '0'] = id.slice(id.indexOf(':') + 1).split('.');
@@ -254,7 +279,7 @@ function covers({ given }: Answer, members: Item[]): boolean {
 }
 
 /** A group with what was answered about it. `asked` is in the order of the answers, so the earliest counts. */
-function standing(members: [Item, ...Item[]], asked: Asked[]): Group {
+function standing(members: [Item, ...Item[]], asked: Asked[], started: StartedChange[]): Group {
   const names = new Set(members.map(({ id }) => id));
   const about = asked.filter(({ given }) => given.some((name) => names.has(name)));
   const answers = about.flatMap(({ answer }) => (answer === null ? [] : [answer]));
@@ -268,6 +293,7 @@ function standing(members: [Item, ...Item[]], asked: Asked[]): Group {
     since: decided === null ? 0 : members.filter(({ id }) => !decided.given.includes(id)).length,
     waiting: about.find(({ answer }) => answer === null)?.run ?? null,
     answers,
+    changes: started.filter(({ item }) => names.has(item)),
   };
 }
 
@@ -281,6 +307,7 @@ export function groupsIn(repository: string, without?: string): { groups: Group[
   const files = existsSync(directory) ? readdirSync(directory).filter((file) => file.endsWith('.jsonl')) : [];
   const items: Item[] = [];
   const asked: Asked[] = [];
+  const started: StartedChange[] = [];
   const unread: string[] = [];
   for (const file of files) {
     const run = file.slice(0, -'.jsonl'.length);
@@ -299,13 +326,17 @@ export function groupsIn(repository: string, without?: string): { groups: Group[
     // written into lines of the runtime, so from here on each is one line.
     const read = { run: oneLine(run), entries };
     if (flow === INTAKE_FLOW) items.push(...putInBy(read));
-    if (flow === CHANGE_FLOW) items.push(...reviewedBy(read));
+    if (flow === CHANGE_FLOW) {
+      items.push(...reviewedBy(read));
+      started.push(...changedBy(read));
+    }
     items.push(...suggestionsOf(read.run, entries));
     asked.push(...askedBy(read));
   }
   items.sort((one, other) => one.at.localeCompare(other.at) || one.run.localeCompare(other.run) || placeOf(one) - placeOf(other));
   asked.sort((one, other) => one.at.localeCompare(other.at) || one.run.localeCompare(other.run));
-  return { groups: joined(items).map((members) => standing(members, asked)), unread: unread.sort() };
+  started.sort((one, other) => one.at.localeCompare(other.at) || one.run.localeCompare(other.run));
+  return { groups: joined(items).map((members) => standing(members, asked, started)), unread: unread.sort() };
 }
 
 /** The groups that are open and those that were taken up or dropped, each oldest first. */
@@ -429,6 +460,51 @@ function described({ id, repeats: _, title, by, flow, role, review, file, ...res
   // A field an item does not have is left out, so the event holds nothing that JSON cannot record.
   const held = Object.fromEntries(Object.entries(lines).filter(([, value]) => value !== undefined));
   return { item: id, ...rest, ...held };
+}
+
+/** The fields of the event that records the items a change is started for. */
+export const itemsRead = z.strictObject({
+  /** The name of the group: that of its earliest item. */
+  item: z.string(),
+  /** The name the change was started with: that of any item of the group. */
+  named: z.string(),
+  /** Each item of the group, oldest first, with where it came from. A worker that made one is not named. */
+  members: itemRead.shape.members,
+  /** The reason the judge gave for taking the group up. */
+  reason: z.string(),
+});
+
+/** The fields of the event that says why no change can be started for an item. */
+export const itemsUnavailable = z.strictObject({ named: z.string(), reason: z.string() });
+
+/** The effect by which a state asks for the items a change is started for. */
+export const takenEffect = {
+  taken: (_: unknown, _params: z.infer<typeof ReadParams>): void => {},
+};
+
+/** Why a group that is not taken up is not. */
+function notTakenUp({ members, decided, waiting, answers }: Group): string {
+  if (decided !== null) return `It was ${CHOSEN[decided.choice]} in the run ${decided.run}.`;
+  if (waiting !== null) return `It is open: the run ${waiting} waits for a judge to decide it.`;
+  const putOff = answers.findLast((answer) => answer.choice === 'put-off');
+  if (putOff !== undefined && covers(putOff, members)) return `It is open: it was put off in the run ${putOff.run}.`;
+  const earlier = answers.find((answer) => answer.choice !== 'put-off');
+  if (earlier !== undefined) return `It is open again: an item that no judge was given has joined it since it was decided in the run ${earlier.run}.`;
+  if (putOff !== undefined) return `It is open: it was put off in the run ${putOff.run}.`;
+  return 'It is open: no judge has decided it.';
+}
+
+/** Reads the group of an item from the logs, for a change that is started for it. Only a group that was taken up is read. */
+export function readTakenUp(repository: string): Performer {
+  return (params) => {
+    const { item: named } = ReadParams.parse(params);
+    const unavailable = (reason: string) => ({ type: 'items.unavailable', named, reason: `No change is started for "${oneLine(named)}". ${reason}` });
+    const { groups } = groupsIn(repository);
+    const found = groups.find(({ members }) => members.some(({ id }) => id === named));
+    if (found === undefined) return unavailable(`No log in ${RUNS_DIRECTORY}/ holds an item with this name.`);
+    if (found.decided?.choice !== 'take-up') return unavailable(notTakenUp(found));
+    return { type: 'items.read', item: found.id, named, members: found.members.map(described), reason: found.decided.reason };
+  };
 }
 
 /** Reads an item and those that say the same from the logs of the repository, for a judge to decide. */

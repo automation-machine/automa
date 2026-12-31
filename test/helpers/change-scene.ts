@@ -163,17 +163,30 @@ export function changeScene(options: { policy?: Record<string, unknown>; bare?: 
     }
   }
 
-  const { id, file } = newRunLog(repository.directory);
+  let { id, file } = newRunLog(repository.directory);
   const input = { request: options.request ?? 'An empty month should export as an empty file.', base: 'main' };
   let run: Run = startRun(change, openLog(file), input, id);
   const scene = {
     repository,
     base,
-    file,
     tasks,
-    branch: `automa/${id}`,
+    get id() {
+      return id;
+    },
+    get file() {
+      return file;
+    },
+    get branch() {
+      return `automa/${id}`;
+    },
     get run() {
       return run;
+    },
+    /** Starts another run, such as one for an item of the inbox, with a log of its own. The steps are then its steps. */
+    startFor(about: { item?: string; request?: string }) {
+      ({ id, file } = newRunLog(repository.directory));
+      run = startRun(change, openLog(file), { base: 'main', ...about }, id);
+      tasks.length = 0;
     },
     /** Gives the workers their turns and takes steps until the run ends or waits. */
     async steps(script: Workers = {}) {
