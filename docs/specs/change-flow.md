@@ -54,7 +54,7 @@ Given a review that reports faults of which at least one is not repeated (CHANGE
 
 ### CHANGE-013: A change to the documents that frame the work asks a person
 
-Given work that changes the vision, a goal, the strategy or a decision record, when the result is to be accepted, then a person is asked, whatever the mode of the policy is.
+Given work that changes, adds or removes the vision, a goal, the milestones, the strategy or a decision record, when the result is to be accepted, then a person is asked, whatever the mode of the policy is.
 
 ### CHANGE-014: A base that moved brings the change up to date
 
@@ -86,7 +86,7 @@ Given work that alters or removes a test the base already had, or a file the pol
 
 ### CHANGE-021: What the work is measured by stays with a person
 
-Given a policy that lets an agent judge, when a request lists a change to the setup, to the tests the base had or the test basis, or to the vision, a goal, the strategy or a decision record, then only a person may answer it, and an answer from an agent is refused. Any other risk, such as a plan that names no goal or a fault the workers did not correct, is answered by the judges the policy names.
+Given a policy that lets an agent judge, when a request lists a change to the setup, to the tests the base had or the test basis, or to the vision, a goal, the milestones, the strategy or a decision record, then only a person may answer it, and an answer from an agent is refused. Any other risk, such as a plan that names no goal or a fault the workers did not correct, is answered by the judges the policy names.
 
 ### CHANGE-022: A worker that reviews its own work is a risk
 

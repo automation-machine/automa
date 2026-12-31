@@ -48,13 +48,13 @@ Given an item of any kind for which whoever made it named one or more earlier it
 
 Given a review task of the change flow and items other than suggestions in the inbox, when the task is given out, then the reviewer is given each group that holds such an item, with its name, the kind and the text of its earliest item, and whether it is open, was taken up or was dropped. The reviewer is asked to report what it sees all the same and to name the items that a finding repeats. An answer in which a finding names an item the task did not list is not a valid result.
 
-### INBOX-012: A run of the inbox accepts no candidate
+### INBOX-012: A run about items accepts no candidate
 
-Given a candidate whose only logs are of items that were put in or decided, or of the earlier suggestion flow, when the integration check runs, then the candidate may not be integrated, and none of these logs is reported as a problem of the candidate.
+Given a candidate whose only logs are of items that were put in, decided or given a place in the order, or of the earlier suggestion flow, when the integration check runs, then the candidate may not be integrated, and none of these logs is reported as a problem of the candidate.
 
 ### INBOX-013: What another wrote cannot pass for a line of the runtime
 
-Given an item or a reason whose text has lines that look like those the runtime writes, such as the name of another item, a command, a recommendation or a decision, when the inbox or a request about an item is printed, then every line of that text has a mark in front that no line of the runtime has. A title, a file or a name is printed on one line, also when a log holds it on several.
+Given an item, a reason or the outcome of a milestone whose text has lines that look like those the runtime writes, such as the name of another item, a command, a recommendation or a decision, when the inbox, the milestones, the next work or a request about an item or its place is printed, then every line of that text has a mark in front that no line of the runtime has. A title, a file or a name is printed on one line, also when a log or a document holds it on several.
 
 ### INBOX-014: A judge is given every item of the group in full
 
