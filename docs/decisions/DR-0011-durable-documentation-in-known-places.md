@@ -20,6 +20,7 @@ When the reasons for a change live in a conversation or in a tool's private stat
 | Vision | What the product is, whom it serves and what is out of scope. The owner states it; an agent may ask, suggest and sharpen |
 | Goals | An outcome the owner wants, with who wants it, why, and what success looks like. One file for each goal |
 | Strategy | How the project gets from where it is to the vision: the order of the work and what is left out. Optional; a small project may have none |
+| Milestones | The steps on the way to the goals, in the order the owner wants them, each with its outcome ([the format](../formats/milestones.md)). Optional. Added on December 31, 2026 |
 | Decision records | A project's choices that matter for the product, with their reasons |
 | Specs | The accepted behavior of each capability, with its acceptance criteria |
 | Glossary | The project's words, each defined once |
@@ -33,7 +34,7 @@ When the reasons for a change live in a conversation or in a tool's private stat
 | Glossary, architecture, instructions for agents | Keeps it current as part of a change | Is not asked |
 | Specs and decision records | Writes them | Approves them with the plan |
 | Strategy | Keeps the status current and proposes a new order | Approves a new order |
-| Vision and goals | Finds what is out of date and proposes a text | The owner confirms every change |
+| Vision, goals and milestones | Finds what is out of date and proposes a text | The owner confirms every change |
 
 The runtime enforces the last row. Instructions for agents, such as `AGENTS.md`, are shown to the reviewer like any other change. A rule that must hold belongs in the runtime or a policy.
 

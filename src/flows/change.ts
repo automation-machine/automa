@@ -19,7 +19,7 @@ import {
 import type { ListedSpec } from '../runtime/change.ts';
 import { changesOf, droppedRisks } from '../runtime/changed-tests.ts';
 import type { NamingTests, TestRecord } from '../runtime/changed-tests.ts';
-import { itemsRead, itemsUnavailable, takenEffect } from '../runtime/inbox.ts';
+import { CHANGE_VERSION, itemsRead, itemsUnavailable, takenEffect } from '../runtime/inbox.ts';
 import { checksEffect, checksFinished, fullOutputs, hasFailed, reportingCheck, withoutOutputs } from '../runtime/checks.ts';
 import { faultsEffect, faultsFinished, faultsSetting, lineBelongs, REASONS } from '../runtime/mutation.ts';
 import type { TriedTest } from '../runtime/mutation.ts';
@@ -674,7 +674,7 @@ function acceptanceRequest(context: Context): DecisionRequest {
     ...(context.plan?.setup === true || (verified?.setup.length ?? 0) > 0 ? [`The change alters or removes the setup, so a person accepts it: ${verified?.setup.join(', ') || 'the plan says so'}.`] : []),
     ...((verified?.weakened.length ?? 0) > 0 ? [`The change alters or removes tests the base already had, so the checks may prove less than before: ${verified?.weakened.join(', ')}.`] : []),
     ...((verified?.testBasis.length ?? 0) > 0 ? [`The change alters or removes the test basis, so the checks may prove less than before: ${verified?.testBasis.join(', ')}.`] : []),
-    ...((verified?.frame.length ?? 0) > 0 ? [`The change edits the vision, a goal, the strategy or a decision record, which a person approves: ${verified?.frame.join(', ')}.`] : []),
+    ...((verified?.frame.length ?? 0) > 0 ? [`The change edits the vision, a goal, the milestones, the strategy or a decision record, which a person approves: ${verified?.frame.join(', ')}.`] : []),
   ];
   // A worker that reviews its own work is no second pair of eyes. The request says so without naming the worker.
   const implementer = context.implementedBy;
@@ -933,7 +933,7 @@ const machine = setup({
   },
 }).createMachine({
   id: 'change',
-  version: '18',
+  version: CHANGE_VERSION,
   description: 'Takes a change from a request to an integrated result.',
   context: ({ input }) => ({
     input, request: input.request ?? '', items: null, named: {}, base: '', branch: '', policy: unread, policyVersion: '', goals: [], vision: null, strategy: null, specs: [], plan: null, checked: null, baseTests: [], record: null,

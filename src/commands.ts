@@ -11,7 +11,10 @@ import { openLog, readLog } from './kernel/log.ts';
 import { answerDecision, pendingDecision, resumeRun, startRun } from './kernel/run.ts';
 import type { Run } from './kernel/run.ts';
 import { runSteps } from './kernel/runner.ts';
-import { git } from './runtime/git.ts';
+import { milestonesSourceAt } from './runtime/change.ts';
+import { git, resolveCommit } from './runtime/git.ts';
+import { MILESTONES_PATH, nextOf, planOf, statedIn, stateOfWork } from './runtime/milestones.ts';
+import type { Milestone, Passed, Plan } from './runtime/milestones.ts';
 import { CHOSEN, inboxIn } from './runtime/inbox.ts';
 import type { Group, Item, StartedChange } from './runtime/inbox.ts';
 import { checkIntegration } from './runtime/integration.ts';
@@ -211,6 +214,119 @@ function printDecision(context: Context, group: Group): void {
 
 const capital = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 
+/** A branch name as it goes into a command that a person copies. */
+const branch = (name: string) => (/^[0-9A-Za-z_][0-9A-Za-z._/-]*$/.test(name) ? name : '<branch>');
+
+const placing = (item: string, milestone: string, base: string) => `automa start place --item ${typed(item)} --milestone ${milestone} --base ${branch(base)}`;
+
+/** The plan of the repository against the milestones of a base, or null when its document is not in order, which is said. */
+function planFor(context: Context, options: Options): { plan: Plan; base: string } | null {
+  const { base } = options;
+  if (base === undefined) throw new UsageError('Name the branch whose milestones count with --base.');
+  const stated = statedIn(milestonesSourceAt(context.repository, resolveCommit(context.repository, base)));
+  if (stated.problems.length > 0) {
+    context.print(`${MILESTONES_PATH} on ${oneLine(base)} is not in order:`);
+    for (const problem of stated.problems) context.print(`  ${problem}`);
+    return null;
+  }
+  return { plan: planOf(context.repository, stated.milestones), base };
+}
+
+function printUnread(context: Context, { unread }: Plan): void {
+  if (unread.length === 0) return;
+  context.print(`${unread.length} ${unread.length === 1 ? 'log' : 'logs'} could not be read: ${unread.join(', ')}. A log that cannot be read may hold a decision or a change that would alter this answer.`);
+}
+
+/** Each change of a group that ended without being integrated, with why. */
+function printEnded(context: Context, { changes }: Group): void {
+  for (const { run, standing, why } of changes) {
+    if (standing !== 'stopped' && standing !== 'rejected') continue;
+    context.print(`  In the run ${oneLine(run)}: ${standing}, with the reason:`);
+    printQuoted(context, why);
+  }
+}
+
+function printWork(context: Context, group: Group): void {
+  printGroup(context, group);
+  context.print(`  State: ${stateOfWork(group)}.`);
+  printEnded(context, group);
+}
+
+/** Shows the milestones of a base in order, with their items and state, and then what is taken up without a milestone. */
+export function milestones(context: Context, options: Options = {}): number {
+  const read = planFor(context, options);
+  if (read === null) return 1;
+  const { plan, base } = read;
+  if (plan.milestones.length === 0) context.print(`The project has stated no milestones in ${MILESTONES_PATH} on ${oneLine(base)}.`);
+  for (const { name, title, outcome, goal, groups } of plan.milestones) {
+    context.print(`${name}  ${oneLine(title)}`);
+    printQuoted(context, outcome);
+    context.print(`  Goal: ${oneLine(goal.id)}  ${oneLine(goal.title)}`);
+    const states = groups.map(stateOfWork);
+    const count = (state: string) => states.filter((each) => each === state).length;
+    context.print(`  Integrated: ${count('integrated')}, under way: ${count('under way')}, without a change: ${count('without a change')}.`);
+    if (groups.length === 0) context.print('  No item is in this milestone.');
+    else if (count('integrated') === groups.length) context.print('  Every item of it is integrated. That does not say that its outcome was achieved.');
+    context.print('');
+    for (const group of groups) {
+      printWork(context, group);
+      context.print('');
+    }
+  }
+  if (plan.unplaced.length === 0) context.print('Nothing that was taken up is without a milestone.');
+  else {
+    context.print('Taken up without a milestone, oldest first:');
+    context.print('');
+  }
+  for (const { group, gone } of plan.unplaced) {
+    printWork(context, group);
+    if (gone !== null) context.print(`  It was placed in the milestone "${gone}", which the document no longer has.`);
+    context.print(`  Propose a place with: ${placing(group.id, '<milestone>', base)}`);
+    context.print('');
+  }
+  printUnread(context, plan);
+  return 0;
+}
+
+function printPassed(context: Context, passed: Passed[], base: string): void {
+  for (const { milestone, group, why, changes } of passed) {
+    context.print(`Passed over: ${group.id} in the milestone ${milestone.name}.`);
+    for (const { run, why: reason } of changes) {
+      if (why === 'under way') context.print(`  A change is under way in the run ${oneLine(run)}.`);
+      else {
+        context.print(`  A change was rejected in the run ${oneLine(run)}, with the reason:`);
+        printQuoted(context, reason);
+      }
+    }
+    if (why === 'rejected') context.print(`  It waits until a judge places it again: ${placing(group.id, milestone.name, base)}`);
+  }
+}
+
+const heading = ({ name, title }: Milestone) => `${name}  ${oneLine(title)}`;
+
+/** Names the one item that comes next, with the command that starts its change. */
+export function next(context: Context, options: Options = {}): number {
+  const read = planFor(context, options);
+  if (read === null) return 1;
+  const { plan, base } = read;
+  const { next: found, passed } = nextOf(plan);
+  if (found === null) {
+    context.print('There is no next work: no placed item can be started.');
+    if (plan.milestones.length === 0) context.print(`The project has stated no milestones in ${MILESTONES_PATH} on ${oneLine(base)}.`);
+    const count = plan.unplaced.length;
+    context.print(`${count} ${count === 1 ? 'group is' : 'groups are'} taken up without a milestone. List them with: automa milestones --base ${branch(base)}`);
+  } else {
+    context.print(`Next, in the milestone ${heading(found.milestone)}:`);
+    printGroup(context, found.group);
+    printEnded(context, found.group);
+    context.print(`Start its change with: automa start change --item ${typed(found.group.id)} --base ${branch(base)}`);
+  }
+  if (passed.length > 0) context.print('');
+  printPassed(context, passed, base);
+  printUnread(context, plan);
+  return found === null ? 1 : 0;
+}
+
 /** Runs the integration check. */
 export function check(context: Context, options: Options): number {
   if (options.base === undefined) throw new UsageError('Name what the candidate is integrated into with --base.');
@@ -260,6 +376,10 @@ async function advance(context: Context, run: Run): Promise<number> {
     context.print(`Commit ${RUNS_DIRECTORY}/${run.id}.jsonl so the item is kept with the repository.`);
   } else if (!accepts && last?.type === 'decision.answered') {
     context.print(`Commit ${RUNS_DIRECTORY}/${run.id}.jsonl so the decision is kept with the repository.`);
+    if (run.flow.machine.id === 'inbox' && state === 'taken-up') {
+      const item = readLog(join(repository, RUNS_DIRECTORY, `${run.id}.jsonl`)).entries.find((entry) => entry.event.type === 'item.read')?.event.item;
+      context.print(`Give it a place in the order of the work with: ${placing(String(item), '<milestone>', '<branch>')}`);
+    }
   }
   return state === run.flow.accepted.state ? 0 : 1;
 }

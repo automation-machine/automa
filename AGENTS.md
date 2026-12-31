@@ -1,6 +1,6 @@
 # Repository conventions
 
-Automa automates known processes by running each as a flow that a runtime in code controls. Software development is the first scenario. Read [the vision](docs/vision.md), [the goals](docs/goals/README.md), [the strategy](docs/strategy.md) and [the decisions](docs/decisions/README.md) before proposing work.
+Automa automates known processes by running each as a flow that a runtime in code controls. Software development is the first scenario. Read [the vision](docs/vision.md), [the goals](docs/goals/README.md), [the strategy](docs/strategy.md) and [the decisions](docs/decisions/README.md) before proposing work. When the owner has stated milestones in `docs/milestones.md` ([the format](docs/formats/milestones.md)), read them too; `node src/cli.ts next --base main` names what comes next.
 
 ## What governs the work
 

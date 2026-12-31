@@ -495,7 +495,7 @@ Each is a test with simulated workers, in `test/change.test.ts`, `test/moved-bas
 | The base moves, and its policy of the flow changed | The run stops: it does not go on under a policy the base no longer has |
 | The process stops while an agent writes, or the agent runs out of time | Nothing reaches the repository, and the next attempt goes on from the work that was done |
 | The agent of an interrupted attempt still runs when the task is given again | The next attempt has a directory of its own, and what the earlier agent writes after the hand-over does not reach it |
-| A change edits the vision, a goal, the strategy or a decision record under an `auto` policy | A person is asked |
+| A change edits, adds or removes the vision, a goal, the milestones, the strategy or a decision record under an `auto` policy | A person is asked |
 | The policy lets an agent judge, and the request lists a change to the setup, the checks or the documents that frame the work | Only a person may answer |
 | The policy lets an agent judge, and the request lists another risk, such as a fault that was not corrected | The agent may answer |
 | A change alters or removes a test the base had, or the configuration of the checks, under an `auto` policy | A person is asked. A test the change adds is not a risk |

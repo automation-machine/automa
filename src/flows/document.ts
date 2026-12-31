@@ -7,6 +7,7 @@ import { workers } from '../runtime/workers.ts';
 import { change, POLICY_PATH as CHANGE_POLICY_PATH, policy as changePolicy } from './change.ts';
 import { inbox, POLICY_PATH as INBOX_POLICY_PATH, policy as inboxPolicy } from './inbox.ts';
 import { intake } from './intake.ts';
+import { place, POLICY_PATH as PLACE_POLICY_PATH, policy as placePolicy } from './place.ts';
 import { POLICY_PATH, policy, prReview } from './pr-review.ts';
 
 export function documents(): Record<string, string> {
@@ -54,6 +55,19 @@ export function documents(): Record<string, string> {
       'A person or a program puts in an idea, a task, an issue or a learning. No judge is asked and no worker takes part, so the flow has no policy. [The commands](../commands.md#the-inbox) shows the use, and [The inbox](../specs/inbox.md) states the behavior.',
       '',
     ].join('\n'),
+    'docs/flows/place.md': [
+      '<!-- Generated from src/flows/place.ts by `npm run docs`. Do not edit. -->',
+      '# The place flow',
+      '',
+      `${place.machine.root.description ?? ''} Flow \`${place.machine.id}\`, version ${place.machine.version ?? '(none)'}.`,
+      '',
+      '```mermaid',
+      diagram(place),
+      '```',
+      '',
+      `The judge places the item as proposed or leaves it as it is. The runtime recommends nothing, because it cannot tell what comes first, so a judge is always asked. A project says who may answer in \`${PLACE_POLICY_PATH}\`, which the run reads from the base. [place-policy.schema.json](../formats/place-policy.schema.json) describes the file. [The commands](../commands.md#the-order-of-the-work) shows the use, and [Milestones and the next work](../specs/milestones.md) states the behavior.`,
+      '',
+    ].join('\n'),
     'docs/flows/change.md': [
       '<!-- Generated from src/flows/change.ts by `npm run docs`. Do not edit. -->',
       '# The change flow',
@@ -69,6 +83,7 @@ export function documents(): Record<string, string> {
     ].join('\n'),
     'docs/formats/change-policy.schema.json': `${JSON.stringify({ title: 'The policy of the change flow', ...z.toJSONSchema(changePolicy, { target: 'draft-2020-12' }) }, null, 2)}\n`,
     'docs/formats/inbox-policy.schema.json': `${JSON.stringify({ title: 'The policy of the inbox', ...z.toJSONSchema(inboxPolicy, { target: 'draft-2020-12' }) }, null, 2)}\n`,
+    'docs/formats/place-policy.schema.json': `${JSON.stringify({ title: 'The policy of the place flow', ...z.toJSONSchema(placePolicy, { target: 'draft-2020-12' }) }, null, 2)}\n`,
     'docs/formats/pr-review-policy.schema.json': `${JSON.stringify({ title: 'The policy of the PR review flow', ...schema }, null, 2)}\n`,
     'docs/formats/workers.schema.json': `${JSON.stringify({ title: 'The workers of a project', ...z.toJSONSchema(workers, { target: 'draft-2020-12' }) }, null, 2)}\n`,
   };

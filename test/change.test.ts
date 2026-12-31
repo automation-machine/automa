@@ -423,8 +423,30 @@ test('CHANGE-013: a change that edits the vision or a goal asks a person, also w
 
   assert.equal(await scene.steps({ implementer: [editsGoal], reviewer: [fine] }), 'waiting');
 
-  assert.deepEqual(pendingDecision(scene.run)?.risks, ['The change edits the vision, a goal, the strategy or a decision record, which a person approves: docs/goals/fast-month-end.md.']);
+  assert.deepEqual(pendingDecision(scene.run)?.risks, ['The change edits the vision, a goal, the milestones, the strategy or a decision record, which a person approves: docs/goals/fast-month-end.md.']);
   assert.equal(scene.repository.git('rev-parse', 'main'), scene.base);
+});
+
+test('CHANGE-013: a change that adds, changes or removes the milestones asks a person, also when the policy is auto', async () => {
+  const stated = '# Milestones\n\n## first: The first\n\nAn outcome.\n\nGoal: [Month end](goals/fast-month-end.md)\n';
+  const cases: [string, Record<string, string>, (put: (path: string, text: string) => void, directory: string) => void][] = [
+    ['added', {}, (put) => put('docs/milestones.md', stated)],
+    ['changed', { 'docs/milestones.md': stated }, (put) => put('docs/milestones.md', stated.replace('An outcome.', 'Another outcome.'))],
+    ['removed', { 'docs/milestones.md': stated }, (_, directory) => rmSync(join(directory, 'docs/milestones.md'))],
+  ];
+  for (const [how, files, edit] of cases) {
+    const scene = changeScene({ files });
+    await approved(scene);
+    const work: Edit = (put, directory) => {
+      goodWork(put, directory, scene.tasks[0]!);
+      edit(put, directory);
+    };
+
+    assert.equal(await scene.steps({ implementer: [work], reviewer: [fine] }), 'waiting', how);
+
+    assert.deepEqual(pendingDecision(scene.run)?.risks, ['The change edits the vision, a goal, the milestones, the strategy or a decision record, which a person approves: docs/milestones.md.'], how);
+    assert.equal(scene.repository.git('rev-parse', 'main'), scene.base, how);
+  }
 });
 
 test('CHANGE-014: when the base moves, the change is brought up to date and the checks and the review run again before it is integrated', async () => {
@@ -681,6 +703,24 @@ test('CHANGE-021: a change to the setup, the checks or the framing documents is 
   answerDecision(weakens.run, agent('approve'));
   await weakens.steps({ implementer: [(put, directory) => { goodWork(put, directory, weakens.tasks[0]!); put('test/export.test.mjs', '// nothing\n'); }], reviewer: [fine] });
   assert.deepEqual(pendingDecision(weakens.run)?.judges, ['person']);
+});
+
+test('CHANGE-021: an agent cannot accept a change to the milestones', async () => {
+  const agents = { mode: 'ask', judges: ['agent'] };
+  const agent = (option: string) => ({ option, by: { kind: 'agent' as const, name: 'judge-agent' }, through: 'test', reason: 'Looks fine.' });
+  const scene = changeScene({ policy: { planApproval: agents, acceptance: agents } });
+  await scene.steps({ planner: [plan()] });
+  answerDecision(scene.run, agent('approve'));
+  const states: Edit = (put, directory) => {
+    goodWork(put, directory, scene.tasks[0]!);
+    put('docs/milestones.md', '# Milestones\n\n## first: The first\n\nAn outcome.\n\nGoal: [Month end](goals/fast-month-end.md)\n');
+  };
+
+  await scene.steps({ implementer: [states], reviewer: [fine] });
+
+  assert.deepEqual(pendingDecision(scene.run)?.judges, ['person']);
+  assert.throws(() => answerDecision(scene.run, agent('accept')), /does not let an agent answer/);
+  assert.equal(scene.run.snapshot().value, 'accepting');
 });
 
 test('CHANGE-003: the planner is given the texts a plan is held against, and the judge who accepts is given what the plan names', async () => {

@@ -14,20 +14,22 @@ import { readPolicy } from './candidate.ts';
 import { BEHAVIOR, changedTests, changesOf, namingAt, namingTests, testRecord } from './changed-tests.ts';
 import type { Change } from './changed-tests.ts';
 import { COMMIT_HASH, git, resolveCommit } from './git.ts';
+import { MILESTONES_PATH } from './milestones.ts';
+import type { MilestonesSource } from './milestones.ts';
 import { changedFiles, commitsOf, contentOf, matchesPath, removedFiles, RUNS_DIRECTORY } from './runs.ts';
 import { checkSpecChange, checkSpecs, highestId, linkTests, namedIds, parseSpec, SPECS_DIRECTORY } from './specs.ts';
 import type { Spec } from './specs.ts';
 import { removeKept, removeWork, WORK_BRANCHES, worktreeOf } from './writing.ts';
 
 /**
- * Where a project keeps the documents that frame its work (DR-0011): the vision, the goals, the strategy and the
- * decision records. An agent may propose a change to one of them, and a person approves it.
+ * Where a project keeps the documents that frame its work (DR-0011): the vision, the goals, the milestones, the
+ * strategy and the decision records. An agent may propose a change to one of them, and a person approves it.
  */
 export const GOALS_DIRECTORY = 'docs/goals';
 const DECISIONS_DIRECTORY = 'docs/decisions';
 /** The files of the setup in every project. A policy can name more. */
 export const SETUP = ['.automa/policies/**', '.automa/workers.json'];
-export const FRAME = ['docs/vision.md', `${GOALS_DIRECTORY}/**`, 'docs/strategy.md', `${DECISIONS_DIRECTORY}/**`];
+export const FRAME = ['docs/vision.md', `${GOALS_DIRECTORY}/**`, MILESTONES_PATH, 'docs/strategy.md', `${DECISIONS_DIRECTORY}/**`];
 
 /** One acceptance criterion a plan adds, with the spec it belongs to. */
 export const plannedCriterion = z.strictObject({
@@ -122,6 +124,11 @@ function goalsAt(repository: string, commit: string): { id: string; title: strin
   return files(repository, commit, GOALS_DIRECTORY)
     .filter(({ path }) => path.endsWith('.md') && !/(^|\/)README\.md$/i.test(path))
     .map(({ path, text }) => ({ id: path.slice(GOALS_DIRECTORY.length + 1, -'.md'.length), title: titleOf(text), text }));
+}
+
+/** The document of the milestones and the goals, as a commit holds them. */
+export function milestonesSourceAt(repository: string, commit: string): MilestonesSource {
+  return { text: textAt(repository, commit, MILESTONES_PATH), goals: goalsAt(repository, commit) };
 }
 
 // --- The base and the frame ---

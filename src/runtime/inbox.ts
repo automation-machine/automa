@@ -32,6 +32,9 @@ export const CHOSEN: Record<Choice, string> = { 'take-up': 'taken up', drop: 'dr
 /** The version of the inbox flow. A run of another version can no longer be answered. */
 export const INBOX_VERSION = '1';
 
+/** The version of the change flow. A run of another version can no longer go on. */
+export const CHANGE_VERSION = '19';
+
 /** The flow that records one item. */
 const INTAKE_FLOW = 'intake';
 const CHANGE_FLOW = 'change';
@@ -89,6 +92,12 @@ export type StartedChange = {
   /** The name of the item it was started with. */
   item: string;
   state: 'integrated' | 'ended' | 'not ended';
+  /** What it means for the order of the work. A run of another version of the flow cannot go on. */
+  standing: 'integrated' | 'under way' | 'stopped' | 'rejected';
+  /** Why it was stopped or rejected, or nothing. */
+  why: string;
+  /** When a judge rejected it, or null. */
+  rejectedAt: string | null;
 };
 
 /** The items that say the same, with what judges answered about them. A judge decides a group as one. */
@@ -238,7 +247,23 @@ function changedBy({ run, entries }: Read): StartedChange[] {
   const has = (type: string) => entries.some((entry) => entry.event.type === type);
   if (!input.success || has('items.unavailable')) return [];
   const state = has('change.integrated') ? 'integrated' : has('work.discarded') ? 'ended' : 'not ended';
-  return [{ run, at: entries[0]?.at ?? '', item: input.data.item, state }];
+  return [{ run, at: entries[0]?.at ?? '', item: input.data.item, state, ...standingOf(state, entries) }];
+}
+
+/** A change that cannot go on was rejected when a judge said no to it, and was otherwise stopped. */
+function standingOf(state: StartedChange['state'], entries: readonly LogEntry[]): Pick<StartedChange, 'standing' | 'why' | 'rejectedAt'> {
+  const version = String(entries[0]?.event.version);
+  const going = { why: '', rejectedAt: null };
+  if (state === 'integrated') return { standing: 'integrated', ...going };
+  if (state === 'not ended' && version === CHANGE_VERSION) return { standing: 'under way', ...going };
+  const rejection = entries.find((entry) => entry.event.type === DECISION_ANSWERED && entry.event.option === 'reject');
+  if (rejection !== undefined) return { standing: 'rejected', why: String(rejection.event.reason ?? ''), rejectedAt: rejection.at };
+  const discarded = entries.find((entry) => entry.event.type === 'work.discarded');
+  const why =
+    discarded !== undefined
+      ? String(discarded.event.reason ?? '')
+      : `It follows version ${oneLine(version)} of the change flow, and Automa has version ${CHANGE_VERSION} now, so it cannot go on.`;
+  return { standing: 'stopped', why, rejectedAt: null };
 }
 
 /** Where an item stands in its run: the number of its event, then its place in the event. */
@@ -297,17 +322,14 @@ function standing(members: [Item, ...Item[]], asked: Asked[], started: StartedCh
   };
 }
 
-/**
- * Every group of items in the logs of a repository, oldest first, and the logs
- * that could not be read. The log of the run named by `without` is passed over,
- * as if it did not exist.
- */
-export function groupsIn(repository: string, without?: string): { groups: Group[]; unread: string[] } {
+/** The logs of a repository that could be read, each under the name of its run, and the names of those that could not. */
+export type Logs = { logs: Read[]; unread: string[] };
+
+/** Reads the logs of a repository. The log of the run named by `without` is passed over, as if it did not exist. */
+export function logsIn(repository: string, without?: string): Logs {
   const directory = join(repository, RUNS_DIRECTORY);
   const files = existsSync(directory) ? readdirSync(directory).filter((file) => file.endsWith('.jsonl')) : [];
-  const items: Item[] = [];
-  const asked: Asked[] = [];
-  const started: StartedChange[] = [];
+  const logs: Read[] = [];
   const unread: string[] = [];
   for (const file of files) {
     const run = file.slice(0, -'.jsonl'.length);
@@ -321,10 +343,21 @@ export function groupsIn(repository: string, without?: string): { groups: Group[
     }
     // A log is that of the run its first event names, also when its file has another name.
     if (without !== undefined && entries[0]?.event.run === without) continue;
-    const flow = entries[0]?.event.flow;
     // The name of a run and the names of its items come from a file name, which a candidate chooses. They are
     // written into lines of the runtime, so from here on each is one line.
-    const read = { run: oneLine(run), entries };
+    logs.push({ run: oneLine(run), entries });
+  }
+  return { logs, unread: unread.sort() };
+}
+
+/** Every group of items in the logs, oldest first. */
+export function groupsFrom({ logs }: Logs): Group[] {
+  const items: Item[] = [];
+  const asked: Asked[] = [];
+  const started: StartedChange[] = [];
+  for (const read of logs) {
+    const { entries } = read;
+    const flow = entries[0]?.event.flow;
     if (flow === INTAKE_FLOW) items.push(...putInBy(read));
     if (flow === CHANGE_FLOW) {
       items.push(...reviewedBy(read));
@@ -336,7 +369,17 @@ export function groupsIn(repository: string, without?: string): { groups: Group[
   items.sort((one, other) => one.at.localeCompare(other.at) || one.run.localeCompare(other.run) || placeOf(one) - placeOf(other));
   asked.sort((one, other) => one.at.localeCompare(other.at) || one.run.localeCompare(other.run));
   started.sort((one, other) => one.at.localeCompare(other.at) || one.run.localeCompare(other.run));
-  return { groups: joined(items).map((members) => standing(members, asked, started)), unread: unread.sort() };
+  return joined(items).map((members) => standing(members, asked, started));
+}
+
+/**
+ * Every group of items in the logs of a repository, oldest first, and the logs
+ * that could not be read. The log of the run named by `without` is passed over,
+ * as if it did not exist.
+ */
+export function groupsIn(repository: string, without?: string): { groups: Group[]; unread: string[] } {
+  const logs = logsIn(repository, without);
+  return { groups: groupsFrom(logs), unread: logs.unread };
 }
 
 /** The groups that are open and those that were taken up or dropped, each oldest first. */
@@ -455,7 +498,7 @@ export const itemEffect = {
 const onOneLine = (value: string | undefined) => (value === undefined ? undefined : oneLine(value));
 
 /** An item as a judge is given it. */
-function described({ id, repeats: _, title, by, flow, role, review, file, ...rest }: Item) {
+export function described({ id, repeats: _, title, by, flow, role, review, file, ...rest }: Item) {
   const lines = { title: onOneLine(title), by: onOneLine(by), flow: onOneLine(flow), role: role === null ? null : onOneLine(role), review: onOneLine(review), file: onOneLine(file) };
   // A field an item does not have is left out, so the event holds nothing that JSON cannot record.
   const held = Object.fromEntries(Object.entries(lines).filter(([, value]) => value !== undefined));
@@ -483,7 +526,7 @@ export const takenEffect = {
 };
 
 /** Why a group that is not taken up is not. */
-function notTakenUp({ members, decided, waiting, answers }: Group): string {
+export function notTakenUp({ members, decided, waiting, answers }: Group): string {
   if (decided !== null) return `It was ${CHOSEN[decided.choice]} in the run ${decided.run}.`;
   if (waiting !== null) return `It is open: the run ${waiting} waits for a judge to decide it.`;
   const putOff = answers.findLast((answer) => answer.choice === 'put-off');

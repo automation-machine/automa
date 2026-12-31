@@ -53,7 +53,7 @@ function fromOf({ kind, run, by, flow, role, review, file, line }: Member): stri
  * One item with all of its text, however long it is, so a judge reads all of it. Every line of what another wrote
  * is marked as quoted, so none of it can pass for a line of the runtime.
  */
-function shown(member: Member): string {
+export function shown(member: Member): string {
   const { item, kind, title, at, text, notCorrected } = member;
   return [
     `${item}  ${kind}, ${fromOf(member)}, ${at.slice(0, 10)}${title === undefined ? '' : `: ${title}`}`,

@@ -138,6 +138,8 @@ automa start change --item de891fd8:3.1 --base main
 
 The planner and whoever decides are then given the item, with those that say the same, and `automa inbox --decided` shows how the change went. [A change for an item](../docs/commands.md#a-change-for-an-item) says more.
 
+If your project states milestones, `automa next --base main` names the item that comes next and prints this command for it ([the order of the work](../docs/commands.md#the-order-of-the-work)).
+
 ## 2. Approve the plan
 
 The command prints a decision request. It holds what you need to decide, so you do not have to look anything up:
@@ -178,7 +180,7 @@ Automa does not tell you when a run waits for you. Look with `automa runs`.
 
 A result without a risk is accepted by the policy and integrated, and you are not asked. You are asked when the result carries a risk, such as:
 
-- it changes what later changes are judged by: the files your policy lists as `setup`, the configuration of the checks, or the vision, a goal, the strategy or a decision record,
+- it changes what later changes are judged by: the files your policy lists as `setup`, the configuration of the checks, or the vision, a goal, the milestones, the strategy or a decision record,
 - it alters or removes a test that the base already had,
 - it has a new or altered test that no fault could make fail although the failed rounds are used, or one for which it could not be decided whether it can fail, where controlled faults are on,
 - a reviewer reported a fault that the rounds did not correct. A fault the implementer could not correct is listed by itself.

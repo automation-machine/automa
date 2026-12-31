@@ -48,6 +48,8 @@ Example: in a team of three, an agent implements a change (worker), a colleague 
 | Suggestion | What a worker says would make its kind of task go better: about the task, its inputs, the checks or the flow, and not about the candidate. The runtime asks for it with every result and keeps it in the log of the run. It is an item of the inbox, where a judge decides whether it becomes work. |
 | Inbox | The one list of everything that waits for a decision on whether it becomes work, computed from the logs of runs. |
 | Item | One thing in the inbox: an idea, a task, an issue or a learning that was put in, a remark or a fault of the reviews of an integrated change, or a suggestion. Items that say the same, as whoever made them saw it, are one group. A judge takes a group up, drops it or puts it off. A change can be started for a group that was taken up. |
+| Place | Where a group of items that was taken up stands in the order of the work: a milestone, and its turn within it. A judge decides it, and the latest answer counts. |
+| Next work | The first placed item without a change that no rejection holds back, going through the milestones in order. The runtime computes it. |
 | Adapter | The code that connects the runtime to one thing outside it: an agent harness, or a host. |
 | Host | Where a project's work is integrated and discussed, such as GitHub. A flow publishes a decision there. |
 
@@ -70,7 +72,8 @@ Example: in a team of three, an agent implements a change (worker), a colleague 
 
 | Term | Meaning |
 |---|---|
-| Durable documentation | What a project keeps: the vision, goals, strategy, decision records, specs and glossary, under `docs/` by default. |
+| Durable documentation | What a project keeps: the vision, goals, milestones, strategy, decision records, specs and glossary, under `docs/` by default. |
+| Milestone | A step on the way to one goal, with a lasting name, a title and the outcome it stands for. The owner states the milestones, in their order, in `docs/milestones.md`. |
 | Vision | What the product is, whom it serves and what is in and out of scope. The owner states it. |
 | Goal | An outcome the owner wants, with who wants it, why, and what success looks like. |
 | Strategy | How a project gets from where it is to its vision: the order of the work and what is left out. A project may have none. |

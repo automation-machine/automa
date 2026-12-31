@@ -1,7 +1,8 @@
 // The effects the runtime performs itself, in a repository and at a host.
 import type { Performer } from '../kernel/runner.ts';
 import { recordCandidate, recordPolicy } from './candidate.ts';
-import { carryOver, checkPlan, discardWork, findWorkers, integrateChange, recordBase, verifyWork, writeSpec } from './change.ts';
+import { carryOver, checkPlan, discardWork, findWorkers, integrateChange, milestonesSourceAt, recordBase, verifyWork, writeSpec } from './change.ts';
+import { readPlace } from './milestones.ts';
 import { runChecks } from './checks.ts';
 import { git } from './git.ts';
 import { publishDecision } from './host.ts';
@@ -24,6 +25,7 @@ export function performers(repository: string, hosts: Record<string, Host>): Rec
     candidate: recordCandidate(repository), checks: runChecks(repository), publish: publishDecision(hosts),
     policy: recordPolicy(repository), item: readItem(repository),
     taken: readTakenUp(repository),
+    place: readPlace(repository, (commit) => milestonesSourceAt(repository, commit)),
     intake: takeIn(repository, () => userName(repository)),
     base: recordBase(repository),
     roles: findWorkers(),

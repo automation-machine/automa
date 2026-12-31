@@ -28,6 +28,8 @@ npm run check
 | [The change flow, step by step](docs/flows/change.md) | The flow that plans and makes a change, as a diagram generated from its code |
 | [The inbox flow](docs/flows/inbox.md) | The flow in which a judge takes up, drops or puts off an item of the inbox |
 | [The intake flow](docs/flows/intake.md) | The flow that puts an idea, a task, an issue or a learning into the inbox |
+| [The place flow](docs/flows/place.md) | The flow in which a judge gives an item that was taken up its place in the order of the work |
+| [The format of the milestones](docs/formats/milestones.md) | How an owner states the milestones, the document that frames the order of the work |
 | [Making a change](guide/making-a-change.md) | The guide for a user: from a request to an integrated change, with what you are asked and how you answer |
 | [The commands](docs/commands.md) | What a person types to start a run, answer a decision request and check a candidate |
 | [The harness adapters](docs/adapters.md) | How an agent in Claude Code or OpenCode takes a worker role, and what the runtime does around it |

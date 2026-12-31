@@ -38,7 +38,7 @@ Two files, both committed:
 
 The harness is `claude-code` or `opencode` ([the harness adapters](adapters.md)), and it must be installed where the run is started.
 
-To decide an item of the inbox, the base needs `.automa/policies/inbox.json` ([deciding an item](#deciding-an-item)).
+To decide an item of the inbox, the base needs `.automa/policies/inbox.json` ([deciding an item](#deciding-an-item)). To place an item in the order of the work, it needs `.automa/policies/place.json` and `docs/milestones.md` ([the order of the work](#the-order-of-the-work)).
 
 For the change flow the policy is `.automa/policies/change.json` ([the change flow](flows/change.md)). It must list the reviews of a result under `reviews`, each with its `kind`, `plan` or `code`, and the role that does it ([the reviews](change-flow.md#the-reviews)). A policy without the list is not valid, so an existing policy has to get one before the next run. It must also give three limits, each a whole number of at least one: `attempts` for plans, `checkRounds` for failed rounds and `reviewRounds` for rounds in which the reviews report a fault ([rounds and their limits](change-flow.md#rounds-and-their-limits)). A policy without them is not valid either. `.automa/workers.json` has to name a worker for `planner`, for `implementer` and for each of those roles. The run checks this before the planning starts, and stops with a fault that names every role that is missing. A run recorded under an earlier version of the flow cannot be taken up or replayed.
 
@@ -124,12 +124,14 @@ node src/cli.ts start change --request "<what is wanted>" --base main
 
 | Command | What happens |
 |---|---|
-| `start` | Starts a run of a flow and takes steps until the run ends or waits. The options are what the run is about; the flow defines them. For `pr-review`: `--candidate` and `--base`. For `inbox`: `--item` and `--base` ([deciding an item](#deciding-an-item)). For `intake`: `--kind`, `--text`, and optionally `--repeats` and `--by` ([the inbox](#the-inbox)). For `change`: `--base`, the branch it is integrated into, and `--request`, the change that is wanted in your own words, `--item`, the name of an item that was taken up ([a change for an item](#a-change-for-an-item)), or both. |
+| `start` | Starts a run of a flow and takes steps until the run ends or waits. The options are what the run is about; the flow defines them. For `pr-review`: `--candidate` and `--base`. For `inbox`: `--item` and `--base` ([deciding an item](#deciding-an-item)). For `intake`: `--kind`, `--text`, and optionally `--repeats` and `--by` ([the inbox](#the-inbox)). For `place`: `--item`, `--base`, and `--milestone` with an optional `--before` ([the order of the work](#the-order-of-the-work)). For `change`: `--base`, the branch it is integrated into, and `--request`, the change that is wanted in your own words, `--item`, the name of an item that was taken up ([a change for an item](#a-change-for-an-item)), or both. |
 | `runs` | Lists the runs in `.automa/runs/` of the working tree: the identifier, the flow, the state, what a waiting run waits for or [which run superseded it](#superseded-reviews), and what the harnesses reported that its tasks cost, when any did. When some of the tasks reported no cost, the line says how many the sum covers. For a run that has not ended and waits for no decision, it shows when the last event was recorded. The log does not tell whether a process is working on that run or was interrupted |
 | `show` | Prints the decision request a run waits on: the question, the evidence, the changes, the risks, the recommendation, and the options with what speaks for (`+`) and against (`-`) each. Of the changes it prints the first 200 lines and the command that shows them all. Characters that could hide or reorder text in a terminal are printed as codes, such as `<U+001B>`. The evidence is written as indented lines, one field on each, whatever the flow put there. Text of more than twelve lines, such as the output of a check, is shortened in the middle; the log has all that was recorded |
 | `answer` | Records a person's answer and goes on. The name is `--by`, or the `user.name` of Git. The runtime refuses an option the request does not have, and an answer from a person where the policy names none |
 | `resume` | Takes up a run that was interrupted or stopped with a fault. A worker that writes [goes on from its unfinished work](change-flow.md#unfinished-work) |
 | `inbox` | Lists [what waits for a decision](#the-inbox) on whether it becomes work, oldest first. With `--decided`, lists what was taken up or dropped, by whom and why, and the changes started for what was taken up |
+| `milestones` | Shows [the milestones](#the-order-of-the-work) of the branch `--base` names, with their items and state, then what is taken up without a milestone |
+| `next` | Names [the item that comes next](#what-comes-next) by the milestones of `--base`, with the command that starts its change |
 | `check` | Runs [the integration check](integration-check.md) |
 
 A fault, such as a role without a worker or a workers file that is not valid, stops the command and leaves the run in its state. Nothing is recorded for that step, and `resume` takes the run up when the fault is gone. A harness that is not installed or a model that cannot be reached is not such a fault: the task has failed, which is recorded and counts against the attempts or rounds the policy allows.
@@ -261,10 +263,48 @@ Without `--request`, the text of the named item is the request. The run records 
 
 - An item is not closed when its change is integrated. The list only shows that it was.
 - One change for several groups.
-- Priorities, milestones and choosing the next work.
+- Priorities beside [the order of the work](#the-order-of-the-work), and starting the next change by itself.
 - Linking changes that were started without an item.
 - Seeing an item, a decision or a run whose log is only on another branch.
 - The integration check does not hold the recorded items to the logs they came from, because those logs need not be in the candidate.
+
+## The order of the work
+
+The inbox decides whether something becomes work. A place decides when. The owner states [the milestones](formats/milestones.md), a judge gives each item that was taken up its place in one of them, and the runtime computes the rest. [Milestones and the next work](specs/milestones.md) states the behavior.
+
+### Placing an item
+
+```sh
+automa start place --item de891fd8:3.1 --milestone first-export --base main
+automa start place --item de891fd8:3.1 --milestone first-export --before 7d0e41b2:1.1 --base main
+automa start place --item de891fd8:3.1 --base main
+```
+
+The first proposes the item as the last of the milestone, the second puts it before another, and the third takes it out of its milestone. The judge places it or leaves it as it is, in [the place flow](flows/place.md), and answers with `automa answer --option <place|leave> --reason "<why>"`. The judge who takes an item up can place it straight afterwards: the output of the take up shows the command.
+
+- **The policy is `.automa/policies/place.json`**, read from the base and described by [place-policy.schema.json](formats/place-policy.schema.json). It names who may decide, as the policy of the inbox does, and never decides by itself.
+- **The latest answer counts**, unlike in the inbox, because an order has to be able to change.
+- **A place holds for the whole group.** While a group is open again it is not listed under a milestone, and it has its place back when it is taken up.
+- **A place that cannot be given ends the run as stopped**, before any judge is asked, and the run says why.
+
+The exit code of `answer` is 0 for place and 1 for leave.
+
+### The milestones
+
+`automa milestones --base main` shows each milestone in order, with its outcome, its goal, how many of its items are integrated, under way and without a change, and each item with its state. After them comes what was taken up and has no milestone, with the command that proposes a place. It only reads.
+
+An item is **under way** when a change started for it has not ended, **integrated** when one of its changes was integrated, and otherwise **without a change**. A run that follows an earlier version of the change flow cannot go on, so it counts as stopped.
+
+### What comes next
+
+`automa next --base main` names one item and prints the command that starts its change. It goes through the milestones in the order of the document, and the items of each in their decided order:
+
+- An item with an integrated change or one under way is passed over. An earlier milestone does not have to be finished first.
+- An item whose change was **stopped** keeps its turn and is named again, with the run and the reason.
+- An item whose change was **rejected** is passed over until a judge places it again, also in the place it had.
+- An item without a milestone is never named.
+
+When there is no item to name, the command says so, counts the items without a milestone and ends with 1.
 
 ## Suggestions
 

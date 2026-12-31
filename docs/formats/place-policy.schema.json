@@ -1,0 +1,29 @@
+{
+  "title": "The policy of the place flow",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "format": {
+      "type": "number",
+      "const": 1,
+      "description": "The version of this policy format."
+    },
+    "judges": {
+      "minItems": 1,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "person",
+          "agent"
+        ]
+      },
+      "description": "Who may decide a place. A judge is always asked: the policy decides none itself."
+    }
+  },
+  "required": [
+    "format",
+    "judges"
+  ],
+  "additionalProperties": false
+}

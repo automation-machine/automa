@@ -1,6 +1,6 @@
 // The command line of Automa. It reads the arguments, calls the command and
 // exits with the code the command returns.
-import { answer, check, inbox, resume, runs, show, start, UsageError } from './commands.ts';
+import { answer, check, inbox, milestones, next, resume, runs, show, start, UsageError } from './commands.ts';
 import type { Context, Options } from './commands.ts';
 import { EventRefused } from './kernel/run.ts';
 import { printable } from './render.ts';
@@ -13,8 +13,14 @@ const usage = `Usage: automa <command> [--repository <directory>]
                                        --item <name> of an item that was taken up, or both.
                                        For intake: --kind <idea|task|issue|learning> --text <text>
                                        [--repeats <names>] [--by <name>].
+                                       For place: --item <name> --base <branch>, with
+                                       --milestone <name> [--before <item>], or without both
+                                       to take the item out of its milestone.
   inbox [--decided]                    List what waits for a decision on whether it becomes work,
                                        or what was taken up or dropped.
+  milestones --base <branch>           Show the milestones with their items and state, and what
+                                       is taken up without a milestone.
+  next --base <branch>                 Name the item that comes next.
   runs                                 List the runs and where each one stands.
   show [<run>]                         Show the decision request a run waits on.
   answer [<run>] --option <id> --reason <text> [--by <name>]
@@ -68,6 +74,10 @@ async function main(args: string[]): Promise<number> {
         return await resume(context, name);
       case 'inbox':
         return inbox(context, rest);
+      case 'milestones':
+        return milestones(context, rest);
+      case 'next':
+        return next(context, rest);
       case 'check':
         return check(context, rest);
       default:

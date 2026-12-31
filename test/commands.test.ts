@@ -143,7 +143,7 @@ test('a workers file that is not valid is a fault that names what is wrong', asy
 test('a flow that does not exist or an input the flow does not define starts nothing', async () => {
   const { context, logs } = project();
 
-  await assert.rejects(start(context, 'release', names), /Name a flow to start\. Automa has: pr-review, change, inbox, intake\./);
+  await assert.rejects(start(context, 'release', names), /Name a flow to start\. Automa has: pr-review, change, inbox, intake, place\./);
   await assert.rejects(start(context, 'pr-review', { candidate: 'change' }), /The input is not valid: base: /);
   await assert.rejects(start(context, 'pr-review', { ...names, force: 'yes' }), /The input is not valid/);
 

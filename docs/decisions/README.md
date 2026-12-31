@@ -51,3 +51,4 @@ Records DR-0001 to DR-0006 were agreed when this repository was started. Records
 | [DR-0029: A test is held to the code it is about](DR-0029-a-test-is-held-to-the-code-it-is-about.md) | accepted |
 | [DR-0030: The tests of a changed criterion are followed](DR-0030-the-tests-of-a-changed-criterion-are-followed.md) | accepted |
 | [DR-0031: Everything that waits for a decision is in one inbox](DR-0031-everything-that-waits-for-a-decision-is-in-one-inbox.md) | accepted |
+| [DR-0032: A judge decides the order of the work and the runtime computes what comes next](DR-0032-a-judge-decides-the-order-of-the-work.md) | proposed |

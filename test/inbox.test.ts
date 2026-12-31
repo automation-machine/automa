@@ -270,7 +270,7 @@ test('INBOX-005: a run of the change flow below version 17 gives no remark and n
   await accept(made);
   assert.equal(openIn(made.repository.directory).length, 2);
 
-  writeFileSync(made.file, readFileSync(made.file, 'utf8').replace('"flow":"change","version":"18"', '"flow":"change","version":"16"'));
+  writeFileSync(made.file, readFileSync(made.file, 'utf8').replace('"flow":"change","version":"19"', '"flow":"change","version":"16"'));
 
   assert.deepEqual(openIn(made.repository.directory), []);
 });
@@ -463,14 +463,27 @@ test('INBOX-011: a reviewer is given the open, the taken up and the dropped item
   assert.deepEqual(namesOf(openIn(directory)), [[open, 2]]);
 });
 
-test('INBOX-012: the logs of items that were put in or decided, and of the suggestion flow, accept no candidate and are no problem of it', async () => {
+test('INBOX-012: the logs of items that were put in, decided or given a place, and of the suggestion flow, accept no candidate and are no problem of it', async () => {
   const made = scene(feature);
   const directory = made.repository.directory;
-  // The log of the review is left out, so the candidate has only logs of the inbox.
+  // The log of the review is left out, so the candidate has only logs about items.
   rmSync(made.file);
-  allowDeciding(made.repository);
+  // The base of the place flow holds its policy and the milestones, on a branch of its own.
+  made.repository.git('switch', '--quiet', '--create', 'ordering');
+  made.repository.write(POLICY_FILE, byPerson);
+  made.repository.write('.automa/policies/place.json', byPerson);
+  made.repository.write('docs/goals/month-end.md', '# Month end\n');
+  made.repository.write('docs/milestones.md', '# Milestones\n\n## first: The first\n\nAn outcome.\n\nGoal: [Month end](goals/month-end.md)\n');
+  made.repository.git('add', '.automa/policies', 'docs');
+  made.repository.git('commit', '--quiet', '--message', 'The order of the work');
+  made.repository.git('switch', '--quiet', 'change');
   const idea = await put(directory, { kind: 'idea', text: 'Export a year.' });
-  await decide(directory, idea, 'take-up');
+  const asked = await ask(directory, idea, 'ordering');
+  await reply(directory, asked.run, 'take-up');
+  const { context, text } = commandsIn(directory);
+  assert.equal(await start(context, 'place', { item: idea, milestone: 'first', base: 'ordering' }), 0);
+  const placing = /Started run ([0-9a-f-]{36})/.exec(text())?.[1] ?? '';
+  assert.equal(await reply(directory, placing, 'place'), 0);
   madeLog(directory, 'aaaaaaaa-0000-4000-8000-000000000000', 'suggestion', '4', [oldRead('abcdef12:3.1'), oldAnswer('accept', 'Yes.')]);
   made.repository.commit('Keep the items');
 
