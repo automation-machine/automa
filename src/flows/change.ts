@@ -936,7 +936,7 @@ const machine = setup({
   version: '18',
   description: 'Takes a change from a request to an integrated result.',
   context: ({ input }) => ({
-    input, request: input.request ?? '', items: null, named: {}, base: '',branch: '', policy: unread, policyVersion: '', goals: [], vision: null, strategy: null, specs: [], plan: null, checked: null, baseTests: [], record: null,
+    input, request: input.request ?? '', items: null, named: {}, base: '', branch: '', policy: unread, policyVersion: '', goals: [], vision: null, strategy: null, specs: [], plan: null, checked: null, baseTests: [], record: null,
     carry: null, feedback: [], reasons: [], from: '', verified: null, checks: null, tried: null, reviews: {}, reviewFeedback: [], implementedBy: null, plans: 0, failedRounds: 0, faultRounds: 0, given: [], changed: [], previous: null, judgeReason: null, repeated: [], outcome: 'stopped', reason: '',
   }),
   initial: 'recording',

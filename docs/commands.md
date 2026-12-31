@@ -216,7 +216,7 @@ $ automa start inbox --item de891fd8:3.1 --base main
 Started run 4c1f0a52-... of the flow inbox.
 
 Decision needed: Decide the suggestion: Give the reviewer the full output of the checks
-Should this become work? It was made 3 times, in 3 runs, and whoever made these items said that they repeat each other.
+Should this become work? It was made 2 times, in 2 runs, and whoever made these items said that they repeat each other.
 
 de891fd8:3.1  suggestion, from the reviewer of a pr-review run, in the run de891fd8-..., 2026-12-26: Give the reviewer the full output of the checks
 > The check output in the inputs is cut off at the front, so the earliest test names are missing.
