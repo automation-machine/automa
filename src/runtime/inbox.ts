@@ -33,7 +33,7 @@ export const CHOSEN: Record<Choice, string> = { 'take-up': 'taken up', drop: 'dr
 export const INBOX_VERSION = '1';
 
 /** The version of the change flow. A run of another version can no longer go on. */
-export const CHANGE_VERSION = '19';
+export const CHANGE_VERSION = '20';
 
 /** The flow that records one item. */
 const INTAKE_FLOW = 'intake';

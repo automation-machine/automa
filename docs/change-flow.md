@@ -222,13 +222,16 @@ A test can run code it says nothing about. It is therefore held only to the line
 - A line therefore does not belong to a test only when a fault on it made another test that names a criterion fail on an assertion, and none made a test fail that shares a criterion with this one.
 - To a test that names no accepted criterion, every changed line it runs belongs.
 
-A test stops at the first fault that shows it, so it may not have been tried on the line in question. The faults that left a survivor passing are then also tried on the shown tests that run them, as far as is needed. These runs count towards the same limits and are recorded with the test they are made on. The answer follows from the recorded results, and no agent is asked.
+**A test the base had is left alone when the plan leaves its criteria alone.** No changed line belongs to a test that stands for a test of the base and names at least one accepted criterion, when the plan neither adds a criterion it names nor rewords one with a change of behavior. A test stands for a test of the base when a test file of the base holds one with the same name under the same groups that no test of the candidate equals in groups and text. At most one test stands for each test of the base, so a copy beside an unchanged test, and a new test, stand for none. Such a test that survives is [not decided](#tests-that-are-not-decided) and a risk by name, and no further run is made for it. A test that is altered only to follow a number is then not made to assert something else.
 
-Naming more criteria makes a test answer for more code. Naming an unrelated one helps only where a test of another criterion finds a fault on the same line, and the test is then still a risk by name.
+A test stops at the first fault that shows it, so it may not have been tried on the line in question. The faults that left a survivor passing are then also tried on the shown tests that run them, as far as is needed. These runs count towards the same limits and are recorded with the test they are made on. The answer follows from the commits, the plan and the recorded results, and no agent is asked.
+
+For a new test, naming more criteria makes it answer for more code. Naming an unrelated one helps only where a test of another criterion finds a fault on the same line, and the test is then still a risk by name.
 
 ### Tests that are not decided
 
-- Every fault that left the test passing is on a line that belongs only to other criteria.
+- It survived, but it stands for a test of the base and names only criteria whose behavior the plan leaves alone ([what a test is about](#what-a-test-is-about)).
+- For any other test: every fault that left it passing is on a line that belongs only to other criteria.
 - The only changed code it runs that has a place for a fault is in files the policy leaves out: ones `files` does not match, or `except` does. These files are named.
 - It runs no place that can be given a fault in any file.
 - A limit was reached before every fault was tried, or before it was known whether a line belongs to it.
@@ -241,7 +244,7 @@ The judge's request holds one risk for each reason, with the reason, the number 
 
 ### The record of the faults
 
-The record names the candidate the faults were made in. The log holds it in the event `faults.finished`, the reviews and the judge are given it under `controlledFaults`, and it is carried over with the reviews after [a moved base](#a-moved-base). The integration check computes the tests, the criteria they name and the possible faults from the commits and the policy and holds the record to them, including the two reasons of other criteria and of files that are left out. It refuses a record that gives another outcome to a test that survived, and a run that went on to the reviews with such a test while a failed round was left. It runs no test. A change that creates or alters no test makes no checkout. Without the setting the reviews follow the checks, and the request to accept the result says that it was not tried whether the tests can fail.
+The record names the candidate the faults were made in. The log holds it in the event `faults.finished`, the reviews and the judge are given it under `controlledFaults`, and it is carried over with the reviews after [a moved base](#a-moved-base). The integration check computes the tests, the criteria they name, which of them stand for a test of the base and the possible faults from the commits and the policy, takes from the approved plan which criteria it adds or changes, and holds the record to them, including the three reasons of criteria the plan leaves alone, of other criteria and of files that are left out. It refuses a record that gives another outcome to a test that survived, and a run that went on to the reviews with such a test while a failed round was left. It runs no test. A change that creates or alters no test makes no checkout. Without the setting the reviews follow the checks, and the request to accept the result says that it was not tried whether the tests can fail.
 
 ### What controlled faults do not do
 
@@ -255,6 +258,7 @@ The record names the candidate the faults were made in. The log holds it in the 
 - Telling a fault that changes no behavior from one a test should have found.
 - Asking a test the change left alone what a line is about. Only created and altered tests are run, so when the test that is about a changed line was not altered, nobody claims the line, and another test can be sent back for it.
 - Anything smaller than a line. A weak test on a line that a test of another criterion covers is a risk and is not sent back.
+- Telling which of several criteria a changed line was written for. A test of the base that is emptied of its assertions, and names only criteria the plan leaves alone, is a risk and is not sent back, and so is one whose criterion the plan should have reworded and did not.
 - Telling a flaky failure from one the fault caused, or a load failure in a program that the test starts itself from a failed assertion.
 - Isolation: a candidate can still forge a report. A test that was shown can fail for one fault and still miss others.
 
@@ -522,6 +526,8 @@ Each is a test with simulated workers, in `test/change.test.ts`, `test/moved-bas
 | A test survives when no failed round is left | The reviews follow, and a judge is asked, with one risk for each such test |
 | The work goes back while a test has survived at the limit | The implementer is given the test and its faults too |
 | A new test runs only code the change did not touch | It is not decided, and a judge is asked |
+| A test of the base is altered to follow a number, and survives, and the plan leaves its criteria alone | It is not sent back, and a judge is asked |
+| A new test that asserts nothing names a criterion the plan leaves alone | It stands for no test of the base, and is held as any new test |
 | A new test survives only faults on lines where a test of another criterion found one | It is not sent back, and a judge is asked |
 | Several new tests run only files the policy leaves out | A judge is asked, with one risk that names the files and the tests |
 

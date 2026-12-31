@@ -11,7 +11,7 @@ import type { FlowEvent, LogEntry } from '../kernel/log.ts';
 import { classify, correctionOf, judgeTests, movedFiles, refersOf, SETUP, testedAt, textsAt } from './change.ts';
 import { changesOf, namingAt } from './changed-tests.ts';
 import { COMMIT_HASH, git, resolveCommit } from './git.ts';
-import { createdTests, criteriaNamedIn, leftOutFaults, lineBelongs, possibleFaults, recorded } from './mutation.ts';
+import { changedCriteria, createdTests, criteriaNamedIn, leftAlone, leftOutFaults, lineBelongs, possibleFaults, recorded } from './mutation.ts';
 import { changedFiles, commitsOf, contentOf, logFilesAt, removedFiles, RUNS_DIRECTORY } from './runs.ts';
 import { namedIds } from './specs.ts';
 
@@ -115,7 +115,7 @@ function checkLog(
     const reviewsOn = (): string[] => {
       if (held) return [];
       held = true;
-      return verifyFaults(repository, tried, { policy, base, verified });
+      return verifyFaults(repository, tried, { policy, base, verified, plan });
     };
     // A review or a carry-over is what a run goes on to from its checks, so their evidence is compared there.
     const wentOn = (): string[] => {
@@ -214,10 +214,11 @@ function verifyEvidence(repository: string, checks: FlowEvent | null, run: { pol
 
 /**
  * Holds the record of the controlled faults to the repository, when the policy turns them on: the created and altered
- * tests, the criteria they name and the possible faults follow from the commits and the policy. No test is run, so how
- * a run ended, and which functions a test ran, are taken as the log gives them.
+ * tests, the criteria they name, which of them stand for a test of the base and the possible faults follow from the
+ * commits and the policy, and the plan says which criteria it adds or changes. No test is run, so how a run ended, and
+ * which functions a test ran, are taken as the log gives them.
  */
-function verifyFaults(repository: string, record: FlowEvent | null, run: { policy: unknown; base: unknown; verified: unknown }): string[] {
+function verifyFaults(repository: string, record: FlowEvent | null, run: { policy: unknown; base: unknown; verified: unknown; plan: FlowEvent | null }): string[] {
   const setting = (run.policy as { faults?: { files?: unknown; except?: unknown; faultsPerTest?: unknown } } | null)?.faults;
   if (setting === undefined) return [];
   if (record === null) return ['the record of the controlled faults the reviews went on from is missing'];
@@ -228,7 +229,10 @@ function verifyFaults(repository: string, record: FlowEvent | null, run: { polic
     const patterns = { tests: patternsOf(run.policy, 'tests'), testBasis: patternsOf(run.policy, 'testBasis'), files: list(setting.files).map(String), except: list(setting.except).map(String) };
     const tests = list(record.tests);
     const key = (file: unknown, line: unknown, name: unknown) => JSON.stringify([file, line, name]);
-    const expected = createdTests(repository, base, candidate, patterns.tests).map(({ file, line, names }) => key(file, line, names.join(' > ')));
+    const created = createdTests(repository, base, candidate, patterns.tests);
+    const expected = created.map(({ file, line, names }) => key(file, line, names.join(' > ')));
+    const standing = new Set(created.filter(({ stands }) => stands).map(({ file, line, names }) => key(file, line, names.join(' > '))));
+    const changed = changedCriteria(run.plan);
     if (!isDeepStrictEqual(tests.map((test) => key(test?.file, test?.line, test?.name)).sort(), expected.sort())) {
       problems.push('the tests of the record of the controlled faults are not the ones the change creates and alters');
     }
@@ -259,6 +263,13 @@ function verifyFaults(repository: string, record: FlowEvent | null, run: { polic
         const passing = faults.filter((fault) => fault.ended === 'passed');
         if (asserted || passing.length === 0 || passing.some((fault) => lineBelongs(each, fault, judged))) {
           problems.push(`the record says ${name} survived only on lines of other criteria, which its results do not give`);
+        }
+      } else if (test?.reason === 'unchanged-criteria') {
+        // The reason says of the runs that a fault left the test passing and none showed it.
+        if (!leftPassing) problems.push(`the record says ${name} was left alone after a fault left it passing, which its results do not give`);
+        const stands = standing.has(key(test.file, test.line, test.name));
+        if (!leftAlone({ stands }, each.criteria, changed)) {
+          problems.push(`the record says ${name} stands for a test of the base and names only criteria the plan leaves alone, which the commits and the plan do not give`);
         }
       } else if (leftPassing) problems.push(`the record holds ${name}, which no fault could make fail, and does not say that it survived`);
     }

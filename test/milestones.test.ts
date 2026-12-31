@@ -435,7 +435,7 @@ test('MILESTONE-008: an item is under way, integrated or without a change, and a
   await underWay(scene, also);
   await underWay(scene, old);
   const oldRun = scene.id;
-  writeFileSync(scene.file, readFileSync(scene.file, 'utf8').replace('"flow":"change","version":"19"', '"flow":"change","version":"18"'));
+  writeFileSync(scene.file, readFileSync(scene.file, 'utf8').replace(/"flow":"change","version":"\d+"/, '"flow":"change","version":"18"'));
   await integrated(scene, done);
 
   const { printed } = listed(directory);
@@ -445,7 +445,7 @@ test('MILESTONE-008: an item is under way, integrated or without a change, and a
   assert.match(of(going), /State: under way\./);
   assert.match(of(refused), new RegExp(`State: without a change\\.\\n  In the run ${no}: rejected, with the reason:\\n  > Not like this\\.`));
   assert.match(of(stuck), new RegExp(`State: without a change\\.\\n  In the run ${stopped}: stopped, with the reason:\\n  > A new criterion still has no test`));
-  assert.match(of(old), new RegExp(`State: without a change\\.\\n  In the run ${oldRun}: stopped, with the reason:\\n  > It follows version 18 of the change flow, and Automa has version 19 now`));
+  assert.match(of(old), new RegExp(`State: without a change\\.\\n  In the run ${oldRun}: stopped, with the reason:\\n  > It follows version 18 of the change flow, and Automa has version \\d+ now`));
 });
 
 test('MILESTONE-009: the milestones are listed with their goal, counts and groups, then what has no milestone with the command that places it', async () => {
