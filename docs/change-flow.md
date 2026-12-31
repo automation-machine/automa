@@ -332,13 +332,13 @@ The judge's request lists each repeated fault as a risk that says the worker cou
 
 ## The frame around a change
 
-A project's vision, goals, strategy and [milestones](formats/milestones.md) set the frame for its changes, in Automa's own repository and in a project that uses Automa ([DR-0011: Durable documentation in known places](decisions/DR-0011-durable-documentation-in-known-places.md)). The flow uses them in three places:
+A project's vision, goals and strategy set the frame for its changes, in Automa's own repository and in a project that uses Automa ([DR-0011: Durable documentation in known places](decisions/DR-0011-durable-documentation-in-known-places.md)). The flow uses them in three places:
 
 - **The planner** gets the texts of the vision, the goals and the strategy from the runtime. Its plan names the goal it serves, or says that it serves none.
 - **The judge** sees that goal in the decision request, with the text of the vision and of the strategy to hold the plan against. Nothing points out where a plan goes outside them; that is for the judge to see.
 - **Every review** gets the plan with its goal, and the plan review holds the result against the purpose as well as the criteria.
 
-An agent that finds one of these documents out of date proposes a new text. A change to the vision or the goals always asks the owner, also when the policy is `auto`, because an agent that could change a goal could make any change look right.
+An agent that finds one of these documents out of date proposes a new text. A change to the vision or the goals always asks the owner, also when the policy is `auto`, because an agent that could change a goal could make any change look right. The [milestones](formats/milestones.md) frame the work as well. The change flow hands them to no worker and no judge, and a change to them always asks a person in the same way.
 
 A project without these documents can still use the flow. The decision request then says that there was nothing to hold the plan against.
 
