@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { DECISION_ANSWERED } from '../kernel/decision.ts';
 import type { Performer } from '../kernel/runner.ts';
 import { oneLine } from '../render.ts';
-import { described, groupsFrom, itemRead, logsIn, notTakenUp } from './inbox.ts';
+import { described, groupsFrom, itemRead, joined, logsIn, notTakenUp } from './inbox.ts';
 import type { Group, Logs, StartedChange } from './inbox.ts';
 
 /** The document in which the owner states the milestones. */
@@ -104,7 +104,7 @@ const readPlaceRun = z.object({
 });
 
 /** A run that asked a judge about a place. `choice` is null while nobody answered. */
-type Asked = { run: string; at: string; given: string[]; milestone: string | null; before: string | null; choice: string | null; waits: boolean };
+type Asked = { run: string; asked: string; at: string; given: string[]; milestone: string | null; before: string | null; choice: string | null; waits: boolean };
 
 function askedIn({ logs }: Logs): Asked[] {
   return logs.flatMap(({ run, entries }) => {
@@ -117,6 +117,7 @@ function askedIn({ logs }: Logs): Asked[] {
     return [
       {
         run,
+        asked: first.at,
         at: answer?.at ?? first.at,
         given: members.map(({ item }) => item),
         milestone: milestone?.name ?? null,
@@ -137,21 +138,46 @@ function holder(groups: Group[]): (item: string) => string | undefined {
   return (item) => of.get(item);
 }
 
-/** Applies the recorded answers from the earliest to the latest, to the groups as they are now. */
+/** A place a judge gave to the items of a group as it stood then. */
+type Placed = { given: string[]; milestone: string; at: string };
+
+/**
+ * Applies the recorded answers from the earliest to the latest, each to the group as the judge was given it, also when
+ * it has joined another one since. A group that was joined from several that were placed has the place decided last.
+ */
 function orderOf(groups: Group[], asked: Asked[]): Order {
-  const groupOf = holder(groups);
-  const lists = new Map<string, string[]>();
-  const placed: Order['placed'] = new Map();
+  const items = groups.flatMap(({ members }) => members);
+  /** The names of the items that were in one group with an item at a time. */
+  const groupAt = (item: string, time: string): string[] =>
+    joined(items.filter(({ at }) => at <= time))
+      .map((members) => members.map(({ id }) => id))
+      .find((names) => names.includes(item)) ?? [];
+  const places = new Map<string, Placed[]>();
   const answered = asked.filter(({ choice }) => choice === 'place').sort((one, other) => one.at.localeCompare(other.at) || one.run.localeCompare(other.run));
-  for (const { at, given, milestone, before } of answered) {
-    const group = given.map(groupOf).find((each) => each !== undefined);
-    if (group === undefined) continue;
-    for (const [name, list] of lists) lists.set(name, list.filter((each) => each !== group));
-    placed.delete(group);
+  for (const { asked: askedAt, at, given, milestone, before } of answered) {
+    for (const [name, list] of places) places.set(name, list.filter((place) => !place.given.some((item) => given.includes(item))));
     if (milestone === null) continue;
-    lists.set(milestone, inserted(lists.get(milestone) ?? [], group, before === null ? undefined : groupOf(before)));
-    placed.set(group, { milestone, at });
+    const list = places.get(milestone) ?? [];
+    const named = before === null ? [] : groupAt(before, askedAt);
+    // Of several places the named group then had, it stood at the one decided last.
+    const [target] = list.filter((place) => place.given.some((item) => named.includes(item))).sort((one, other) => other.at.localeCompare(one.at));
+    list.splice(target === undefined ? list.length : list.indexOf(target), 0, { given, milestone, at });
+    places.set(milestone, list);
   }
+
+  const groupOf = holder(groups);
+  const current = ({ given }: Placed) => given.map(groupOf).find((each) => each !== undefined);
+  const placed = new Map<string, Placed>();
+  for (const place of [...places.values()].flat().sort((one, other) => one.at.localeCompare(other.at))) {
+    const group = current(place);
+    if (group !== undefined) placed.set(group, place);
+  }
+  const lists = new Map(
+    [...places].map(([name, list]) => [name, list.flatMap((place) => {
+      const group = current(place);
+      return group !== undefined && placed.get(group) === place ? [group] : [];
+    })]),
+  );
   return { lists, placed };
 }
 

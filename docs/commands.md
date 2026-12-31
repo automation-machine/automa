@@ -284,7 +284,7 @@ The first proposes the item as the last of the milestone, the second puts it bef
 
 - **The policy is `.automa/policies/place.json`**, read from the base and described by [place-policy.schema.json](formats/place-policy.schema.json). It names who may decide, as the policy of the inbox does, and never decides by itself.
 - **The latest answer counts**, unlike in the inbox, because an order has to be able to change.
-- **A place holds for the whole group.** While a group is open again it is not listed under a milestone, and it has its place back when it is taken up.
+- **A place holds for the whole group.** While a group is open again it is not listed under a milestone, and it has its place back when it is taken up. When two placed groups become one, the joined group stands where the place decided last put it. A group that was taken out of its milestone takes no place from the one it is joined with.
 - **A place that cannot be given ends the run as stopped**, before any judge is asked, and the run says why.
 
 The exit code of `answer` is 0 for place and 1 for leave.

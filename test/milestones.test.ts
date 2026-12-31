@@ -350,6 +350,62 @@ test('MILESTONE-007: a place holds for the whole group while it is taken up, and
   assert.deepEqual(orderIn(directory), { first: [a], second: [] });
 });
 
+/** Says in a later item that two groups are one, and takes the joined group up. */
+async function makeOne(directory: string, one: string, other: string) {
+  await put(directory, 'They are one.', `${one} ${other}`);
+  await decide(directory, one, 'take-up');
+}
+
+test('MILESTONE-007: a group joined from two of which one was placed before the other stands where the place decided last put it', async () => {
+  const { directory } = project();
+  const a = await taken(directory, 'A.');
+  const b = await taken(directory, 'B.');
+  const c = await taken(directory, 'C.');
+  await placed(directory, b, 'first');
+  await placed(directory, c, 'first');
+  await placed(directory, a, 'first', b);
+  assert.deepEqual(orderIn(directory), { first: [a, b, c], second: [] });
+
+  await makeOne(directory, a, b);
+
+  assert.deepEqual(orderIn(directory), { first: [a, c], second: [] });
+});
+
+test('MILESTONE-007: a group that was taken out of its milestone does not take the place from the one it is joined with', async () => {
+  const { directory } = project();
+  const a = await taken(directory, 'A.');
+  const b = await taken(directory, 'B.');
+  await placed(directory, a, 'first');
+  await placed(directory, b, 'first');
+  await placed(directory, b);
+
+  await makeOne(directory, a, b);
+  assert.deepEqual(orderIn(directory), { first: [a], second: [] });
+
+  // Taken out as one group, it has no place.
+  await placed(directory, a);
+  assert.deepEqual(orderIn(directory), { first: [], second: [] });
+});
+
+test('MILESTONE-007: a place before a group that is joined later, or was joined before, is before what the judge saw', async () => {
+  const { directory } = project();
+  const a = await taken(directory, 'A.');
+  const b = await taken(directory, 'B.');
+  const c = await taken(directory, 'C.');
+  const d = await taken(directory, 'D.');
+  const e = await taken(directory, 'E.');
+  await placed(directory, b, 'first');
+  await placed(directory, c, 'first');
+  await placed(directory, a, 'first');
+  await placed(directory, d, 'first', b);
+
+  await makeOne(directory, a, b);
+  assert.deepEqual(orderIn(directory), { first: [d, c, a], second: [] });
+
+  await placed(directory, e, 'first', a);
+  assert.deepEqual(orderIn(directory), { first: [d, c, e, a], second: [] });
+});
+
 test('MILESTONE-008: an item is under way, integrated or without a change, and a change that ended or follows another version is shown with its run', async () => {
   const { scene, directory } = project({ policy: { checkRounds: 1 } });
   const done = await taken(directory, 'Done.');
