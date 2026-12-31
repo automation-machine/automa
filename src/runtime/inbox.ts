@@ -242,12 +242,11 @@ const startedFor = z.object({ item: z.string() });
  * A run of the change flow that was started for an item. One that was refused at its start, because the item was not
  * taken up, is none. How it stands is read from its events, so a run of an earlier version is read too.
  */
-function changedBy({ run, entries }: Read): StartedChange | null {
+function changedBy({ run, entries }: Read): StartedChange[] {
   const input = startedFor.safeParse(entries[0]?.event.input);
   const has = (type: string) => entries.some((entry) => entry.event.type === type);
-  if (!input.success || has('items.unavailable')) return null;
   const state = has('change.integrated') ? 'integrated' : has('work.discarded') ? 'ended' : 'not ended';
-  return { run, at: entries[0]?.at ?? '', item: input.data.item, state, ...standingOf(state, entries) };
+  return !input.success || has('items.unavailable') ? [] : [{ run, at: entries[0]?.at ?? '', item: input.data.item, state, ...standingOf(state, entries) }];
 }
 
 /** A change that cannot go on was rejected when a judge said no to it, and was otherwise stopped. */
@@ -361,8 +360,7 @@ export function groupsFrom({ logs }: Logs): Group[] {
     if (flow === INTAKE_FLOW) items.push(...putInBy(read));
     if (flow === CHANGE_FLOW) {
       items.push(...reviewedBy(read));
-      const change = changedBy(read);
-      if (change) started.push(change);
+      started.push(...changedBy(read));
     }
     items.push(...suggestionsOf(read.run, entries));
     asked.push(...askedBy(read));
