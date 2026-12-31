@@ -217,6 +217,8 @@ A failing check, and a criterion the test report does not show, still stop the r
 
 A test can run code it says nothing about. It is therefore held only to the lines that belong to what it is about ([DR-0029: A test is held to the code it is about](decisions/DR-0029-a-test-is-held-to-the-code-it-is-about.md)). The criteria a test is about are the accepted ones whose ID its name, or that of a group around it, holds. A retired criterion does not count.
 
+For a test that the next paragraph does not leave alone, the rule is:
+
 - A changed line belongs to the criteria named by the tests that a fault on it made fail on an assertion.
 - A line on which no such test found a fault belongs to every test that runs it.
 - A line therefore does not belong to a test only when a fault on it made another test that names a criterion fail on an assertion, and none made a test fail that shares a criterion with this one.

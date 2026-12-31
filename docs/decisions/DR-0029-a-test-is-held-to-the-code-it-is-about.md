@@ -32,7 +32,7 @@ On December 31, 2026, these were weighed for a test that was sent back although 
 
 ## Decision
 
-**A test is sent back only for faults on lines that belong to what it is about**, as [the change flow](../change-flow.md#what-a-test-is-about) says. A line that no test found a fault on belongs to every test that runs it, and a test that names no accepted criterion is held to all changed code it runs.
+**A test is sent back only for faults on lines that belong to what it is about**, as [the change flow](../change-flow.md#what-a-test-is-about) says. For a test that the decision below does not leave alone, a line that no test found a fault on belongs to every test that runs it, and a test that names no accepted criterion is held to all changed code it runs.
 
 **A test that survived only on lines of other criteria is a risk**, not a pass.
 

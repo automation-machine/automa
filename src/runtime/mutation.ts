@@ -512,7 +512,7 @@ export function tryFaults(repository: string): Performer {
         if (!made.some(({ ended }) => ended === 'passed')) return ends(record(test, 'not decided', 'no-verdict', made));
         // It is not held to any line, so no further run is made to settle whom its lines belong to.
         const excused = leftAlone(test, criteriaNamed(test.names.join(' > ')), changed);
-        return ends(excused ?record(test, 'not decided', 'unchanged-criteria', made) : record(test, 'survived', undefined, made));
+        return ends(excused ? record(test, 'not decided', 'unchanged-criteria', made) : record(test, 'survived', undefined, made));
       };
 
       const tried: Tried[] = [];
