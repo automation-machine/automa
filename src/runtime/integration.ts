@@ -33,6 +33,9 @@ export type IntegrationCheck = {
   logs: { path: string; problems: string[] }[];
 };
 
+/** Flows Automa no longer has, which accepted no candidate. A project keeps their logs. */
+const REMOVED_FLOWS = new Set(['suggestion']);
+
 export function checkIntegration(options: IntegrationOptions): IntegrationCheck {
   const { repository, flows } = options;
   let candidate: string;
@@ -65,7 +68,7 @@ export function checkIntegration(options: IntegrationOptions): IntegrationCheck 
       continue;
     }
     const check = checkLog(repository, flows, entries, { content, base });
-    // The run of a flow that accepts no candidate, such as a decided suggestion, says nothing about this one.
+    // The run of a flow that accepts no candidate, such as a decision about an item, says nothing about this one.
     if (check === null) continue;
     logs.push({ path, problems: check.problems });
     if (check.problems.length === 0 && accepted === null && check.binding !== null) {
@@ -86,7 +89,9 @@ function checkLog(
 ): { problems: string[]; binding: Record<string, string> | null } | null {
   const id = String(entries[0]?.event.flow);
   const known = Object.hasOwn(flows, id) ? flows[id] : undefined;
-  if (known === undefined) return { problems: [`The run follows the flow "${id}", which is not one this check knows`], binding: null };
+  if (known === undefined) {
+    return REMOVED_FLOWS.has(id) ? null : { problems: [`The run follows the flow "${id}", which is not one this check knows`], binding: null };
+  }
   if (known.policy === null) return null;
   const policyPath = known.policy;
   try {

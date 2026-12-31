@@ -1,19 +1,25 @@
-// The inbox: what is put in, what comes in from reviews and suggestions, and
-// the list of what waits for a decision.
+// The inbox: what is put in, what comes in from reviews and suggestions, the
+// list of what waits for a decision, and the flow in which a judge decides.
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as later } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
 import { answer, inbox, start } from '../src/commands.ts';
+import { inbox as inboxFlow } from '../src/flows/inbox.ts';
 import { flows } from '../src/flows/index.ts';
-import { answerDecision } from '../src/kernel/run.ts';
+import { openLog } from '../src/kernel/log.ts';
+import { answerDecision, pendingDecision, resumeRun } from '../src/kernel/run.ts';
 import type { WorkerTask } from '../src/kernel/runner.ts';
 import { inboxIn } from '../src/runtime/inbox.ts';
 import { checkIntegration } from '../src/runtime/integration.ts';
+import { readsCandidate } from '../src/runtime/workspace.ts';
 import { ada, answers, changeScene, goodWork, plan, verdicts } from './helpers/change-scene.ts';
 import type { Edit } from './helpers/change-scene.ts';
 import { newRepository } from './helpers/repository.ts';
+import type { Repository } from './helpers/repository.ts';
 import { eventsIn, feature, scene } from './helpers/scene.ts';
 
 function commandsIn(directory: string) {
@@ -30,6 +36,13 @@ function listed(directory: string): string {
   return text();
 }
 
+/** What the command prints for what was decided. */
+function decidedIn(directory: string): string {
+  const { context, text } = commandsIn(directory);
+  assert.equal(inbox(context, { decided: '' }), 0);
+  return text();
+}
+
 /** Puts an item in through the command, and returns its name. */
 async function put(directory: string, input: Record<string, string>): Promise<string> {
   const { context, text } = commandsIn(directory);
@@ -39,13 +52,52 @@ async function put(directory: string, input: Record<string, string>): Promise<st
   return /It is in the inbox as (\S+)\.\n/.exec(text())?.[1] ?? '';
 }
 
+const POLICY_FILE = '.automa/policies/inbox.json';
+const byPerson = JSON.stringify({ format: 1, judges: ['person'] });
+
+/** Commits a policy of the inbox on a branch of its own, so no branch a run works with moves. */
+function allowDeciding(repository: Repository, text = byPerson, branch = 'deciding') {
+  const on = repository.git('rev-parse', '--abbrev-ref', 'HEAD');
+  repository.git('switch', '--quiet', '--create', branch);
+  repository.write(POLICY_FILE, text);
+  repository.git('add', POLICY_FILE);
+  repository.git('commit', '--quiet', '--message', 'The policy of the inbox');
+  repository.git('switch', '--quiet', on);
+}
+
+/** Starts a decision about an item. */
+async function ask(directory: string, item: string, base = 'deciding') {
+  const { context, text } = commandsIn(directory);
+  const code = await start(context, 'inbox', { item, base });
+  const printed = text();
+  const run = /Started run ([0-9a-f-]{36})/.exec(printed)?.[1] ?? '';
+  return { code, printed, run, file: join(directory, '.automa', 'runs', `${run}.jsonl`) };
+}
+
+/** Answers a waiting run, and returns the exit code. */
+async function reply(directory: string, run: string, option: string, reason = 'Because.', by = 'Ada') {
+  const code = await answer(commandsIn(directory).context, run, { option, reason, by });
+  await later(5);
+  return code;
+}
+
+async function decide(directory: string, item: string, option: string, reason?: string, by?: string) {
+  const asked = await ask(directory, item);
+  assert.match(asked.printed, /Decision needed/);
+  await reply(directory, asked.run, option, reason, by);
+  return asked;
+}
+
 const logsIn = (directory: string) => readdirSync(join(directory, '.automa', 'runs')).sort();
 const contentOfLogs = (directory: string) => logsIn(directory).map((file) => [file, readFileSync(join(directory, '.automa', 'runs', file), 'utf8')]);
 const openIn = (directory: string) => inboxIn(directory).open;
+const namesOf = (groups: ReturnType<typeof openIn>) => groups.map(({ id, members }) => [id, members.length]);
 
-/** The items of the open groups, as far as a test compares them. */
+/** The items other than suggestions that are open, as far as a test compares them. */
 const itemsOf = (directory: string) =>
-  openIn(directory).flatMap((each) => (each.kind === 'suggestion' ? [] : each.group.members.map(({ id: _, at: __, run: ___, repeats: ____, ...item }) => item)));
+  openIn(directory)
+    .flatMap(({ members }) => members.filter(({ kind }) => kind !== 'suggestion'))
+    .map(({ id: _, at: __, run: ___, repeats: ____, ...item }) => item);
 
 type Finding = { severity: string; file: string; line?: number; text: string; repeats?: string[] };
 type Given = { findings?: Finding[]; verdict?: string; why?: string; answer?: string; suggestions?: unknown[] };
@@ -64,6 +116,29 @@ const review =
 const remark = (text: string, file = 'export.mjs') => ({ severity: 'remark', file, line: 1, text });
 const fault = (text: string, file = 'export.mjs') => ({ severity: 'fault', file, line: 1, text });
 const secondRound: Edit = (write) => write('notes.txt', 'second round\n');
+
+const suggesting = (...made: unknown[]) => (task: WorkerTask) => ({ candidate: task.inputs.candidate, summary: 'Looks fine.', findings: [], suggestions: made });
+const slow = { title: 'Cache the install', text: 'It is slow.', repeats: [] as string[] };
+const missing = { title: 'Name the spec', text: 'I searched for it.', repeats: [] as string[] };
+
+/** A repository in which a PR review made suggestions and waits, with their names. */
+async function suggested(...made: unknown[]) {
+  const reviewing = scene(feature);
+  await reviewing.steps(suggesting(...made));
+  await later(5);
+  const name = (index: number) => `${reviewing.run.id.slice(0, 8)}:3.${index}`;
+  return { ...reviewing, directory: reviewing.repository.directory, name };
+}
+
+/** Writes a log by hand, as an earlier version of Automa left it. */
+function madeLog(directory: string, run: string, flow: string, version: string, events: Record<string, unknown>[]) {
+  const all = [{ type: 'run.started', format: 2, run, flow, version, input: {} }, ...events];
+  mkdirSync(join(directory, '.automa', 'runs'), { recursive: true });
+  writeFileSync(join(directory, '.automa', 'runs', `${run}.jsonl`), all.map((event, seq) => `${JSON.stringify({ seq, at: `2020-01-01T00:00:0${seq}.000Z`, event })}\n`).join(''));
+}
+
+const oldAnswer = (option: string, reason: string) => ({ type: 'decision.answered', request: {}, option, by: { kind: 'person', name: 'Bo' }, through: 'automa answer', reason });
+const oldRead = (suggestion: string) => ({ type: 'suggestion.read', suggestion, title: 'T', members: [{ suggestion }], unread: [] });
 
 /** A change run that is taken to the point where its reviews are done. A judge is asked when they report a fault. */
 async function reviewed(turns: ReturnType<typeof review>[], options: { rounds?: number; work?: Edit[] } = {}) {
@@ -101,29 +176,25 @@ test('INBOX-001: an item of each kind is put in by the intake flow, without a ju
     assert.equal(by, 'Grace');
     assert.match(entries[1].at, /^\d{4}-\d{2}-\d{2}T/);
   }
-  assert.deepEqual(openIn(repository.directory).map(({ kind }) => kind).sort(), ['idea', 'issue', 'learning', 'task']);
+  assert.deepEqual(openIn(repository.directory).map(({ members }) => members[0].kind).sort(), ['idea', 'issue', 'learning', 'task']);
 
   await put(repository.directory, { kind: 'idea', text: 'From a program.', by: 'nightly-job' });
   assert.match(listed(repository.directory), /  > From a program\.\n  Put in by nightly-job, /);
 });
 
-test('INBOX-002: an item of another kind, without a text, or that repeats what no log holds as an item does not enter the inbox', async () => {
-  const made = scene(feature);
-  await made.steps((task: WorkerTask) => ({ candidate: task.inputs.candidate, summary: 'Fine.', findings: [], suggestions: [{ title: 'Cache', text: 'It is slow.', repeats: [] }] }));
-  const directory = made.repository.directory;
-  const suggestion = openIn(directory)[0]?.id ?? '';
+test('INBOX-002: an item that is not in order is refused, and one that repeats a suggestion is taken in with it', async () => {
+  const { directory, name } = await suggested(slow);
   const { context, text } = commandsIn(directory);
 
   await assert.rejects(start(context, 'intake', { kind: 'wish', text: 'More.' }), /The input is not valid: kind: /);
   await assert.rejects(start(context, 'intake', { kind: 'idea' }), /The input is not valid: text: /);
   await assert.rejects(start(context, 'intake', { kind: 'idea', text: ' \n ' }), /The input is not valid: text: expected a text/);
+  assert.equal(await start(context, 'intake', { kind: 'idea', text: 'More.', repeats: `${name(1)} abcdef12:1.1` }), 1);
+  assert.match(text(), /The run ended as refused\.\nNo log in \.automa\/runs\/ holds an item named "abcdef12:1\.1"\.$/);
+  assert.deepEqual(namesOf(openIn(directory)), [[name(1), 1]]);
 
-  assert.equal(await start(context, 'intake', { kind: 'idea', text: 'More.', repeats: 'abcdef12:1.1' }), 1);
-  assert.match(text(), /The run ended as refused\.\nNo log in \.automa\/runs\/ holds an item named "abcdef12:1\.1"\./);
-  assert.equal(await start(context, 'intake', { kind: 'idea', text: 'More.', repeats: suggestion }), 1);
-  assert.match(text(), new RegExp(`"${suggestion}" is a suggestion, and suggestions are not joined with other items\\.`));
-
-  assert.deepEqual(openIn(directory).map(({ kind }) => kind), ['suggestion']);
+  assert.equal(await start(context, 'intake', { kind: 'idea', text: 'Cache it.', repeats: name(1) }), 0);
+  assert.deepEqual(namesOf(openIn(directory)), [[name(1), 2]]);
 });
 
 test('INBOX-003: each remark of an integrated change is an item, also when the policy accepted the result', async () => {
@@ -191,62 +262,70 @@ test('INBOX-005: a run of the change flow below version 17 gives no remark and n
   assert.deepEqual(openIn(made.repository.directory), []);
 });
 
-test('INBOX-006: a suggestion that is not decided is an item, also of an earlier version of its flow, and a decided one is not', async () => {
-  const made = scene(feature);
-  const suggested = [
-    { title: 'Cache the install', text: 'It is slow.', repeats: [] },
-    { title: 'Name the spec', text: 'I searched for it.', repeats: [] },
+test('INBOX-006: every suggestion of a worker is an item with where it came from, whether its run has ended or not and whatever version it followed', async () => {
+  const { directory, file, run, name } = await suggested(slow, missing);
+  const expected = [
+    { id: name(1), kind: 'suggestion', title: slow.title, text: slow.text, run: run.id, flow: 'pr-review', role: 'reviewer' },
+    { id: name(2), kind: 'suggestion', title: missing.title, text: missing.text, run: run.id, flow: 'pr-review', role: 'reviewer' },
   ];
-  await made.steps((task: WorkerTask) => ({ candidate: task.inputs.candidate, summary: 'Fine.', findings: [], suggestions: suggested }));
-  writeFileSync(made.file, readFileSync(made.file, 'utf8').replace(/"version":"\d+"/, '"version":"1"'));
-  const directory = made.repository.directory;
-  const [one, two] = [`${made.run.id.slice(0, 8)}:3.1`, `${made.run.id.slice(0, 8)}:3.2`];
+  const found = () => openIn(directory).flatMap(({ members }) => members.map(({ at: _, repeats: __, ...item }) => item));
+  assert.deepEqual(found(), expected);
 
-  const before = listed(directory);
-  assert.match(before, new RegExp(`${one}  suggestion  Cache the install\\n  > It is slow\\.\\n  From the reviewer of a pr-review run, \\d{4}-\\d{2}-\\d{2}, in the run ${made.run.id}\\.\\n  Not decided\\. Ask a judge with: automa start suggestion --suggestion ${one}\\n`));
+  writeFileSync(file, readFileSync(file, 'utf8').replace(/"version":"\d+"/, '"version":"1"'));
 
-  const { context, text } = commandsIn(directory);
-  await start(context, 'suggestion', { suggestion: one });
-  const run = /Started run ([0-9a-f-]{36})/.exec(text())?.[1] ?? '';
-  assert.match(listed(directory), new RegExp(`Waits for a judge in the run ${run}\\. Answer with: automa answer ${run.slice(0, 8)} `));
-
-  await answer(context, run, { option: 'reject', reason: 'No.', by: 'Ada' });
-  assert.deepEqual(openIn(directory).map(({ id }) => id), [two]);
-
-  await start(context, 'suggestion', { suggestion: two });
-  await answer(context, /Started run ([0-9a-f-]{36})/.exec(text())?.[1] ?? '', { option: 'accept', reason: 'Yes.', by: 'Ada' });
-  assert.deepEqual(openIn(directory), []);
-  assert.equal(listed(directory), 'Nothing in .automa/runs/ waits for a decision.');
+  assert.deepEqual(found(), expected);
+  assert.match(
+    listed(directory),
+    new RegExp(`${name(1)}  suggestion  Cache the install\\n  > It is slow\\.\\n  From the reviewer of a pr-review run, \\d{4}-\\d{2}-\\d{2}, in the run ${run.id}\\.\\n  Not decided\\. Ask a judge with: automa start inbox --item ${name(1)} --base <branch>\\n`),
+  );
 });
 
-test('INBOX-007: the command lists open items of every kind in one list, oldest first, each with a name of its own', async () => {
-  const made = await reviewed([review({ findings: [remark('The name is vague.')], suggestions: [{ title: 'Cache', text: 'It is slow.', repeats: [] }] })]);
+test('INBOX-006: a suggestion of a planner or an implementer is an item with its role', async () => {
+  for (const [type, role] of [['plan.proposed', 'planner'], ['work.returned', 'implementer']] as const) {
+    const { directory, file } = await suggested(slow);
+    // The same result as the change flow records it for its other workers.
+    writeFileSync(file, readFileSync(file, 'utf8').replace('"type":"review.returned"', `"type":"${type}"`));
+
+    assert.deepEqual(openIn(directory).map(({ members }) => members[0].role), [role]);
+  }
+});
+
+test('INBOX-007: open items of every kind are in one list, oldest first, each with how it stands: waiting with its run, or how a judge is asked', async () => {
+  const made = await reviewed([review({ findings: [remark('The name is vague.')], suggestions: [slow] })]);
   const directory = made.repository.directory;
+  allowDeciding(made.repository);
   await later(5);
   const idea = await put(directory, { kind: 'idea', text: 'Export a year.' });
   const task = await put(directory, { kind: 'task', text: 'Name the columns.' });
   await put(directory, { kind: 'issue', text: 'A year is missing.', repeats: idea });
+  const waiting = await ask(directory, task);
 
   const open = openIn(directory);
 
-  assert.deepEqual(open.map(({ kind }) => kind), ['suggestion', 'remark', 'idea', 'task']);
+  assert.deepEqual(open.map(({ members }) => members[0].kind), ['suggestion', 'remark', 'idea', 'task']);
   assert.deepEqual(open.slice(2).map(({ id }) => id), [idea, task]);
   assert.equal(new Set(open.map(({ id }) => id)).size, open.length);
   const integratedAt = readFileSync(made.file, 'utf8').trimEnd().split('\n').map((line) => JSON.parse(line)).find(({ event }) => event.type === 'change.integrated')?.at;
-  assert.equal(open[1]?.at, integratedAt);
+  assert.equal(open[1]?.members[0].at, integratedAt);
   const printed = listed(directory);
   assert.deepEqual(printed.split('\n').filter((line) => /^[0-9a-f]{8}:/.test(line)).map((line) => line.split('  ')[0]), open.map(({ id }) => id));
+  assert.match(printed, new RegExp(`  Waits for a judge in the run ${waiting.run}\\. Answer with: automa answer ${waiting.run.slice(0, 8)} --option <take-up\\|drop\\|put-off> --reason "<why>"`));
+  assert.equal(printed.match(/  Not decided\. Ask a judge with: automa start inbox --item \S+ --base <branch>/g)?.length, 3);
+  assert.equal(printed.includes(`--item ${task} `), false);
 });
 
 test('INBOX-008: listing the inbox writes nothing, and the same logs give the same list whatever order they are in', async () => {
-  const made = await reviewed([review({ findings: [remark('The name is vague.')], suggestions: [{ title: 'Cache', text: 'It is slow.', repeats: [] }] })]);
+  const made = await reviewed([review({ findings: [remark('The name is vague.')], suggestions: [slow] })]);
   const directory = made.repository.directory;
+  allowDeciding(made.repository);
   const idea = await put(directory, { kind: 'idea', text: 'Export a year.' });
   await put(directory, { kind: 'task', text: 'Name the columns.', repeats: idea });
+  await decide(directory, idea, 'drop');
   const logs = contentOfLogs(directory);
   const status = made.repository.git('status', '--porcelain', '--ignored');
 
   const first = listed(directory);
+  const decided = decidedIn(directory);
   assert.equal(listed(directory), first);
   assert.deepEqual(contentOfLogs(directory), logs);
   assert.equal(made.repository.git('status', '--porcelain', '--ignored'), status);
@@ -255,122 +334,450 @@ test('INBOX-008: listing the inbox writes nothing, and the same logs give the sa
   mkdirSync(join(other, '.automa', 'runs'), { recursive: true });
   for (const [file = '', text = ''] of [...logs].reverse()) writeFileSync(join(other, '.automa', 'runs', file), text);
   assert.equal(listed(other), first);
+  assert.equal(decidedIn(other), decided);
 });
 
-test('INBOX-009: a log that cannot be read is named, and the items of the other logs are listed', async () => {
+test('INBOX-009: a log that cannot be read is named, hides no item, and is a risk a judge of any item is told of', async () => {
   const repository = newRepository(null);
-  await put(repository.directory, { kind: 'idea', text: 'Export a year.' });
+  allowDeciding(repository);
+  const idea = await put(repository.directory, { kind: 'idea', text: 'Export a year.' });
   repository.write('.automa/runs/00000000-broken.jsonl', 'not a log\n');
 
   const printed = listed(repository.directory);
+  const asked = await ask(repository.directory, idea);
 
   assert.match(printed, /  > Export a year\./);
   assert.match(printed, /\n1 log could not be read: 00000000-broken\.$/);
+  assert.match(asked.printed, /Risks:\n  - A log could not be read, so an earlier decision about this item may be hidden: 00000000-broken\./);
 });
 
-test('INBOX-010: items that repeat each other are one group under the earliest, of different kinds and joined from two', async () => {
-  const { directory } = newRepository(null);
-  const one = await put(directory, { kind: 'idea', text: 'Export a year.' });
-  const two = await put(directory, { kind: 'task', text: 'Name the columns.' });
+test('INBOX-010: items of any kinds, a suggestion among them, that repeat each other are one group under the earliest, joined from two', async () => {
+  const { directory, name } = await suggested(slow);
+  const idea = await put(directory, { kind: 'idea', text: 'Export a year.' });
   assert.equal(openIn(directory).length, 2);
 
-  await put(directory, { kind: 'issue', text: 'Both are about the header.', repeats: `${two}, ${one}` });
+  await put(directory, { kind: 'issue', text: 'Both are about speed.', repeats: `${idea}, ${name(1)}` });
 
-  const open = openIn(directory);
-  assert.deepEqual(open.map(({ id, group }) => [id, group.members.length]), [[one, 3]]);
-  assert.match(listed(directory), new RegExp(`^${one}  idea\\n  > Export a year\\.\\n  Put in by Ada, .*\\n  Made 3 times, last \\d{4}-\\d{2}-\\d{2}\\.\\n$`));
+  assert.deepEqual(namesOf(openIn(directory)), [[name(1), 3]]);
+  assert.match(listed(directory), new RegExp(`^${name(1)}  suggestion  Cache the install\\n  > It is slow\\.\\n  From the reviewer .*\\n  Made 3 times, last \\d{4}-\\d{2}-\\d{2}\\.\\n  Not decided\\.`));
 });
 
-test('INBOX-010: a remark that names an item is in its group, and a name that no log holds is passed over', async () => {
+test('INBOX-010: a suggestion that repeats earlier ones joins their groups, and a name that no log holds is passed over', async () => {
+  const { directory, name, rerun } = await suggested(slow, missing, { ...slow, title: 'Alone', repeats: ['abcdef12:3.1'] });
+  assert.deepEqual(namesOf(openIn(directory)), [[name(1), 1], [name(2), 1], [name(3), 1]]);
+
+  await rerun().steps(suggesting({ title: 'Both', text: 'They are one problem.', repeats: [name(2), name(1)] }));
+
+  assert.deepEqual(namesOf(openIn(directory)), [[name(1), 3], [name(3), 1]]);
+});
+
+test('INBOX-010: a remark that names an item is in its group', async () => {
   const made = changeScene();
   const directory = made.repository.directory;
   const idea = await put(directory, { kind: 'idea', text: 'Clearer names.' });
   await made.steps({ planner: [plan()] });
   answerDecision(made.run, ada('approve'));
-  await made.steps({ implementer: [goodWork], reviewer: [review({ findings: [{ ...remark('The name is vague.'), repeats: [idea] }, { ...remark('Another thing.'), repeats: ['abcdef12:3.1'] }] })] });
+  await made.steps({ implementer: [goodWork], reviewer: [review({ findings: [{ ...remark('The name is vague.'), repeats: [idea] }, { ...remark('Another thing.') }] })] });
   assert.equal(made.run.snapshot().value, 'integrated');
 
-  assert.deepEqual(openIn(directory).map(({ kind, group }) => [kind, group.members.length]), [['idea', 2], ['remark', 1]]);
+  assert.deepEqual(openIn(directory).map(({ members }) => [members[0].kind, members.length]), [['idea', 2], ['remark', 1]]);
 });
 
-test('INBOX-011: a reviewer that is given no open item is told so, and that a suggestion is not named under a finding', async () => {
+/** A change run whose reviews are made through a harness, so what a reviewer is told can be read. */
+function watched(answerTo: (turn: number) => { findings?: unknown[]; suggestions?: unknown[] }) {
   const prompts: string[] = [];
   const made = changeScene({
     reviewing: {
       identity: { name: 'stand-in', harness: 'simulated', model: null },
       run: async ({ prompt }) => {
         prompts.push(prompt);
-        return { summary: 'Reviewed.', findings: [], verdicts: [{ id: 'EXPORT-002', verdict: 'shown', reason: 'As seen.', files: ['export.mjs'] }], suggestions: [] };
+        return { summary: 'Reviewed.', findings: [], suggestions: [], verdicts: [{ id: 'EXPORT-002', verdict: 'shown', reason: 'As seen.', files: ['export.mjs'] }], ...answerTo(prompts.length) };
       },
     },
   });
-  await made.steps({ planner: [plan()] });
-  answerDecision(made.run, ada('approve'));
+  const change = async () => {
+    await made.steps({ planner: [plan()] });
+    answerDecision(made.run, ada('approve'));
+    await made.steps({ implementer: [goodWork] });
+  };
+  return { made, prompts, change, directory: made.repository.directory };
+}
 
-  await made.steps({ implementer: [goodWork] });
+test('INBOX-011: a reviewer is told when the inbox holds nothing but suggestions, and is given none of them for a finding', async () => {
+  const { made, prompts, change, directory } = watched(() => ({}));
+  madeLog(directory, 'aaaaaaaa-0000-4000-8000-000000000000', 'pr-review', '1', [
+    { type: 'review.returned', worker: { name: 'r', harness: 'simulated', model: null }, suggestions: [slow] },
+  ]);
+
+  await change();
 
   assert.equal(made.run.snapshot().value, 'integrated');
-  assert.match(prompts[0] ?? '', /No item of the inbox other than a suggestion is open, so no finding of yours repeats one\. Leave repeats of every finding empty\. The name of a suggestion does not belong there\./);
-  assert.doesNotMatch(prompts[0] ?? '', /The items of the inbox that are open/);
+  assert.match(prompts[0] ?? '', /The inbox holds no item other than a suggestion, so no finding of yours repeats one\. Leave repeats of every finding empty\./);
+  assert.doesNotMatch(prompts[0] ?? '', /The items of the inbox, each with/);
 });
 
-test('INBOX-011: a reviewer is given the open items, and an answer that names another is not valid', async () => {
-  const prompts: string[] = [];
-  let names: string[] = [];
-  const made = changeScene({
-    reviewing: {
-      identity: { name: 'stand-in', harness: 'simulated', model: null },
-      run: async ({ prompt }) => {
-        prompts.push(prompt);
-        return {
-          summary: 'Reviewed.',
-          findings: [{ ...remark('The name is vague.'), repeats: prompts.length === 1 ? ['abcdef12:3.1'] : names }],
-          verdicts: [{ id: 'EXPORT-002', verdict: 'shown', reason: 'As seen.', files: ['export.mjs'] }],
-          suggestions: [],
-        };
-      },
-    },
-  });
-  const directory = made.repository.directory;
-  const idea = await put(directory, { kind: 'idea', text: 'Clearer names.' });
-  await put(directory, { kind: 'issue', text: 'The names mislead.', repeats: idea });
-  names = [idea];
-  await made.steps({ planner: [plan()] });
-  answerDecision(made.run, ada('approve'));
+test('INBOX-011: a reviewer is given the open, the taken up and the dropped items, may name them, and may name no other', async () => {
+  let dropped = '';
+  const { made, prompts, change, directory } = watched((turn) => ({ findings: [{ ...remark('The name is vague.'), repeats: [turn === 1 ? 'abcdef12:3.1' : dropped] }] }));
+  allowDeciding(made.repository);
+  const open = await put(directory, { kind: 'idea', text: 'Clearer names.' });
+  await put(directory, { kind: 'issue', text: 'The names mislead.', repeats: open });
+  const taken = await put(directory, { kind: 'task', text: 'Export a year.' });
+  dropped = await put(directory, { kind: 'learning', text: 'Names are hard.' });
+  await decide(directory, taken, 'take-up');
+  await decide(directory, dropped, 'drop');
 
-  await made.steps({ implementer: [goodWork] });
+  await change();
 
   assert.equal(made.run.snapshot().value, 'integrated');
-  assert.equal(prompts.length, 2);
-  assert.match(prompts[0] ?? '', /The items of the inbox that are open.*Report what you see all the same.*give their names under repeats/);
-  assert.equal((prompts[0] ?? '').includes(JSON.stringify([{ name: idea, kind: 'idea', text: 'Clearer names.' }], null, 2)), true);
+  assert.match(prompts[0] ?? '', /Report what you see all the same.*give their names under repeats/);
+  const given = [
+    { name: open, kind: 'idea', text: 'Clearer names.', state: 'open' },
+    { name: taken, kind: 'task', text: 'Export a year.', state: 'taken up' },
+    { name: dropped, kind: 'learning', text: 'Names are hard.', state: 'dropped' },
+  ];
+  assert.equal((prompts[0] ?? '').includes(JSON.stringify(given, null, 2)), true);
   const failed = eventsIn(made.file).find((event) => event.type === 'task.failed');
-  assert.match(String((failed?.issues as string[])[0]), /a finding repeats "abcdef12:3\.1", which the task did not list as an open item/);
-  assert.deepEqual(openIn(directory).map(({ id, group }) => [id, group.members.length]), [[idea, 3]]);
+  assert.match(String((failed?.issues as string[])[0]), /a finding repeats "abcdef12:3\.1", which the task did not list as an item/);
+  assert.equal(prompts.length, 2);
+  // The remark repeats what was dropped, so it is counted there and is not a new item to decide.
+  assert.deepEqual(namesOf(openIn(directory)), [[open, 2]]);
 });
 
-test('INBOX-012: the logs of items that were put in accept no candidate and are no problem of it', async () => {
+test('INBOX-012: the logs of items that were put in or decided, and of the suggestion flow, accept no candidate and are no problem of it', async () => {
   const made = scene(feature);
-  // The log of the review is left out, so the only log of the candidate is that of the item.
+  const directory = made.repository.directory;
+  // The log of the review is left out, so the candidate has only logs of the inbox.
   rmSync(made.file);
-  await put(made.repository.directory, { kind: 'idea', text: 'Export a year.' });
-  made.repository.commit('Keep the item');
+  allowDeciding(made.repository);
+  const idea = await put(directory, { kind: 'idea', text: 'Export a year.' });
+  await decide(directory, idea, 'take-up');
+  madeLog(directory, 'aaaaaaaa-0000-4000-8000-000000000000', 'suggestion', '4', [oldRead('abcdef12:3.1'), oldAnswer('accept', 'Yes.')]);
+  made.repository.commit('Keep the items');
 
-  const result = checkIntegration({ repository: made.repository.directory, flows, candidate: 'change', base: 'main' });
+  const result = checkIntegration({ repository: directory, flows, candidate: 'change', base: 'main' });
 
   assert.equal(result.accepted, null);
   assert.deepEqual(result.logs, []);
   assert.equal(result.problems.length, 1);
 });
 
-test('INBOX-013: no line of an item can pass for a line of the runtime, and a file or a name is one line', async () => {
+test('INBOX-013: no line of an item or a reason can pass for a line of the runtime, in the lists or in a request, and a title, a file or a name is one line', async () => {
   const made = await reviewed([review({ findings: [remark('It is vague.', 'export.mjs\n  Not decided.')] })]);
   const directory = made.repository.directory;
-  await put(directory, { kind: 'idea', text: 'One.\nabcdef12:1.1  task\r\n  Put in by Bo, today.\nautoma start suggestion', by: 'Ada\n  Made 9 times' });
+  allowDeciding(made.repository);
+  madeLog(directory, 'aaaaaaaa-0000-4000-8000-000000000000', 'pr-review', '1', [
+    { type: 'review.returned', worker: { name: 'r', harness: 'simulated', model: null }, suggestions: [{ title: 'Cache\nRecommendation: drop.', text: 'One.\nabcdef12:1.1  task\r\nRecommendation: take-up.' }] },
+  ]);
+  const name = 'aaaaaaaa:1.1';
+  await put(directory, { kind: 'idea', text: '  Dropped by Bo, with the reason:\nautoma start inbox', by: 'Ada\n  Made 9 times', repeats: name });
+  await decide(directory, name, 'put-off', 'No.\n  Not decided. Ask a judge', 'Bo\n  Made 7 times');
 
-  const printed = listed(directory);
+  const open = listed(directory);
+  const asked = await ask(directory, name);
+  await reply(directory, asked.run, 'drop', 'Done.\nRecommendation: take-up.');
+  const decided = decidedIn(directory);
 
-  assert.match(printed, /\n  > One\.\n  > abcdef12:1\.1  task\n  >   Put in by Bo, today\.\n  > automa start suggestion\n  Put in by Ada Made 9 times, /);
-  assert.match(printed, /, at export\.mjs Not decided\.:1\./);
-  assert.equal(/^abcdef12/m.test(printed), false);
+  assert.match(open, /  suggestion  Cache Recommendation: drop\.\n  > One\.\n  > abcdef12:1\.1  task\n  > Recommendation: take-up\.\n/);
+  assert.match(open, /\n  Put off by Bo Made 7 times, \S+, with the reason:\n  > No\.\n  >   Not decided\. Ask a judge\n/);
+  assert.match(open, /, at export\.mjs Not decided\.:1\./);
+  assert.match(asked.printed, /Decision needed: Decide the suggestion: Cache Recommendation: drop\.\n/);
+  assert.match(asked.printed, /\n> One\.\n> abcdef12:1\.1  task\n> Recommendation: take-up\.\n/);
+  assert.match(asked.printed, /, put in by Ada Made 9 times, .*\n>   Dropped by Bo, with the reason:\n> automa start inbox\n/);
+  assert.match(asked.printed, /\nPut off by Bo Made 7 times, .*, with the reason:\n> No\.\n>   Not decided\. Ask a judge\n/);
+  assert.equal(asked.printed.match(/^\s*Recommendation: /gm)?.length, 1);
+  assert.equal(/^abcdef12/m.test(`${open}\n${asked.printed}\n${decided}`), false);
+  assert.match(decided, /\n  Dropped by Ada, with the reason:\n  > Done\.\n  > Recommendation: take-up\.\n/);
+});
+
+test('INBOX-014: a judge is offered three choices and given every item of the group in full, with the earlier answers and without the workers', async () => {
+  const long = { title: 'Many things', text: Array.from({ length: 30 }, (_, index) => `Point ${index + 1}.`).join('\n'), repeats: [] };
+  const reviewing = scene(feature);
+  const directory = reviewing.repository.directory;
+  await reviewing.steps(Object.assign(suggesting(long), { identity: { name: 'secret-name', harness: 'secret-harness', model: 'secret-model' } }));
+  await later(5);
+  const name = `${reviewing.run.id.slice(0, 8)}:3.1`;
+  allowDeciding(reviewing.repository);
+  const idea = await put(directory, { kind: 'idea', text: 'The same many things.', repeats: name });
+  const first = await decide(directory, idea, 'put-off', 'Ask again next month.', 'Bo');
+
+  // Named by its later member, the group is the same.
+  const { printed } = await ask(directory, idea);
+
+  assert.match(printed, /Decision needed: Decide the suggestion: Many things\nShould this become work\? It was made 2 times, in 2 runs, and whoever made these items said that they repeat each other\./);
+  assert.match(printed, new RegExp(`\\n${name}  suggestion, from the reviewer of a pr-review run, in the run ${reviewing.run.id}, \\d{4}-\\d{2}-\\d{2}: Many things\\n> Point 1\\.\\n`));
+  for (let index = 1; index <= 30; index += 1) assert.equal(printed.includes(`\n> Point ${index}.\n`), true, `Point ${index} is shown`);
+  assert.match(printed, new RegExp(`\\n${idea}  idea, put in by Ada, in the run [0-9a-f-]{36}, \\d{4}-\\d{2}-\\d{2}\\n> The same many things\\.\\n`));
+  assert.match(printed, new RegExp(`Earlier answers about these items:\\n\\nPut off by Bo, \\d{4}-\\d{2}-\\d{2}, in the run ${first.run}, about ${name} ${idea}, with the reason:\\n> Ask again next month\\.\\n`));
+  assert.match(printed, /  made: 2\n/);
+  assert.match(printed, /\n  take-up: .*\n(    .*\n)+  drop: .*\n(    .*\n)+  put-off: /);
+  assert.equal(printed.includes('secret'), false);
+});
+
+test('INBOX-014: a remark or a fault is shown with its review, its file and why it was not corrected', async () => {
+  const made = await reviewed([review({ findings: [fault('A header line.')] }), review({ answer: 'not corrected', why: 'The line is still there.' })], { rounds: 2, work: [goodWork, secondRound] });
+  await accept(made);
+  allowDeciding(made.repository);
+  const [group] = openIn(made.repository.directory);
+
+  const { printed } = await ask(made.repository.directory, group?.id ?? '');
+
+  assert.match(printed, /Decision needed: Decide the fault that came in on \d{4}-\d{2}-\d{2}\nShould this item become work\? It was made once\./);
+  assert.match(printed, new RegExp(`  fault, from the plan review of a change run, in the run ${made.run.id}, at export\\.mjs:1, \\d{4}-\\d{2}-\\d{2}\\n> A header line\\.\\nAnswered as not corrected, with the reason:\\n> The line is still there\\.\\n`));
+});
+
+test('INBOX-015: the runtime recommends nothing, only a kind of judge the policy names can answer, and the policy never decides', async () => {
+  const repository = newRepository(null);
+  const { directory } = repository;
+  allowDeciding(repository);
+  allowDeciding(repository, JSON.stringify({ format: 1, judges: ['agent'] }), 'agents');
+  const one = await put(directory, { kind: 'idea', text: 'Export a year.' });
+  const two = await put(directory, { kind: 'idea', text: 'Export a day.' });
+  const judged = async (item: string, base: string) => {
+    const asked = await ask(directory, item, base);
+    assert.match(asked.printed, /Recommendation: none\. The runtime has nothing to recommend from\./);
+    return resumeRun(inboxFlow, openLog(asked.file));
+  };
+  const given = (kind: 'person' | 'agent' | 'policy') => ({ option: 'drop', by: { kind, name: 'Judge' }, through: 'test', reason: 'No.' });
+
+  const byPeople = await judged(one, 'deciding');
+  assert.equal(pendingDecision(byPeople)?.recommendation, null);
+  assert.deepEqual(pendingDecision(byPeople)?.judges, ['person']);
+  assert.throws(() => answerDecision(byPeople, given('agent')), /does not let an agent answer/);
+  assert.throws(() => answerDecision(byPeople, given('policy')), /a policy does not decide/);
+  answerDecision(byPeople, given('person'));
+
+  const byAgents = await judged(two, 'agents');
+  assert.deepEqual(pendingDecision(byAgents)?.judges, ['agent']);
+  assert.throws(() => answerDecision(byAgents, given('person')), /does not let a person answer/);
+  answerDecision(byAgents, given('agent'));
+  assert.equal(byAgents.snapshot().value, 'dropped');
+});
+
+test('INBOX-016: without a valid policy on the base the run stops with a fault that says why, and no judge is asked', async () => {
+  const repository = newRepository(null);
+  const { directory } = repository;
+  const idea = await put(directory, { kind: 'idea', text: 'Export a year.' });
+  const invalid: [string, string, RegExp][] = [
+    ['no-judges', JSON.stringify({ format: 1, judges: [] }), /"policy\.recorded" is not valid: policy\.judges: /],
+    ['unknown', JSON.stringify({ format: 1, judges: ['person'], mode: 'auto' }), /policy: Unrecognized key: "mode"/],
+    ['format', JSON.stringify({ format: 2, judges: ['person'] }), /policy\.format: /],
+    ['not-json', 'judges: person', /is not valid JSON/],
+  ];
+  for (const [branch, text] of invalid) allowDeciding(repository, text, branch);
+  // A policy that is only in the working tree does not count.
+  repository.write(POLICY_FILE, byPerson);
+
+  for (const [base, , says] of [['main', '', /holds no policy at \.automa\/policies\/inbox\.json/] as const, ...invalid]) {
+    const asked = await ask(directory, idea, base);
+    assert.equal(asked.code, 1, base);
+    assert.match(asked.printed, /The run stopped with a fault in state "recording": /);
+    assert.match(asked.printed, says);
+    assert.doesNotMatch(asked.printed, /Decision needed/);
+    assert.deepEqual(eventsIn(asked.file).map((event) => event.type), ['run.started'], base);
+  }
+
+  rmSync(join(directory, POLICY_FILE));
+  allowDeciding(repository);
+  const asked = await ask(directory, idea);
+  const recorded = eventsIn(asked.file)[1];
+  assert.equal(recorded?.type, 'policy.recorded');
+  assert.deepEqual(recorded?.policy, { format: 1, judges: ['person'] });
+  assert.equal(recorded?.policyVersion, repository.git('rev-parse', `deciding:${POLICY_FILE}`));
+});
+
+test('INBOX-017: an answer is recorded with what the judge saw, needs a reason, and counts for the whole group', async () => {
+  const repository = newRepository(null);
+  const { directory } = repository;
+  allowDeciding(repository);
+  const one = await put(directory, { kind: 'idea', text: 'Export a year.' });
+  await put(directory, { kind: 'task', text: 'A year at once.', repeats: one });
+  const two = await put(directory, { kind: 'issue', text: 'A day is missing.' });
+  const three = await put(directory, { kind: 'learning', text: 'Name the columns.' });
+
+  const asked = await ask(directory, one);
+  await assert.rejects(reply(directory, asked.run, 'take-up', ''), /reason: expected text/);
+  assert.equal(await reply(directory, asked.run, 'take-up', 'Twice is enough.'), 0);
+  const answered = eventsIn(asked.file).at(-1);
+  assert.equal(answered?.type, 'decision.answered');
+  assert.equal(answered?.option, 'take-up');
+  assert.deepEqual(answered?.by, { kind: 'person', name: 'Ada' });
+  assert.equal(answered?.reason, 'Twice is enough.');
+  assert.equal((answered?.request as { question: string }).question.includes('> A year at once.'), true);
+
+  assert.equal(await reply(directory, (await ask(directory, two)).run, 'drop'), 1);
+  assert.equal(await reply(directory, (await ask(directory, three)).run, 'put-off', 'Not yet.', 'Bo'), 1);
+  await decide(directory, three, 'put-off', 'Still not.', 'Cy');
+
+  assert.deepEqual(namesOf(openIn(directory)), [[three, 1]]);
+  assert.match(listed(directory), /\n  Put off by Cy, \d{4}-\d{2}-\d{2}, with the reason:\n  > Still not\.\n  Not decided\./);
+});
+
+test('INBOX-018: a group that is decided or waits for a judge is not asked about again, and one that was put off is', async () => {
+  const repository = newRepository(null);
+  const { directory } = repository;
+  allowDeciding(repository);
+  const one = await put(directory, { kind: 'idea', text: 'Export a year.' });
+  const two = await put(directory, { kind: 'task', text: 'A year at once.', repeats: one });
+  const stopped = async (item: string, says: string) => {
+    const asked = await ask(directory, item);
+    assert.equal(asked.code, 1);
+    assert.equal(asked.printed.includes(`The run ended as stopped.\n${says}`), true, asked.printed);
+    assert.doesNotMatch(asked.printed, /Decision needed/);
+  };
+
+  const first = await ask(directory, one);
+  await stopped(two, `The run ${first.run} already waits for a judge to decide it.`);
+  await reply(directory, first.run, 'put-off');
+  const second = await decide(directory, two, 'take-up');
+  await stopped(one, `It was taken up in the run ${second.run}.`);
+  await stopped('abcdef12:3.9', 'No log in .automa/runs/ holds an item with this name.');
+  const other = await put(directory, { kind: 'idea', text: 'Export a day.' });
+  const third = await decide(directory, other, 'drop');
+  await stopped(other, `It was dropped in the run ${third.run}.`);
+});
+
+test('INBOX-019: of several answers that cover a group, the earliest take up or drop counts, and the list shows one that went the other way', async () => {
+  const repository = newRepository(null);
+  const { directory } = repository;
+  allowDeciding(repository);
+  const idea = await put(directory, { kind: 'idea', text: 'Export a year.' });
+  const first = await ask(directory, idea);
+  const asked = readFileSync(first.file, 'utf8');
+  // As when other branches asked about the same item and were merged.
+  const others = ['00000000-0000-4000-8000-000000000000', 'eeeeeeee-0000-4000-8000-000000000000', 'ffffffff-0000-4000-8000-000000000000'];
+  for (const other of others) writeFileSync(join(directory, '.automa', 'runs', `${other}.jsonl`), asked.replaceAll(first.run, other));
+
+  await reply(directory, others[0] ?? '', 'put-off', 'Later.', 'Bo');
+  await reply(directory, others[2] ?? '', 'drop', 'Not needed.', 'Cy');
+  await reply(directory, first.run, 'take-up', 'Needed.', 'Ada');
+
+  assert.deepEqual(openIn(directory), []);
+  assert.match(decidedIn(directory), new RegExp(`  Dropped by Cy, with the reason:\\n  > Not needed\\.\\n  Another run decided otherwise: taken up by Ada, in the run ${first.run}\\.\\n`));
+  assert.doesNotMatch(decidedIn(directory), /Later\.|by Bo/);
+});
+
+test('INBOX-020: a decision covers what repeats what the judge was given, and a group joined with an unseen item is open', async () => {
+  const repository = newRepository(null);
+  const { directory } = repository;
+  allowDeciding(repository);
+  const one = await put(directory, { kind: 'idea', text: 'Export a year.' });
+  await decide(directory, one, 'drop', 'Not now.');
+  const two = await put(directory, { kind: 'task', text: 'A year at once.', repeats: one });
+  await put(directory, { kind: 'issue', text: 'Still no year.', repeats: two });
+
+  assert.deepEqual(openIn(directory), []);
+  assert.equal((await ask(directory, two)).code, 1);
+  assert.match(decidedIn(directory), /  Put in by .*\n  Made 3 times, /);
+  assert.match(decidedIn(directory), /\n  2 items joined since that decision\./);
+
+  const unseen = await put(directory, { kind: 'learning', text: 'Nobody has read this.' });
+  await put(directory, { kind: 'issue', text: 'They are one.', repeats: `${one} ${unseen}` });
+
+  assert.deepEqual(namesOf(openIn(directory)), [[one, 5]]);
+  assert.equal(decidedIn(directory), 'Nothing in .automa/runs/ has been taken up or dropped.');
+  const asked = await decide(directory, one, 'take-up');
+  assert.match(asked.printed, /> Nobody has read this\./);
+  assert.match(asked.printed, /\nDropped by Ada, .*, with the reason:\n> Not now\./);
+  assert.deepEqual(openIn(directory), []);
+  // The earlier drop did not cover the whole group, so it is not an answer that went the other way.
+  assert.doesNotMatch(decidedIn(directory), /decided otherwise|joined since/);
+});
+
+test('INBOX-021: the list of what was decided shows each group once, with its earliest item, how often it was made, the choice, who and why', async () => {
+  const repository = newRepository(null);
+  const { directory } = repository;
+  allowDeciding(repository);
+  assert.equal(decidedIn(directory), 'Nothing in .automa/runs/ has been taken up or dropped.');
+  const one = await put(directory, { kind: 'idea', text: 'Export a year.' });
+  await put(directory, { kind: 'task', text: 'A year at once.', repeats: one });
+  const two = await put(directory, { kind: 'issue', text: 'A day is missing.' });
+  await put(directory, { kind: 'learning', text: 'Still open.' });
+  await decide(directory, one, 'take-up', 'Twice is enough.');
+  await decide(directory, two, 'drop', 'It is not.', 'Bo');
+
+  const printed = decidedIn(directory);
+
+  assert.match(
+    printed,
+    new RegExp(
+      `^${one}  idea\\n  > Export a year\\.\\n  Put in by Ada, .*\\n  Made 2 times, last \\d{4}-\\d{2}-\\d{2}\\.\\n  Taken up by Ada, with the reason:\\n  > Twice is enough\\.\\n\\n` +
+        `${two}  issue\\n  > A day is missing\\.\\n  Put in by Ada, .*\\n  Made once\\.\\n  Dropped by Bo, with the reason:\\n  > It is not\\.\\n$`,
+    ),
+  );
+  const cli = fileURLToPath(new URL('../src/cli.ts', import.meta.url));
+  const typed = execFileSync(process.execPath, [cli, 'inbox', '--decided', '--repository', directory], { encoding: 'utf8' });
+  assert.equal(typed.trimEnd(), printed.trimEnd());
+});
+
+test('INBOX-022: the answers of the earlier suggestion flow count, and a run that can no longer be answered holds nothing back', async () => {
+  const { repository, directory, name } = await suggested(slow, missing, { ...slow, title: 'Third' }, { ...slow, title: 'Fourth' });
+  madeLog(directory, 'aaaaaaaa-0000-4000-8000-000000000000', 'suggestion', '4', [oldRead(name(1)), oldAnswer('accept', 'Yes.')]);
+  // The earliest version of the flow recorded no list of what the judge was given.
+  madeLog(directory, 'bbbbbbbb-0000-4000-8000-000000000000', 'suggestion', '1', [{ type: 'suggestion.read', suggestion: name(2) }, oldAnswer('reject', 'No.')]);
+  madeLog(directory, 'cccccccc-0000-4000-8000-000000000000', 'suggestion', '4', [oldRead(name(3))]);
+  madeLog(directory, 'dddddddd-0000-4000-8000-000000000000', 'inbox', '0', [{ type: 'item.read', item: name(4), members: [{ item: name(4) }] }]);
+
+  const { open, decided } = inboxIn(directory);
+
+  assert.deepEqual(decided.map(({ id, decided }) => [id, decided?.choice, decided?.by, decided?.reason]), [[name(1), 'take-up', 'Bo', 'Yes.'], [name(2), 'drop', 'Bo', 'No.']]);
+  assert.deepEqual(open.map(({ id, waiting }) => [id, waiting]), [[name(3), null], [name(4), null]]);
+  allowDeciding(repository);
+  for (const item of [name(3), name(4)]) assert.match((await ask(directory, item)).printed, /Decision needed/);
+});
+
+test('SUGGEST-012: a worker is given each group that holds a suggestion, under the name it has also when another kind gave it, with what was decided', async () => {
+  const { repository, directory, name, file, rerun } = await suggested(slow, missing);
+  const idea = await put(directory, { kind: 'idea', text: 'Cache more.' });
+  // The suggestions are moved to after the idea, and the first repeats it, so their group has the name of the idea.
+  writeFileSync(file, readFileSync(file, 'utf8').replace(/"at":"[^"]+"/g, '"at":"2099-01-01T00:00:00.000Z"').replace('"repeats":[]', `"repeats":["${idea}"]`));
+  const unheld = await put(directory, { kind: 'idea', text: 'No suggestion is in this group.' });
+  allowDeciding(repository);
+  await decide(directory, name(2), 'drop');
+  const prompts: string[] = [];
+  const naming = (repeats: string) =>
+    readsCandidate(directory, {
+      identity: { name: 'stand-in', harness: 'simulated', model: null },
+      run: async ({ prompt }) => {
+        prompts.push(prompt);
+        return { summary: 'Fine.', findings: [], suggestions: [{ title: 'Again', text: 'As before.', repeats: [repeats] }] };
+      },
+    });
+
+  const named = rerun();
+  await named.steps(naming(idea));
+  const other = rerun();
+  await other.steps(naming(unheld));
+
+  const given = JSON.parse(prompts[0]?.split('give their names under repeats:\n')[1]?.split('\n\nAnswer with one JSON object')[0] ?? 'null');
+  assert.deepEqual(given, [
+    { name: idea, title: slow.title, text: slow.text, made: 2, decided: 'not decided' },
+    { name: name(2), title: missing.title, text: missing.text, made: 1, decided: 'dropped' },
+  ]);
+  const log = (run: string) => eventsIn(join(directory, '.automa', 'runs', `${run}.jsonl`));
+  assert.equal(log(named.run.id).some((event) => event.type === 'task.failed'), false);
+  assert.match(String((log(other.run.id).find((event) => event.type === 'task.failed')?.issues as string[])[0]), /which no earlier suggestion is named/);
+});
+
+test('SUGGEST-012: a suggestion of a reviewer may repeat an item the task listed for its findings', async () => {
+  let idea = '';
+  const { made, change, directory } = watched(() => ({ suggestions: [{ ...slow, repeats: [idea] }] }));
+  idea = await put(directory, { kind: 'idea', text: 'Cache the install.' });
+
+  await change();
+
+  assert.equal(made.run.snapshot().value, 'integrated');
+  assert.equal(eventsIn(made.file).some((event) => event.type === 'task.failed'), false);
+});
+
+test('an item is decided also when the file of the workers is not valid, because the flow hands out no task', async () => {
+  const repository = newRepository(null);
+  allowDeciding(repository);
+  const idea = await put(repository.directory, { kind: 'idea', text: 'Export a year.' });
+  repository.write('.automa/workers.json', 'not json');
+
+  const asked = await ask(repository.directory, idea);
+
+  assert.equal(asked.code, 0);
+  assert.equal(await reply(repository.directory, asked.run, 'take-up'), 0);
 });

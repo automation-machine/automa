@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { POLICY_PATH as CHANGE_POLICY_PATH, policy as changePolicy } from '../src/flows/change.ts';
+import { POLICY_PATH as INBOX_POLICY_PATH, policy as inboxPolicy } from '../src/flows/inbox.ts';
 import { POLICY_PATH, policy } from '../src/flows/pr-review.ts';
 import { matchesPath } from '../src/runtime/runs.ts';
 import { workers, WORKERS_PATH } from '../src/runtime/workers.ts';
@@ -14,6 +15,10 @@ test("Automa's own policy of the PR review flow is valid", () => {
   const own = policy.parse(read(POLICY_PATH));
 
   assert.deepEqual(own.checks.map((check) => check.run), ['npm ci', 'npm run check']);
+});
+
+test("Automa's own policy of the inbox is valid, and a person decides", () => {
+  assert.deepEqual(inboxPolicy.parse(read(INBOX_POLICY_PATH)).judges, ['person']);
 });
 
 test("Automa's own workers file is valid and names a reviewer", () => {

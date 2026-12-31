@@ -1,7 +1,8 @@
-// The inbox: everything that waits for a decision on whether it becomes work.
-// It is computed from the logs of the runs and records nothing. An item was
-// put in through the intake flow, is a remark or a fault of a change that was
-// integrated, or is a suggestion a worker made.
+// The inbox: everything that waits for a decision on whether it becomes work,
+// and what was decided. It is computed from the logs of the runs and records
+// nothing. An item was put in through the intake flow, is a remark or a fault
+// of a change that was integrated, or is a suggestion a worker made. A judge
+// decides the items that repeat each other as one group.
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';
@@ -9,32 +10,56 @@ import { DECISION_ANSWERED } from '../kernel/decision.ts';
 import { readLog } from '../kernel/log.ts';
 import type { LogEntry } from '../kernel/log.ts';
 import type { Performer } from '../kernel/runner.ts';
+import { oneLine } from '../render.ts';
 import { RUNS_DIRECTORY } from './runs.ts';
-import { suggestionsIn } from './suggestions.ts';
-import type { Group } from './suggestions.ts';
+import { suggestionsOf } from './suggestions.ts';
 
 /** The kinds of item a person or a program can put in. */
 export const PUT_IN_KINDS = ['idea', 'task', 'issue', 'learning'] as const;
 
-export type ItemKind = (typeof PUT_IN_KINDS)[number] | 'remark' | 'fault' | 'suggestion';
+const ITEM_KINDS = [...PUT_IN_KINDS, 'remark', 'fault', 'suggestion'] as const;
+
+export type ItemKind = (typeof ITEM_KINDS)[number];
+
+/** What a judge can choose for a group of items. */
+export const CHOICES = ['take-up', 'drop', 'put-off'] as const;
+
+export type Choice = (typeof CHOICES)[number];
+
+/** How a choice is said of the items it was made for. */
+export const CHOSEN: Record<Choice, string> = { 'take-up': 'taken up', drop: 'dropped', 'put-off': 'put off' };
+
+/** The version of the inbox flow. A run of another version can no longer be answered. */
+export const INBOX_VERSION = '1';
 
 /** The flow that records one item. */
 const INTAKE_FLOW = 'intake';
 const CHANGE_FLOW = 'change';
+/** The flow in which a judge decides a group of items. */
+const INBOX_FLOW = 'inbox';
+/** The flow in which a judge decided a suggestion. Automa no longer has it, and its answers still count. */
+const SUGGESTION_FLOW = 'suggestion';
+const SUGGESTION_CHOICES: Record<string, Choice> = { accept: 'take-up', reject: 'drop' };
 /** The reviews of the change flow come in from this version on. Older runs are not brought in. */
 const FIRST_VERSION = 17;
 
-/** An item other than a suggestion, as a log holds it. */
+/** An item, as a log holds it. */
 export type Item = {
   /** Names the item: the start of its run, the number of the event, and its place in the event. */
   id: string;
   run: string;
-  kind: Exclude<ItemKind, 'suggestion'>;
+  kind: ItemKind;
   /** When it came in. */
   at: string;
   text: string;
+  /** The title of a suggestion. */
+  title?: string;
   /** Who put it in, as declared. Only an item that was put in has it. */
   by?: string;
+  /** The flow of the run whose worker made a suggestion. */
+  flow?: string;
+  /** The role of the worker that made a suggestion. Who the worker was is in the log. */
+  role?: string | null;
   /** The kind of review that made a remark or reported a fault. */
   review?: string;
   /** The file of a remark or a fault, or the acceptance ID of a criterion that is not shown. */
@@ -46,15 +71,39 @@ export type Item = {
   repeats: string[];
 };
 
-/** The items that say the same, oldest first. The group has the name of the earliest. */
-export type ItemGroup = { id: string; members: Item[] };
+/** A judge's answer about items. */
+export type Answer = {
+  choice: Choice;
+  by: string;
+  reason: string;
+  run: string;
+  at: string;
+  /** The names of the items the judge was given. */
+  given: string[];
+};
 
-/** One thing that waits for a decision: a group of items, or a group of suggestions. */
-export type Open =
-  | { id: string; kind: Exclude<ItemKind, 'suggestion'>; at: string; group: ItemGroup }
-  | { id: string; kind: 'suggestion'; at: string; group: Group };
+/** The items that say the same, with what judges answered about them. A judge decides a group as one. */
+export type Group = {
+  /** The name of the group: that of its earliest item. */
+  id: string;
+  /** Oldest first. */
+  members: [Item, ...Item[]];
+  /** The answer that took the group up or dropped it, or null while the group is open. */
+  decided: Answer | null;
+  /** The later answers that chose the other of the two. */
+  otherwise: Answer[];
+  /** How many of the members the judge who decided was not given. */
+  since: number;
+  /** The run that waits for a judge to answer about an item of the group. */
+  waiting: string | null;
+  /** Every answer about an item of the group, oldest first. */
+  answers: Answer[];
+};
 
 type Read = { run: string; entries: readonly LogEntry[] };
+
+/** A run that asked a judge: what the judge was given, and the answer when there is one. */
+type Asked = { run: string; at: string; given: string[]; answer: Answer | null };
 
 const putIn = z.object({ kind: z.enum(PUT_IN_KINDS), text: z.string().min(1), by: z.string(), repeats: z.array(z.string()).optional() });
 
@@ -127,6 +176,46 @@ function reviewedBy({ run, entries }: Read): Item[] {
   return made.map((item, index) => ({ id: `${run.slice(0, 8)}:${accepted.seq}.${index + 1}`, run, at: integrated.at, ...item }));
 }
 
+const readMembers = z.array(z.object({ item: z.string() }));
+const readSuggestions = z.array(z.object({ suggestion: z.string() }));
+const answered = z.object({ option: z.string(), by: z.object({ name: z.string() }), reason: z.string() });
+
+/** The names of the items a run gave its judge, or null when it gave none. */
+function givenIn(flow: unknown, entries: readonly LogEntry[]): string[] | null {
+  if (flow === INBOX_FLOW) {
+    const members = readMembers.safeParse(entries.find((entry) => entry.event.type === 'item.read')?.event.members);
+    return members.success ? members.data.map(({ item }) => item) : null;
+  }
+  const read = entries.find((entry) => entry.event.type === 'suggestion.read')?.event;
+  const members = readSuggestions.safeParse(read?.members);
+  if (members.success) return members.data.map(({ suggestion }) => suggestion);
+  // An early version of the flow gave its judge one suggestion and recorded no list.
+  return typeof read?.suggestion === 'string' ? [read.suggestion] : null;
+}
+
+/**
+ * What a run of a decision asked and was answered. A run that is not answered
+ * waits only while it can be: when its flow is gone or has another version
+ * now, it decides nothing and holds nothing back.
+ */
+function askedBy({ run, entries }: Read): Asked[] {
+  const flow = entries[0]?.event.flow;
+  if (flow !== INBOX_FLOW && flow !== SUGGESTION_FLOW) return [];
+  const given = givenIn(flow, entries);
+  if (given === null) return [];
+  const entry = entries.find((each) => each.event.type === DECISION_ANSWERED);
+  if (entry === undefined) {
+    const answerable = flow === INBOX_FLOW && entries[0]?.event.version === INBOX_VERSION;
+    return answerable ? [{ run, at: entries[0]?.at ?? '', given, answer: null }] : [];
+  }
+  const parsed = answered.safeParse(entry.event);
+  if (!parsed.success) return [];
+  const { option, by, reason } = parsed.data;
+  const choice = flow === INBOX_FLOW ? CHOICES.find((each) => each === option) : SUGGESTION_CHOICES[option];
+  if (choice === undefined) return [];
+  return [{ run, at: entry.at, given, answer: { choice, by: by.name, reason, run, at: entry.at, given } }];
+}
+
 /** Where an item stands in its run: the number of its event, then its place in the event. */
 function placeOf({ id }: Item): number {
   const [seq = '0', index = '0'] = id.slice(id.indexOf(':') + 1).split('.');
@@ -134,7 +223,7 @@ function placeOf({ id }: Item): number {
 }
 
 /** Puts the items that repeat each other in one group. One that repeats items of two groups joins them. */
-function groupsOf(items: Item[]): ItemGroup[] {
+function joined(items: Item[]): [Item, ...Item[]][] {
   const groupOf = new Map(items.map((item) => [item.id, item.id]));
   const top = (id: string): string => {
     let at = id;
@@ -145,19 +234,57 @@ function groupsOf(items: Item[]): ItemGroup[] {
     // A name that no log at hand holds is passed over.
     for (const earlier of item.repeats) if (groupOf.has(earlier)) groupOf.set(top(item.id), top(earlier));
   }
-  const members = new Map<string, Item[]>();
-  for (const item of items) members.set(top(item.id), [...(members.get(top(item.id)) ?? []), item]);
-  return [...members.values()].map((group) => ({ id: group[0]?.id ?? '', members: group }));
+  const members = new Map<string, [Item, ...Item[]]>();
+  for (const item of items) {
+    const group = members.get(top(item.id));
+    if (group === undefined) members.set(top(item.id), [item]);
+    else group.push(item);
+  }
+  return [...members.values()];
 }
 
-/** The items other than suggestions in the logs of a repository, in their groups, and the logs that could not be read. */
-export function itemsIn(repository: string): { groups: ItemGroup[]; unread: string[] } {
+/** Says whether an answer covers every item: those the judge was given, and those that repeat one of them, directly or through others. */
+function covers({ given }: Answer, members: Item[]): boolean {
+  const covered = new Set(given);
+  for (let size = -1; size !== covered.size; ) {
+    size = covered.size;
+    for (const { id, repeats } of members) if (repeats.some((name) => covered.has(name))) covered.add(id);
+  }
+  return members.every(({ id }) => covered.has(id));
+}
+
+/** A group with what was answered about it. `asked` is in the order of the answers, so the earliest counts. */
+function standing(members: [Item, ...Item[]], asked: Asked[]): Group {
+  const names = new Set(members.map(({ id }) => id));
+  const about = asked.filter(({ given }) => given.some((name) => names.has(name)));
+  const answers = about.flatMap(({ answer }) => (answer === null ? [] : [answer]));
+  const deciding = answers.filter((answer) => answer.choice !== 'put-off' && covers(answer, members));
+  const [decided = null] = deciding;
+  return {
+    id: members[0].id,
+    members,
+    decided,
+    otherwise: deciding.filter((answer) => answer.choice !== decided?.choice),
+    since: decided === null ? 0 : members.filter(({ id }) => !decided.given.includes(id)).length,
+    waiting: about.find(({ answer }) => answer === null)?.run ?? null,
+    answers,
+  };
+}
+
+/**
+ * Every group of items in the logs of a repository, oldest first, and the logs
+ * that could not be read. The log of the run named by `without` is passed over,
+ * as if it did not exist.
+ */
+export function groupsIn(repository: string, without?: string): { groups: Group[]; unread: string[] } {
   const directory = join(repository, RUNS_DIRECTORY);
   const files = existsSync(directory) ? readdirSync(directory).filter((file) => file.endsWith('.jsonl')) : [];
   const items: Item[] = [];
+  const asked: Asked[] = [];
   const unread: string[] = [];
   for (const file of files) {
     const run = file.slice(0, -'.jsonl'.length);
+    if (run === without) continue;
     let entries: LogEntry[];
     try {
       entries = readLog(join(directory, file)).entries;
@@ -165,34 +292,53 @@ export function itemsIn(repository: string): { groups: ItemGroup[]; unread: stri
       unread.push(run);
       continue;
     }
+    // A log is that of the run its first event names, also when its file has another name.
+    if (without !== undefined && entries[0]?.event.run === without) continue;
     const flow = entries[0]?.event.flow;
     if (flow === INTAKE_FLOW) items.push(...putInBy({ run, entries }));
     if (flow === CHANGE_FLOW) items.push(...reviewedBy({ run, entries }));
+    items.push(...suggestionsOf(run, entries));
+    asked.push(...askedBy({ run, entries }));
   }
   items.sort((one, other) => one.at.localeCompare(other.at) || one.run.localeCompare(other.run) || placeOf(one) - placeOf(other));
-  return { groups: groupsOf(items), unread: unread.sort() };
+  asked.sort((one, other) => one.at.localeCompare(other.at) || one.run.localeCompare(other.run));
+  return { groups: joined(items).map((members) => standing(members, asked)), unread: unread.sort() };
 }
 
-/** Everything that is open, oldest first. A suggestion that a judge accepted or rejected is not. */
-export function inboxIn(repository: string): { open: Open[]; unread: string[] } {
-  const items = itemsIn(repository);
-  const suggested = suggestionsIn(repository);
-  const open: Open[] = [
-    ...items.groups.map((group): Open => {
-      const [first] = group.members as [Item, ...Item[]];
-      return { id: group.id, kind: first.kind, at: first.at, group };
-    }),
-    ...suggested.groups
-      .filter(({ decided }) => decided === null || 'waiting' in decided)
-      .map((group): Open => ({ id: group.id, kind: 'suggestion', at: group.members[0]?.at ?? '', group })),
-  ];
-  open.sort((one, other) => one.at.localeCompare(other.at) || one.id.localeCompare(other.id, 'en', { numeric: true }));
-  return { open, unread: [...new Set([...items.unread, ...suggested.unread])].sort() };
+/** The groups that are open and those that were taken up or dropped, each oldest first. */
+export function inboxIn(repository: string): { open: Group[]; decided: Group[]; unread: string[] } {
+  const { groups, unread } = groupsIn(repository);
+  return { open: groups.filter(({ decided }) => decided === null), decided: groups.filter(({ decided }) => decided !== null), unread };
 }
 
-/** What a reviewer is told of the open items other than suggestions, so a finding can name those it repeats. */
-export function openItems(repository: string): { name: string; kind: string; text: string }[] {
-  return itemsIn(repository).groups.map(({ id, members }) => ({ name: id, kind: members[0]?.kind ?? '', text: members[0]?.text ?? '' }));
+/** What a group is said to be: open, taken up or dropped. */
+function stateOf({ decided }: Group): string {
+  return decided === null ? 'open' : CHOSEN[decided.choice];
+}
+
+/** What a reviewer is told of the items other than suggestions, so a finding can name those it repeats. */
+export function itemsForReview(repository: string, without?: string): { name: string; kind: string; text: string; state: string }[] {
+  return groupsIn(repository, without)
+    .groups.filter(({ members }) => members.some(({ kind }) => kind !== 'suggestion'))
+    .map((group) => ({ name: group.id, kind: group.members[0].kind, text: group.members[0].text, state: stateOf(group) }));
+}
+
+/**
+ * What a worker is told of the suggestions made before, so it can say which of
+ * them a new one repeats, and the names it may give: those of the suggestions
+ * and of the groups it is told of.
+ */
+export function knownSuggestions(repository: string, without?: string): { ids: Set<string>; groups: { name: string; title: string; text: string; made: number; decided: string }[] } {
+  const ids = new Set<string>();
+  const groups = groupsIn(repository, without).groups.flatMap((group) => {
+    const suggested = group.members.filter(({ kind }) => kind === 'suggestion');
+    const [first] = suggested;
+    if (first === undefined) return [];
+    for (const id of [group.id, ...suggested.map(({ id }) => id)]) ids.add(id);
+    const decided = group.decided === null ? 'not decided' : CHOSEN[group.decided.choice];
+    return [{ name: group.id, title: oneLine(first.title ?? ''), text: first.text, made: group.members.length, decided }];
+  });
+  return { ids, groups };
 }
 
 /** The fields of the event that records an item. */
@@ -223,16 +369,84 @@ export function takeIn(repository: string, userName: () => string): Performer {
     const { kind, text, repeats = '', by } = Params.parse(params);
     const named = [...new Set(repeats.split(/[\s,]+/).filter(Boolean))];
     if (named.length > 0) {
-      const held = new Set(itemsIn(repository).groups.flatMap(({ members }) => members.map(({ id }) => id)));
+      const held = new Set(groupsIn(repository).groups.flatMap(({ members }) => members.map(({ id }) => id)));
       const unknown = named.filter((name) => !held.has(name));
       if (unknown.length > 0) {
-        const suggested = new Set(suggestionsIn(repository).suggestions.map(({ id }) => id));
-        const reason = unknown
-          .map((name) => (suggested.has(name) ? `"${name}" is a suggestion, and suggestions are not joined with other items.` : `No log in ${RUNS_DIRECTORY}/ holds an item named "${name}".`))
-          .join('\n');
-        return { type: 'item.refused', reason };
+        return { type: 'item.refused', reason: unknown.map((name) => `No log in ${RUNS_DIRECTORY}/ holds an item named "${name}".`).join('\n') };
       }
     }
     return { type: 'item.recorded', kind, text, by: by ?? (userName() || 'unknown'), repeats: named };
+  };
+}
+
+/** The fields of the event that holds what a judge is asked about: an item, with those that say the same. */
+export const itemRead = z.strictObject({
+  /** The name of the group: that of its earliest item. */
+  item: z.string(),
+  /** Each item of the group, oldest first, with where it came from. A worker that made one is not named. */
+  members: z.array(
+    z.strictObject({
+      item: z.string(),
+      kind: z.enum(ITEM_KINDS),
+      title: z.string().optional(),
+      text: z.string(),
+      run: z.string(),
+      at: z.string(),
+      by: z.string().optional(),
+      flow: z.string().optional(),
+      role: z.string().nullable().optional(),
+      review: z.string().optional(),
+      file: z.string().optional(),
+      line: z.number().optional(),
+      notCorrected: z.string().optional(),
+    }),
+  ),
+  /** The earlier answers about items of the group, oldest first, each with the items of the group it was about. */
+  answers: z.array(z.strictObject({ choice: z.enum(CHOICES), by: z.string(), reason: z.string(), run: z.string(), at: z.string(), about: z.array(z.string()) })),
+  /** The logs that could not be read when the item was read. One of them may hold an earlier decision. */
+  unread: z.array(z.string()),
+});
+
+/** The fields of the event that says why an item cannot be decided. */
+export const itemUnavailable = z.strictObject({ item: z.string(), reason: z.string() });
+
+const ReadParams = z.strictObject({ item: z.string().min(1) });
+
+/** The effect by which a state asks for an item to be read. */
+export const itemEffect = {
+  item: (_: unknown, _params: z.infer<typeof ReadParams>): void => {},
+};
+
+/** A name, a title or a file that a log holds, on one line, for a line that the runtime writes. */
+const onOneLine = (value: string | undefined) => (value === undefined ? undefined : oneLine(value));
+
+/** An item as a judge is given it. */
+function described({ id, repeats: _, title, by, flow, role, review, file, run, ...rest }: Item) {
+  const lines = { title: onOneLine(title), by: onOneLine(by), flow: onOneLine(flow), role: role === null ? null : onOneLine(role), review: onOneLine(review), file: onOneLine(file) };
+  // A field an item does not have is left out, so the event holds nothing that JSON cannot record.
+  const held = Object.fromEntries(Object.entries(lines).filter(([, value]) => value !== undefined));
+  return { item: id, run: oneLine(run), ...rest, ...held };
+}
+
+/** Reads an item and those that say the same from the logs of the repository, for a judge to decide. */
+export function readItem(repository: string): Performer {
+  return (params) => {
+    const { item: name } = ReadParams.parse(params);
+    const unavailable = (reason: string) => ({ type: 'item.unavailable', item: name, reason });
+    const { groups, unread } = groupsIn(repository);
+    const found = groups.find(({ members }) => members.some(({ id }) => id === name));
+    if (found === undefined) return unavailable(`No log in ${RUNS_DIRECTORY}/ holds an item with this name.`);
+    if (found.decided !== null) return unavailable(`It was ${CHOSEN[found.decided.choice]} in the run ${found.decided.run}.`);
+    if (found.waiting !== null) return unavailable(`The run ${found.waiting} already waits for a judge to decide it.`);
+    const members = found.members.map(described);
+    const answers = found.answers.map(({ choice, by, reason, run, at, given }) => ({
+      choice,
+      by: oneLine(by),
+      reason,
+      run: oneLine(run),
+      at,
+      about: found.members.map(({ id }) => id).filter((id) => given.includes(id)),
+    }));
+    return { type: 'item.read', item: found.id, members, answers, unread: unread.map(oneLine) };
   };
 }

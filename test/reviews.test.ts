@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { answerDecision, pendingDecision } from '../src/kernel/run.ts';
 import type { WorkerTask } from '../src/kernel/runner.ts';
-import { suggestionsIn } from '../src/runtime/suggestions.ts';
+import { inboxIn } from '../src/runtime/inbox.ts';
 import { ada, changeScene, faulty, fine, goodWork, plan, verdicts } from './helpers/change-scene.ts';
 import type { Edit } from './helpers/change-scene.ts';
 import { eventsIn, feature, scene as prScene, typesIn } from './helpers/scene.ts';
@@ -356,7 +356,7 @@ test('CHANGE-038: a review is not given the suggestions made in its own run, and
   assert.equal(scene.run.snapshot().value, 'integrated');
 });
 
-test('SUGGEST-004: a suggestion of a plan review and of a code review is listed with the role the policy names for it', async () => {
+test('INBOX-006: a suggestion of a plan review and of a code review is an item with the role the policy names for it', async () => {
   const scene = changeScene({ policy: both });
   await approved(scene);
   const suggesting = (title: string) => (task: WorkerTask) => ({ ...fine(task), suggestions: [{ title, text: 'It was missing.', repeats: [] }] });
@@ -365,7 +365,7 @@ test('SUGGEST-004: a suggestion of a plan review and of a code review is listed 
 
   assert.equal(typesIn(scene.file).includes('code-review.returned'), true);
   assert.deepEqual(
-    suggestionsIn(scene.repository.directory).suggestions.map(({ title, role }) => [title, role]),
+    inboxIn(scene.repository.directory).open.flatMap(({ members }) => members.filter(({ kind }) => kind === 'suggestion').map(({ title, role }) => [title, role])),
     [['From the plan review', 'reviewer'], ['From the code review', 'code-reviewer']],
   );
 });

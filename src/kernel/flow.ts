@@ -71,7 +71,7 @@ export type Task = {
   checkOutputs?: { check: string; output: string }[];
   /** When true, the worker is not told of the suggestions made in the run of the task, only of those of other runs. */
   withoutOwnSuggestions?: boolean;
-  /** When true, the worker is told of the open items of the inbox, so it can name those a finding repeats. */
+  /** When true, the worker is told of the items of the inbox, so it can name those a finding repeats. */
   openItems?: boolean;
 };
 

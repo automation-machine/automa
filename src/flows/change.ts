@@ -139,12 +139,12 @@ const answered = z.strictObject({
   reason: z.string().min(1).describe('Why this is the answer.'),
 });
 
-/** A finding of the change flow can name the open items of the inbox it repeats. */
+/** A finding of the change flow can name the items of the inbox it repeats. */
 const finding = review.shape.findings.element.extend({
   repeats: z
     .array(z.string())
     .optional()
-    .describe('The names of the open items, from the list the task gives, that say the same as this finding. Left out or empty when none does.'),
+    .describe('The names of the items, from the list the task gives, that say the same as this finding. Left out or empty when none does.'),
 });
 
 /** What every review of the change flow returns. */

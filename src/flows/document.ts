@@ -5,9 +5,9 @@ import { z } from 'zod';
 import { diagram } from '../kernel/diagram.ts';
 import { workers } from '../runtime/workers.ts';
 import { change, POLICY_PATH as CHANGE_POLICY_PATH, policy as changePolicy } from './change.ts';
+import { inbox, POLICY_PATH as INBOX_POLICY_PATH, policy as inboxPolicy } from './inbox.ts';
 import { intake } from './intake.ts';
 import { POLICY_PATH, policy, prReview } from './pr-review.ts';
-import { suggestion } from './suggestion.ts';
 
 export function documents(): Record<string, string> {
   const { machine } = prReview;
@@ -28,17 +28,17 @@ export function documents(): Record<string, string> {
       `A project sets the policy of this flow in \`${POLICY_PATH}\`. The run reads it from the base, never from the candidate. [pr-review-policy.schema.json](../formats/pr-review-policy.schema.json) describes the file.`,
       '',
     ].join('\n'),
-    'docs/flows/suggestion.md': [
-      '<!-- Generated from src/flows/suggestion.ts by `npm run docs`. Do not edit. -->',
-      '# The suggestion flow',
+    'docs/flows/inbox.md': [
+      '<!-- Generated from src/flows/inbox.ts by `npm run docs`. Do not edit. -->',
+      '# The inbox flow',
       '',
-      `${suggestion.machine.root.description ?? ''} Flow \`${suggestion.machine.id}\`, version ${suggestion.machine.version ?? '(none)'}.`,
+      `${inbox.machine.root.description ?? ''} Flow \`${inbox.machine.id}\`, version ${inbox.machine.version ?? '(none)'}.`,
       '',
       '```mermaid',
-      diagram(suggestion),
+      diagram(inbox),
       '```',
       '',
-      'A suggestion is what a worker says would make its kind of task go better. The runtime recommends nothing, because it cannot tell a good suggestion from a poor one, so a judge is always asked, and a suggestion is decided once. [The commands](../commands.md#suggestions) shows how a suggestion is listed and decided, and [Suggestions](../specs/suggestions.md) states the behavior.',
+      `The judge takes a group of items up, drops it or puts it off. The runtime recommends nothing, because it cannot tell what is worth doing, so a judge is always asked. A project says who may answer in \`${INBOX_POLICY_PATH}\`, which the run reads from the base. [inbox-policy.schema.json](../formats/inbox-policy.schema.json) describes the file. [The commands](../commands.md#deciding-an-item) shows the use, and [The inbox](../specs/inbox.md) states the behavior.`,
       '',
     ].join('\n'),
     'docs/flows/intake.md': [
@@ -68,6 +68,7 @@ export function documents(): Record<string, string> {
       '',
     ].join('\n'),
     'docs/formats/change-policy.schema.json': `${JSON.stringify({ title: 'The policy of the change flow', ...z.toJSONSchema(changePolicy, { target: 'draft-2020-12' }) }, null, 2)}\n`,
+    'docs/formats/inbox-policy.schema.json': `${JSON.stringify({ title: 'The policy of the inbox', ...z.toJSONSchema(inboxPolicy, { target: 'draft-2020-12' }) }, null, 2)}\n`,
     'docs/formats/pr-review-policy.schema.json': `${JSON.stringify({ title: 'The policy of the PR review flow', ...schema }, null, 2)}\n`,
     'docs/formats/workers.schema.json': `${JSON.stringify({ title: 'The workers of a project', ...z.toJSONSchema(workers, { target: 'draft-2020-12' }) }, null, 2)}\n`,
   };

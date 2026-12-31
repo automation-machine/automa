@@ -53,6 +53,33 @@ export function recordCandidate(repository: string): Performer {
   };
 }
 
+const PolicyParams = z.strictObject({ base: z.string().min(1), policy: z.string().min(1) });
+
+/** The fields of the event that records the policy of a flow that has a base and no candidate. */
+export function policyRecorded<Policy extends z.ZodType>(policy: Policy) {
+  return z.strictObject({
+    /** The name the run was given, and the commit it stood for. */
+    baseName: z.string(),
+    base: z.string(),
+    /** The policy as the base holds it, and the identifier Git gives that content. */
+    policy,
+    policyVersion: z.string(),
+  });
+}
+
+/** The effect by which a state asks for the policy of the base to be recorded. */
+export const policyEffect = {
+  policy: (_: unknown, _params: z.infer<typeof PolicyParams>): void => {},
+};
+
+export function recordPolicy(repository: string): Performer {
+  return (params) => {
+    const names = PolicyParams.parse(params);
+    const base = resolveCommit(repository, names.base);
+    return { type: 'policy.recorded', baseName: names.base, base, ...readPolicy(repository, base, names.policy) };
+  };
+}
+
 /** Reads the policy from a commit, never from the working tree. */
 export function readPolicy(repository: string, commit: string, path: string): { policy: unknown; policyVersion: string } {
   let policyVersion: string;

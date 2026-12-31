@@ -10,9 +10,8 @@ import { join } from 'node:path';
 import type { Usage, WorkerIdentity } from '../kernel/flow.ts';
 import type { Worker, WorkerTask } from '../kernel/runner.ts';
 import { exportCommit, holdsCommit } from './git.ts';
-import { openItems } from './inbox.ts';
+import { itemsForReview, knownSuggestions } from './inbox.ts';
 import { diffOf } from './runs.ts';
-import { knownSuggestions } from './suggestions.ts';
 
 const DIFF_LIMIT = 200_000;
 /** The directory for the output of the checks, inside the one the worker reads. */
@@ -79,7 +78,7 @@ export function readsCandidate(repository: string, harness: Harness): Worker {
       if (!outputs.takeOut() || !holdsCommit(repository, candidate, root, directory)) {
         throw new Error('The worker changed files in a task that only let it read');
       }
-      earlier.check(result);
+      earlier.check(result, items.listed);
       items.check(result);
       return result;
     } finally {
@@ -144,7 +143,7 @@ function makeFreeDirectory(parent: string, name: string): string {
  * What a task that asks for suggestions is told of those made before, so the worker can say which of them a new
  * one repeats, and the check of the names an answer gives. The same for a worker that reads and one that writes.
  */
-export function earlierSuggestions(repository: string, task: WorkerTask): { lines: string[]; check(result: unknown): void } {
+export function earlierSuggestions(repository: string, task: WorkerTask): { lines: string[]; check(result: unknown, listed?: Set<string>): void } {
   const properties = (task.form?.properties ?? {}) as Record<string, unknown>;
   if (!Object.hasOwn(properties, 'suggestions')) return { lines: [], check: () => {} };
   // A task that is not to see the suggestions of its own run has to say which run that is. Without it, they
@@ -157,33 +156,35 @@ export function earlierSuggestions(repository: string, task: WorkerTask): { line
       'The suggestions made before, with how often each was made and what was decided. When a suggestion of yours says the same as one or more of them, give their names under repeats:',
       JSON.stringify(known.groups, null, 2),
     ],
-    check(result) {
-      const unknown = repeatedIn(result).filter((name) => !known.ids.has(name));
+    // `listed` holds the items the task listed beside the suggestions, which a suggestion may repeat as well.
+    check(result, listed = new Set()) {
+      const unknown = repeatedIn(result).filter((name) => !known.ids.has(name) && !listed.has(name));
       if (unknown.length > 0) throw new Error(`The answer says that a suggestion repeats ${unknown.map((name) => `"${name}"`).join(', ')}, which no earlier suggestion is named`);
     },
   };
 }
 
 /**
- * What a review is told of the open items of the inbox, other than suggestions, and the check of the names its
- * findings give. A review that is not to be told is given nothing, and its names are not checked.
+ * What a review is told of the items of the inbox other than suggestions, open and decided, and the check of the
+ * names its findings give. A review that is not to be told is given nothing, and its names are not checked.
  */
-function itemsToRepeat(repository: string, task: WorkerTask): { lines: string[]; check(result: unknown): void } {
-  if (task.openItems !== true) return { lines: [], check: () => {} };
-  const open = openItems(repository);
-  const listed = new Set(open.map(({ name }) => name));
+function itemsToRepeat(repository: string, task: WorkerTask): { lines: string[]; listed: Set<string>; check(result: unknown): void } {
+  if (task.openItems !== true) return { lines: [], listed: new Set(), check: () => {} };
+  const items = itemsForReview(repository, task.withoutOwnSuggestions === true ? task.run : undefined);
+  const listed = new Set(items.map(({ name }) => name));
   return {
+    listed,
     lines:
-      open.length === 0
-        ? ['', 'No item of the inbox other than a suggestion is open, so no finding of yours repeats one. Leave repeats of every finding empty. The name of a suggestion does not belong there.']
+      items.length === 0
+        ? ['', 'The inbox holds no item other than a suggestion, so no finding of yours repeats one. Leave repeats of every finding empty. The name of a suggestion does not belong there.']
         : [
             '',
-            'The items of the inbox that are open, each with its name, its kind and its text. Report what you see all the same, also when it is among them. When a finding of yours says the same as one or more of them, give their names under repeats of that finding:',
-            JSON.stringify(open, null, 2),
+            'The items of the inbox, each with its name, its kind, its text and whether it is open, was taken up or was dropped. Report what you see all the same, also when it is among them. When a finding of yours says the same as one or more of them, give their names under repeats of that finding:',
+            JSON.stringify(items, null, 2),
           ],
     check(result) {
       const unknown = repeatedByFindings(result).filter((name) => !listed.has(name));
-      if (unknown.length > 0) throw new Error(`The answer says that a finding repeats ${unknown.map((name) => `"${name}"`).join(', ')}, which the task did not list as an open item`);
+      if (unknown.length > 0) throw new Error(`The answer says that a finding repeats ${unknown.map((name) => `"${name}"`).join(', ')}, which the task did not list as an item`);
     },
   };
 }

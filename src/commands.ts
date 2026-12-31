@@ -12,15 +12,13 @@ import { answerDecision, pendingDecision, resumeRun, startRun } from './kernel/r
 import type { Run } from './kernel/run.ts';
 import { runSteps } from './kernel/runner.ts';
 import { git } from './runtime/git.ts';
-import { inboxIn } from './runtime/inbox.ts';
-import type { Item, ItemGroup } from './runtime/inbox.ts';
+import { CHOSEN, inboxIn } from './runtime/inbox.ts';
+import type { Group, Item } from './runtime/inbox.ts';
 import { checkIntegration } from './runtime/integration.ts';
 import { localHost } from './runtime/local-host.ts';
 import { oneLine, quoted, render } from './render.ts';
 import { performers } from './runtime/performers.ts';
 import { diffCommand, diffOf, newRunLog, RUNS_DIRECTORY } from './runtime/runs.ts';
-import { suggestionsIn } from './runtime/suggestions.ts';
-import type { Group } from './runtime/suggestions.ts';
 import { supersededRuns } from './runtime/superseded.ts';
 import { loadWorkers, WORKERS_PATH } from './runtime/workers.ts';
 
@@ -107,46 +105,16 @@ export function runs(context: Context): number {
   return 0;
 }
 
-/** Lists what workers suggested about the process, across the runs in the working tree, with those that say the same as one. */
-export function suggestions(context: Context): number {
-  const { groups, unread } = suggestionsIn(context.repository);
-  if (groups.length === 0) context.print(`No run in ${RUNS_DIRECTORY}/ holds a suggestion.`);
-  const day = (at: string) => new Date(at).toLocaleDateString('sv-SE');
-  // What a worker or a judge wrote is kept apart from what the runtime says: a title or a name on one line,
-  // and a mark in front of every other line.
-  for (const { id, members, decided, otherwise, since } of groups) {
-    const [first] = members;
-    if (first === undefined) continue;
-    context.print(`${id}  ${oneLine(first.title)}`);
-    for (const line of quoted(first.text, '  ')) context.print(line);
-    const from = `${first.role === null ? 'a worker' : `the ${first.role}`} of a ${first.flow} run`;
-    context.print(
-      members.length === 1
-        ? `  From ${from}, ${day(first.at)}.`
-        : `  Made ${members.length} times, first by ${from}, ${day(first.at)}, and last ${day(members.at(-1)?.at ?? first.at)}.`,
-    );
-    context.print(
-      decided === null ? `  Not decided. Ask a judge with: automa start suggestion --suggestion ${id}`
-      : 'waiting' in decided ? `  Waits for a judge. Answer with: automa answer ${/^[0-9A-Za-z-]+$/.test(decided.waiting) ? decided.waiting.slice(0, 8) : '<run>'} --option <accept|reject> --reason "<why>"`
-      : `  ${decided.option === 'accept' ? 'Accepted' : 'Rejected'} by ${oneLine(decided.by)}, with the reason:`,
-    );
-    if (decided !== null && 'reason' in decided) for (const line of quoted(decided.reason, '  ')) context.print(line);
-    for (const other of otherwise) context.print(`  Another run decided otherwise: ${oneLine(other.option)} by ${oneLine(other.by)}, in the run ${other.run}.`);
-    if (since > 0) context.print(`  Made ${since} ${since === 1 ? 'time' : 'times'} more since that decision.`);
-    context.print('');
-  }
-  if (unread.length > 0) context.print(`${unread.length} ${unread.length === 1 ? 'log' : 'logs'} could not be read: ${unread.map((run) => run.slice(0, 8)).join(', ')}.`);
-  return 0;
-}
-
-/** Lists everything that waits for a decision on whether it becomes work, oldest first. */
-export function inbox(context: Context): number {
-  const { open, unread } = inboxIn(context.repository);
-  if (open.length === 0) context.print(`Nothing in ${RUNS_DIRECTORY}/ waits for a decision.`);
-  for (const each of open) {
-    // What another wrote is kept apart from what the runtime says, as in the list of suggestions.
-    if (each.kind === 'suggestion') printSuggestion(context, each.group);
-    else printItem(context, each.group);
+/** Lists everything that waits for a decision on whether it becomes work, or with `--decided` what was decided, oldest first. */
+export function inbox(context: Context, options: Options = {}): number {
+  const { open, decided, unread } = inboxIn(context.repository);
+  const chosen = options.decided !== undefined;
+  const listed = chosen ? decided : open;
+  if (listed.length === 0) context.print(chosen ? `Nothing in ${RUNS_DIRECTORY}/ has been taken up or dropped.` : `Nothing in ${RUNS_DIRECTORY}/ waits for a decision.`);
+  for (const group of listed) {
+    printGroup(context, group);
+    if (chosen) printDecision(context, group);
+    else printStanding(context, group);
     context.print('');
   }
   if (unread.length > 0) context.print(`${unread.length} ${unread.length === 1 ? 'log' : 'logs'} could not be read: ${unread.map((run) => oneLine(run)).join(', ')}.`);
@@ -155,39 +123,60 @@ export function inbox(context: Context): number {
 
 const day = (at: string) => new Date(at).toLocaleDateString('sv-SE');
 
-function printItem(context: Context, { id, members }: ItemGroup): void {
+// What another wrote is kept apart from what the runtime says: a title, a file or a name on one line, and a mark
+// in front of every other line.
+function printQuoted(context: Context, text: string): void {
+  for (const line of quoted(text, '  ')) context.print(line);
+}
+
+/** A group under the name and with the text of its earliest item. */
+function printGroup(context: Context, { id, members }: Group): void {
   const [first] = members;
-  if (first === undefined) return;
-  context.print(`${id}  ${first.kind}`);
-  for (const line of quoted(first.text, '  ')) context.print(line);
+  context.print(`${id}  ${first.kind}${first.title === undefined ? '' : `  ${oneLine(first.title)}`}`);
+  printQuoted(context, first.text);
   if (first.notCorrected !== undefined) {
     context.print('  Answered as not corrected, with the reason:');
-    for (const line of quoted(first.notCorrected, '  ')) context.print(line);
+    printQuoted(context, first.notCorrected);
   }
   context.print(`  ${originOf(first)}`);
   if (members.length > 1) context.print(`  Made ${members.length} times, last ${day(members.at(-1)?.at ?? first.at)}.`);
 }
 
 /** Where an item came from, on one line. */
-function originOf({ run, at, by, review, file, line }: Item): string {
+function originOf({ run, at, by, flow, role, review, file, line }: Item): string {
+  if (flow !== undefined) return `From ${role == null ? 'a worker' : `the ${oneLine(role)}`} of a ${oneLine(flow)} run, ${day(at)}, in the run ${oneLine(run)}.`;
   if (by !== undefined) return `Put in by ${oneLine(by)}, ${day(at)}, in the run ${oneLine(run)}.`;
   const where = file === undefined ? '' : `, at ${oneLine(file)}${line === undefined ? '' : `:${line}`}`;
   return `From the ${oneLine(review ?? '')} review of a change run, ${day(at)}, in the run ${oneLine(run)}${where}.`;
 }
 
-function printSuggestion(context: Context, { id, members, decided }: Group): void {
-  const [first] = members;
-  if (first === undefined) return;
-  context.print(`${id}  suggestion  ${oneLine(first.title)}`);
-  for (const line of quoted(first.text, '  ')) context.print(line);
-  context.print(`  From ${first.role === null ? 'a worker' : `the ${oneLine(first.role)}`} of a ${oneLine(first.flow)} run, ${day(first.at)}, in the run ${oneLine(first.run)}.`);
-  if (members.length > 1) context.print(`  Made ${members.length} times, last ${day(members.at(-1)?.at ?? first.at)}.`);
-  if (decided !== null && 'waiting' in decided) {
-    context.print(`  Waits for a judge in the run ${oneLine(decided.waiting)}. Answer with: automa answer ${/^[0-9A-Za-z-]+$/.test(decided.waiting) ? decided.waiting.slice(0, 8) : '<run>'} --option <accept|reject> --reason "<why>"`);
-  } else {
-    context.print(`  Not decided. Ask a judge with: automa start suggestion --suggestion ${id}`);
+/** What an open group waits for. */
+function printStanding(context: Context, { id, waiting, answers }: Group): void {
+  const putOff = answers.findLast(({ choice }) => choice === 'put-off');
+  if (putOff !== undefined) {
+    context.print(`  Put off by ${oneLine(putOff.by)}, ${day(putOff.at)}, with the reason:`);
+    printQuoted(context, putOff.reason);
   }
+  if (waiting === null) {
+    context.print(`  Not decided. Ask a judge with: automa start inbox --item ${id} --base <branch>`);
+    return;
+  }
+  // The name of a run comes from a file name, and a person copies the command.
+  const run = /^[0-9A-Za-z-]+$/.test(waiting) ? waiting.slice(0, 8) : '<run>';
+  context.print(`  Waits for a judge in the run ${oneLine(waiting)}. Answer with: automa answer ${run} --option <take-up|drop|put-off> --reason "<why>"`);
 }
+
+/** What was decided about a group, by whom and why. */
+function printDecision(context: Context, { members, decided, otherwise, since }: Group): void {
+  if (decided === null) return;
+  if (members.length === 1) context.print('  Made once.');
+  context.print(`  ${capital(CHOSEN[decided.choice])} by ${oneLine(decided.by)}, with the reason:`);
+  printQuoted(context, decided.reason);
+  for (const other of otherwise) context.print(`  Another run decided otherwise: ${CHOSEN[other.choice]} by ${oneLine(other.by)}, in the run ${oneLine(other.run)}.`);
+  if (since > 0) context.print(`  ${since} ${since === 1 ? 'item' : 'items'} joined since that decision.`);
+}
+
+const capital = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 
 /** Runs the integration check. */
 export function check(context: Context, options: Options): number {

@@ -23,16 +23,30 @@ People and agents see things that should perhaps lead to work: an idea, a task, 
 
 **The inbox is one list, computed from the logs, of everything that waits for a decision on whether it becomes work.** No second record is kept. An item is put in by a flow of its own, or comes from a log that exists for another reason.
 
-**Whoever makes an item says what it repeats,** and the runtime does not guess, as for suggestions. Suggestions keep the groups they have and are not joined with other kinds yet.
+**Whoever makes an item says what it repeats,** and the runtime does not guess, as for suggestions. Items of every kind, suggestions among them, can be one group.
 
-**The direction for the way out is one decision flow for every kind of item,** with take up, drop and put off, a policy read from the base that names the judges, and a change that names the item it was started for. The suggestion flow then becomes part of the inbox. None of this is built, and DR-0025 stands unchanged until that change is made.
+**One decision flow serves every kind of item,** with take up, drop and put off, and a policy read from the base that names the judges. The policy has no `auto` mode, because the runtime recommends nothing. The suggestion flow is removed, and [DR-0025: A judge decides each suggestion in a flow](DR-0025-a-judge-decides-each-suggestion-in-a-flow.md) is amended. Its recorded answers still count: accepted as taken up, and rejected as dropped. Built on December 31, 2026.
+
+**Which decision counts:**
+
+- An answer covers the items the judge was given, and later items that repeat one of those, directly or through others.
+- A take up or a drop decides a group when it covers every item in it. A later item that only repeats what was decided changes nothing and is counted.
+- A new item that joins a decided group with one that nobody decided opens the joined group again. Otherwise a worker that names two items could close one that no judge has seen.
+- When merged branches hold several answers that cover a group, the earliest take up or drop counts, and the list shows one that went the other way.
+
+**Reviewers are also given decided items,** marked as such. Otherwise a dropped remark would come back as a new item with every review, and dropping it would settle nothing.
+
+**The next change starts a change for an item that was taken up,** gives its items to the planner and the judges, and shows in the list the change runs started for it and whether each was integrated. With it, a reviewer is told which name was wrong when a finding names an item the task did not list, the judge of a result is shown the kind and the text of what a finding repeats, and a group is listed with every text.
 
 [The inbox](../specs/inbox.md) states the behavior, and [the commands](../commands.md#the-inbox) shows the use.
 
 ## Consequences
 
-- Until the way out is built, only suggestions can leave the list.
+- An item that was taken up leads nowhere by itself until a change can be started for it. A person starts one with a request in their own words, and nothing links the two.
+- A project has to commit a policy of the inbox before it can decide an item.
+- A decision cannot be changed. An item decided by mistake is put in again without naming the old one.
+- A command does not yet record the answer of a judge agent, although a policy can name one.
 - An item is seen only when its log is in the working tree, so one whose log is on another branch is not listed.
 - Each item that is put in is a run, so the list of runs gets longer.
-- What reviewers are given grows with the number of open items.
+- What reviewers are given grows with the number of items.
 - Remarks and faults come in only from runs of the change flow of version 17 or later. Remarks of the PR review flow do not come in, because its log does not say whether the candidate was integrated.

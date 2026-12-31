@@ -269,7 +269,7 @@ One reviewer can miss what another finds. The policy therefore lists the reviews
 
 Every review also gets the result of each check with the end of its output, and can read [the full output as files](adapters.md#the-output-of-the-checks).
 
-A review is also given the open items of [the inbox](commands.md#the-inbox) other than suggestions, each group with its name, its kind and its text. It reports what it sees all the same, and a finding can name under `repeats` the items it says the same as. An answer in which a finding names an item the task did not list is not a valid review. When the change is integrated, its remarks and the faults it was accepted with come into the inbox, in the groups those names give.
+A review is also given the items of [the inbox](commands.md#the-inbox) other than suggestions: each group that holds one, with its name, the kind and the text of its earliest item, and whether it is open, was taken up or was dropped. The decided ones are given too, because a dropped remark would otherwise come back as a new item with every review that sees it. The review reports what it sees all the same, and a finding can name under `repeats` the items it says the same as. An answer in which a finding names an item the task did not list is not a valid review. When the change is integrated, its remarks and the faults it was accepted with come into the inbox, in the groups those names give.
 
 A finding is a fault or a remark. A plan review that lacks a verdict, gives one twice, names a criterion it was not asked about or gives `shown` without a file is not a valid review, and the reviewer is asked again with what was wrong.
 
@@ -448,7 +448,7 @@ A project improves its [setup](glossary.md#projects-and-documentation) through a
 
 ## What a run teaches
 
-Every worker of the flow, each review among them, is asked for [suggestions](glossary.md#running-a-flow) with its result, as the reviewer of the PR review flow is: what in the task, its inputs, the checks or the flow would make the work go better. The runtime keeps them in the log, and `automa suggestions` lists them across runs ([the commands](commands.md#suggestions)). A judge decides each in [the suggestion flow](flows/suggestion.md) ([DR-0025: A judge decides each suggestion in a flow](decisions/DR-0025-a-judge-decides-each-suggestion-in-a-flow.md)), and an accepted suggestion becomes a change to the setup. A project that uses Automa gets the same, because the suggestions are part of the flows it runs.
+Every worker of the flow, each review among them, is asked for [suggestions](glossary.md#running-a-flow) with its result, as the reviewer of the PR review flow is: what in the task, its inputs, the checks or the flow would make the work go better. The runtime keeps them in the log, and `automa inbox` lists them with the other items ([the commands](commands.md#suggestions)). A judge decides each in [the inbox flow](flows/inbox.md) ([DR-0025: A judge decides each suggestion in a flow](decisions/DR-0025-a-judge-decides-each-suggestion-in-a-flow.md)), and a suggestion that is taken up becomes a change to the setup. A project that uses Automa gets the same, because the suggestions are part of the flows it runs.
 
 ## Hard cases
 
@@ -524,7 +524,7 @@ Each is a test with simulated workers, in `test/change.test.ts`, `test/moved-bas
 
 - Plans across several changes, and selecting the next piece of work.
 - Planning again when the base moved and the change cannot be brought up to date. The run stops, and the work that was done is given up with its branch.
-- A way to start a change from an accepted suggestion.
+- A way to start a change from an item of the inbox that was taken up.
 - Investigations that end without a delivery.
 - A choice between several workers for the same role. `.automa/workers.json` names one worker for each role, so the planner, the implementer and each review can already be different agents.
 - Other forms of a test report than JUnit XML, and more than one check with a report. [Evidence from the tests](#evidence-from-the-tests) says what is built.

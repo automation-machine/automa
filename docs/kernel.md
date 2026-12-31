@@ -49,7 +49,8 @@ A flow starts nothing itself. A statechart that uses XState's own actors, delays
 | `checks` | The runtime | Runs the required checks on the candidate and records the evidence |
 | `publish` | The runtime | Publishes a decision to the host the policy names, once |
 | `intake` | The runtime | Records an item that a person or a program puts into [the inbox](commands.md#the-inbox), after checking its kind, its text and the items it says it repeats |
-| `suggestion` | The runtime | Reads a suggestion and those that say the same from the logs of the repository, for a judge to decide |
+| `policy` | The runtime | Records the policy of a flow that has a base and no candidate, as the base holds it |
+| `item` | The runtime | Reads an item of the inbox and those that say the same from the logs of the repository, for a judge to decide |
 | `base`, `plan`, `spec`, `verify`, `integrate`, `discard` | The runtime | The runtime's own steps of [the change flow](flows/change.md): recording the base, checking a plan, writing the approved criteria, verifying the work, integrating the accepted result, and removing the branch of a change that is given up |
 
 The kernel knows `task` and `decision`. The other effects are performed by trusted code of the runtime that the runner is given, and each returns one event. More effects are added the same way.
@@ -87,7 +88,7 @@ The flow decides what a failure leads to. It counts failures in its own state an
 
 A role without a worker, a task that is not valid, an event definition without a field for what its task is bound to, and an effect the runtime cannot perform are faults in the flow or the configuration. The runner stops with an error and records nothing. When the event definition gives a JSON Schema, a missing field is found before a worker is asked. A flow can ask before any task whether a worker takes each role it needs, as [the change flow](change-flow.md) does.
 
-A worker is also told which run its task belongs to. A task can say that the worker is not to be told of the suggestions made in that run. A task can also say, with `openItems`, that the worker is given the open items of the inbox other than suggestions, so that a finding can name those it repeats.
+A worker is also told which run its task belongs to. A task can say that the worker is not to be told of the suggestions made in that run. A task can also say, with `openItems`, that the worker is given the items of the inbox other than suggestions, open and decided, so that a finding can name those it repeats.
 
 ## The candidate
 
@@ -177,7 +178,7 @@ The log of a run is the file `.automa/runs/<run>.jsonl` in the repository, on th
 
 Locally, the runtime gives order and a record. It cannot stop a worker that commits and pushes without it. The refusal is enforced where work is integrated, by a check that reads the logs of runs ([DR-0009: A refusal is enforced where work is integrated](decisions/DR-0009-a-refusal-is-enforced-where-work-is-integrated.md)). [The integration check](integration-check.md) describes the command and how a project uses it.
 
-The check is given the names of the candidate and the base. It reads every log that the candidate's commit holds, and passes over the log of a flow that accepts no candidate, such as a decided suggestion. The candidate may be integrated when one of the others passes all of this:
+The check is given the names of the candidate and the base. It reads every log that the candidate's commit holds, and passes over the log of a flow that accepts no candidate, such as a decision about an item, and of the suggestion flow, which Automa no longer has. The candidate may be integrated when one of the others passes all of this:
 
 | What is checked | What it catches |
 |---|---|
@@ -222,8 +223,8 @@ A simulated worker returns what a script says, turn by turn. The tests use it to
 | `src/runtime/checks.ts` | Running the checks |
 | `src/runtime/host.ts` | Publishing a decision to the host |
 | `src/runtime/workspace.ts` | A worker that reads a candidate through an agent harness |
-| `src/runtime/suggestions.ts` | The suggestions a worker gives with a result, finding them across the logs, and reading one for a judge |
-| `src/runtime/inbox.ts` | The items of the inbox, computed from the logs, and recording one that is put in |
+| `src/runtime/suggestions.ts` | The suggestions a worker gives with a result, and finding them in a log |
+| `src/runtime/inbox.ts` | The items of the inbox and what was decided about them, computed from the logs, recording one that is put in, and reading one for a judge |
 | `src/runtime/writing.ts` | A worker that writes through an agent harness, and the commit the runtime makes of its changes |
 | `src/adapters/` | The adapters for Claude Code, OpenCode and GitHub |
 | `src/runtime/runs.ts` | Where the logs are kept, and the content of a candidate |
@@ -238,7 +239,7 @@ A simulated worker returns what a script says, turn by turn. The tests use it to
 | `src/cli.ts` | The command line |
 | `src/runtime/simulated-host.ts` | The simulated host |
 | `src/flows/pr-review.ts` | The PR review flow and its policy |
-| `src/flows/suggestion.ts` | The suggestion flow |
+| `src/flows/inbox.ts` | The inbox flow |
 | `src/flows/intake.ts` | The intake flow |
 | `src/flows/change.ts` | The change flow and its policy |
 | `src/runtime/change.ts` | The runtime's own steps of the change flow |

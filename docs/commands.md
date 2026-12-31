@@ -8,8 +8,7 @@ automa runs
 automa show [<run>]
 automa answer [<run>] --option <id> --reason <text> [--by <name>]
 automa resume [<run>]
-automa suggestions
-automa inbox
+automa inbox [--decided]
 automa check --base <name> [--candidate <name>]
 ```
 
@@ -38,6 +37,8 @@ Two files, both committed:
 ```
 
 The harness is `claude-code` or `opencode` ([the harness adapters](adapters.md)), and it must be installed where the run is started.
+
+To decide an item of the inbox, the base needs `.automa/policies/inbox.json` ([deciding an item](#deciding-an-item)).
 
 For the change flow the policy is `.automa/policies/change.json` ([the change flow](flows/change.md)). It must list the reviews of a result under `reviews`, each with its `kind`, `plan` or `code`, and the role that does it ([the reviews](change-flow.md#the-reviews)). A policy without the list is not valid, so an existing policy has to get one before the next run. It must also give three limits, each a whole number of at least one: `attempts` for plans, `checkRounds` for failed rounds and `reviewRounds` for rounds in which the reviews report a fault ([rounds and their limits](change-flow.md#rounds-and-their-limits)). A policy without them is not valid either. `.automa/workers.json` has to name a worker for `planner`, for `implementer` and for each of those roles. The run checks this before the planning starts, and stops with a fault that names every role that is missing. A run recorded under an earlier version of the flow cannot be taken up or replayed.
 
@@ -113,7 +114,7 @@ node src/cli.ts start pr-review --candidate main --base origin/main
 
 The repository also has a policy for the change flow, `.automa/policies/change.json`, and names four workers in `.automa/workers.json`. The policy asks for two reviews: a plan review by the role `reviewer`, Claude Code with Opus 5.6, and a code review by the role `code-reviewer`, OpenCode with `openrouter/deepseek/deepseek-v4.1-flash-1214`. The planner is Claude Code with Opus 5.6 and the implementer Claude Code with Sonnet 5.6, so no review is made by the worker that did the work. Whoever starts the flow here needs both harnesses, and OpenCode with access to that model. A person approves each plan, and the policy accepts a result without a risk. Unlike the PR review flow, the change flow lists it as a risk when a change alters or removes a test the base already had, so a person is then asked; a test the change adds is no risk. The flows of Automa under `src/flows/` count as its setup, so a change to one has to say so in its plan and is accepted by a person.
 
-The policy also turns [controlled faults](change-flow.md#controlled-faults) on. `node scripts/test.ts --one` runs the one test that `AUTOMA_TEST_FILE` and `AUTOMA_TEST_NAME` name. Faults are made in `src/`, except in the files the policy lists under `except`: `src/cli.ts`, `src/commands.ts`, `src/adapters/` and the files of `src/runtime/` that remove files, stop processes, call Git or drive these, and `suggestions.ts`, which reads the logs of a repository for the flows. These runs are not isolated, so a new test that runs only changed code in those files is not decided, and a person is asked. The request lists all such tests as one risk that names the files. A new file under `src/` is given faults at once, unless it is in `src/adapters/`, so one in which a fault could do harm has to be excepted before the change that adds it. A test that still survives when no failed round is left does not stop the run: a person is asked, with one risk for each such test.
+The policy also turns [controlled faults](change-flow.md#controlled-faults) on. `node scripts/test.ts --one` runs the one test that `AUTOMA_TEST_FILE` and `AUTOMA_TEST_NAME` name. Faults are made in `src/`, except in the files the policy lists under `except`: `src/cli.ts`, `src/commands.ts`, `src/adapters/` and the files of `src/runtime/` that remove files, stop processes, call Git or drive these, and `suggestions.ts`, which finds the suggestions in a log. These runs are not isolated, so a new test that runs only changed code in those files is not decided, and a person is asked. The request lists all such tests as one risk that names the files. A new file under `src/` is given faults at once, unless it is in `src/adapters/`, so one in which a fault could do harm has to be excepted before the change that adds it. A test that still survives when no failed round is left does not stop the run: a person is asked, with one risk for each such test.
 
 ```sh
 node src/cli.ts start change --request "<what is wanted>" --base main
@@ -123,13 +124,12 @@ node src/cli.ts start change --request "<what is wanted>" --base main
 
 | Command | What happens |
 |---|---|
-| `start` | Starts a run of a flow and takes steps until the run ends or waits. The options are what the run is about; the flow defines them. For `pr-review`: `--candidate` and `--base`. For `suggestion`: `--suggestion`. For `intake`: `--kind`, `--text`, and optionally `--repeats` and `--by` ([the inbox](#the-inbox)). For `change`: `--request`, the change that is wanted in your own words, and `--base`, the branch it is integrated into. |
+| `start` | Starts a run of a flow and takes steps until the run ends or waits. The options are what the run is about; the flow defines them. For `pr-review`: `--candidate` and `--base`. For `inbox`: `--item` and `--base` ([deciding an item](#deciding-an-item)). For `intake`: `--kind`, `--text`, and optionally `--repeats` and `--by` ([the inbox](#the-inbox)). For `change`: `--request`, the change that is wanted in your own words, and `--base`, the branch it is integrated into. |
 | `runs` | Lists the runs in `.automa/runs/` of the working tree: the identifier, the flow, the state, what a waiting run waits for or [which run superseded it](#superseded-reviews), and what the harnesses reported that its tasks cost, when any did. When some of the tasks reported no cost, the line says how many the sum covers. For a run that has not ended and waits for no decision, it shows when the last event was recorded. The log does not tell whether a process is working on that run or was interrupted |
 | `show` | Prints the decision request a run waits on: the question, the evidence, the changes, the risks, the recommendation, and the options with what speaks for (`+`) and against (`-`) each. Of the changes it prints the first 200 lines and the command that shows them all. Characters that could hide or reorder text in a terminal are printed as codes, such as `<U+001B>`. The evidence is written as indented lines, one field on each, whatever the flow put there. Text of more than twelve lines, such as the output of a check, is shortened in the middle; the log has all that was recorded |
 | `answer` | Records a person's answer and goes on. The name is `--by`, or the `user.name` of Git. The runtime refuses an option the request does not have, and an answer from a person where the policy names none |
 | `resume` | Takes up a run that was interrupted or stopped with a fault. A worker that writes [goes on from its unfinished work](change-flow.md#unfinished-work) |
-| `suggestions` | Lists [the suggestions](#suggestions) in the runs of the working tree, each with what was decided about it |
-| `inbox` | Lists [what waits for a decision](#the-inbox) on whether it becomes work, oldest first |
+| `inbox` | Lists [what waits for a decision](#the-inbox) on whether it becomes work, oldest first. With `--decided`, lists what was taken up or dropped, by whom and why |
 | `check` | Runs [the integration check](integration-check.md) |
 
 A fault, such as a role without a worker or a workers file that is not valid, stops the command and leaves the run in its state. Nothing is recorded for that step, and `resume` takes the run up when the fault is gone. A harness that is not installed or a model that cannot be reached is not such a fault: the task has failed, which is recorded and counts against the attempts or rounds the policy allows.
@@ -150,7 +150,7 @@ A PR review that waits for a decision is superseded when another PR review meets
 - It ended as approved or rejected through a recorded answer, from a person, an agent or the policy. A rejection counts as a decision too. A run that stopped, that failed a check before anyone decided or that is still open decides nothing.
 - It covered the old candidate: the old candidate commit, and every commit the old run was asked about, are its candidate or among the commits it recorded.
 
-When several runs qualify, the one that was decided first is named. The names given as candidate are not compared, because a name such as `HEAD` stands for different work each time. So a correction made by amending or rebasing gives new commits, and the old run stays waiting. Runs of the change flow and the suggestion flow are never shown as superseded.
+When several runs qualify, the one that was decided first is named. The names given as candidate are not compared, because a name such as `HEAD` stands for different work each time. So a correction made by amending or rebasing gives new commits, and the old run stays waiting. Runs of the change flow and the inbox flow are never shown as superseded.
 
 This is computed from the logs in the working tree each time. Nothing is recorded, and no answer is made up for the old run. A log that cannot be read, such as one of an earlier version of the flow, supersedes nothing.
 
@@ -173,12 +173,14 @@ It is in the inbox as 7d0e41b2:1.1.
 Commit .automa/runs/7d0e41b2-....jsonl so the item is kept with the repository.
 ```
 
-`--by` says who puts it in, and is the `user.name` of Git when it is left out. `--repeats` names one or more earlier items that say the same, with spaces or commas between them. An item that names items of two groups joins the two. A suggestion cannot be named: suggestions are not joined with other kinds.
+`--by` says who puts it in, and is the `user.name` of Git when it is left out. `--repeats` names one or more earlier items that say the same, with spaces or commas between them. An item that names items of two groups joins the two. An item of any kind can be named, a suggestion too.
 
 Other items come in by themselves:
 
-- **Remarks and faults**, when a change run is integrated: the remarks in the request on which the result was last accepted, and the faults it was accepted with. A fault that was corrected does not come in. A review of the change flow is given the open items, and a finding can name those it repeats.
-- **Suggestions**, every one in the logs, in the groups they have in [the list of suggestions](#suggestions). One that was accepted or rejected is not listed.
+- **Remarks and faults**, when a change run is integrated: the remarks in the request on which the result was last accepted, and the faults it was accepted with. A fault that was corrected does not come in. A review of the change flow is given the items, open and decided, and a finding can name those it repeats.
+- **Suggestions**, every one in the logs ([suggestions](#suggestions)).
+
+Items that repeat each other are one group. It is listed once, under the name and with the text of its earliest item, and decided as one. The name is the start of the item's run, the number of the event in its log, and its place in that event.
 
 ```text
 $ automa inbox
@@ -186,64 +188,65 @@ de891fd8:3.1  suggestion  Give the reviewer the full output of the checks
   > The check output in the inputs is cut off at the front, so the earliest test names are missing.
   From the reviewer of a pr-review run, 2026-12-26, in the run de891fd8-....
   Made 3 times, last 2026-12-27.
-  Not decided. Ask a judge with: automa start suggestion --suggestion de891fd8:3.1
+  Not decided. Ask a judge with: automa start inbox --item de891fd8:3.1 --base <branch>
 
 7d0e41b2:1.1  idea
   > Export a whole year at once.
   Put in by Ada, 2026-12-31, in the run 7d0e41b2-....
+  Put off by Ada, 2026-12-31, with the reason:
+  > After the release.
+  Not decided. Ask a judge with: automa start inbox --item 7d0e41b2:1.1 --base <branch>
 ```
 
-Every line of what another wrote has `>` in front of it.
+A group that waits for a judge says so, with the run and the command that answers it. Every line of what another wrote has `>` in front of it. `automa inbox --decided` lists the groups that were taken up or dropped, with how often each was made, who decided and why.
 
-**Only suggestions can leave the list so far.** An idea, a task, an issue, a learning, a remark or a fault stays open, also when it was put in by mistake or has been dealt with. Taking up, dropping and putting off an item is not built. An item is seen only when its log is in the working tree, so one whose log is on another branch is not listed.
+An item is seen only when its log is in the working tree, so one whose log is on another branch is not listed.
 
-**Older runs are not brought in.** Remarks and faults come in only from runs of version 17 of the change flow or later. A project that wants older ones writes a small program that reads the logs it chooses and calls `automa start intake` for each remark, with the run and the file in the text. Older suggestions are listed as before.
+**Older runs are not brought in.** Remarks and faults come in only from runs of version 17 of the change flow or later. A project that wants older ones writes a small program that reads the logs it chooses and calls `automa start intake` for each remark, with the run and the file in the text. Suggestions of older runs are listed, and [the answers of the earlier suggestion flow](specs/inbox.md) still count.
+
+### Deciding an item
+
+A judge decides an item, with those that say the same, in [the inbox flow](flows/inbox.md). The judge takes it up, drops it or puts it off:
+
+```text
+$ automa start inbox --item de891fd8:3.1 --base main
+Started run 4c1f0a52-... of the flow inbox.
+
+Decision needed: Decide the suggestion: Give the reviewer the full output of the checks
+Should this become work? It was made 3 times, in 3 runs, and whoever made these items said that they repeat each other.
+
+de891fd8:3.1  suggestion, from the reviewer of a pr-review run, in the run de891fd8-..., 2026-12-26: Give the reviewer the full output of the checks
+> The check output in the inputs is cut off at the front, so the earliest test names are missing.
+...
+Recommendation: none. The runtime has nothing to recommend from.
+...
+$ automa answer 4c1f --option take-up --reason "A reviewer should see which tests ran."
+Recorded the answer "take-up" by Ada.
+The run ended as taken-up.
+Commit .automa/runs/4c1f0a52-....jsonl so the decision is kept with the repository.
+```
+
+- **The policy of the inbox says who may decide.** It is `.automa/policies/inbox.json`, read from the base that `--base` names, and described by [inbox-policy.schema.json](formats/inbox-policy.schema.json). Without a valid one there the run stops with a fault. A policy can name a person, an agent or both, and never decides by itself. `automa answer` records a person, and there is no command yet that records the answer of a judge agent.
+
+  ```json
+  { "format": 1, "judges": ["person"] }
+  ```
+
+- **The request holds every item of the group in full**, however long, each with where it came from, and every earlier answer about one of them. It does not name the workers. A judge can so see when two items were put together that do not say the same.
+- **The runtime recommends nothing**, because it cannot tell what is worth doing.
+- **The answer is recorded with what the judge saw and the reason**, as every decision is. A project can later try a judge agent against these answers before it lets one decide ([the goal of a judge agent taking over a control point](goals/a-judge-agent-can-take-over-a-control-point.md)).
+- **A group that was put off stays open** and a judge can be asked again. A group that was taken up or dropped, or that a run waits to decide, is not asked about: a second run ends as stopped and says which run holds the decision.
+- **A decision covers what the judge was given and what repeats it.** A later item that only repeats what was decided is counted, and nobody is asked again. When an item joins a decided group with one that no judge has seen, the whole group is open again, so a worker that names two items cannot close one unseen.
+- **Two branches can decide the same group each.** When they are merged, the earliest take up or drop that covers the whole group counts, and the list of what was decided shows one that went the other way. A log that cannot be read may hide a decision, so the request lists it as a risk.
+- **Taking up changes nothing by itself.** Doing the work is a change of its own, which a person starts with a request in their own words. Nothing links the two yet.
+- **A decision cannot be changed.** An item that was decided by mistake is put in again without naming the old one.
+
+The exit code of `answer` is 0 for take up and 1 for drop and put off.
 
 ## Suggestions
 
 A reviewer answers one more question with every review: what would have made the review go better? The planner and the implementer of the change flow are asked the same about their work. The answer is about the process, such as an input the reviewer missed or work that was wasted, and it does not count against the candidate. A policy approves as before, and a judge who is asked sees the suggestions with the review. [Suggestions](specs/suggestions.md) states the behavior.
 
-The reviewer is given the suggestions made before and says which of them a new one repeats. A review of the change flow is not given those of its own run ([the reviews](change-flow.md#the-reviews)). Suggestions that say the same are then one group: it is listed once with how often it was made, and it is decided once. The list a reviewer is given holds every group, decided ones too, and grows with the runs; nothing shortens it yet. Nothing waits for a number of suggestions. A judge can decide after the first, and how often a suggestion came is an argument the judge is given.
+A suggestion is an item of [the inbox](#the-inbox) like any other. It is listed there with its title, and a judge [decides it](#deciding-an-item). The worker that makes a suggestion is given the groups that hold one, decided ones too, and says which of them a new one repeats. A review of the change flow is not given those of its own run ([the reviews](change-flow.md#the-reviews)). The list a worker is given grows with the runs; nothing shortens it yet. Nothing waits for a number of suggestions. A judge can decide after the first, and how often a suggestion came is an argument the judge is given.
 
-`automa suggestions` lists what the runs in the working tree hold, oldest first, each with what was decided about it:
-
-```text
-$ automa suggestions
-de891fd8:3.1  Give the reviewer the full output of the checks
-  > The check output in the inputs is cut off at the front, so the earliest test names are missing.
-  Made 3 times, first by the reviewer of a pr-review run, 2026-12-26, and last 2026-12-27.
-  Not decided. Ask a judge with: automa start suggestion --suggestion de891fd8:3.1
-```
-
-The name in front is that of the earliest suggestion of the group: the start of its run, the number of the event in its log, and its place in that event. The text is that of the earliest one. Good and poor suggestions are kept alike. In this list and in the request of the suggestion flow, what a worker or a judge wrote has `>` in front of every line, so none of it can pass for a line that the runtime wrote. The review that a request of the PR review flow shows as evidence is not marked this way.
-
-### Deciding a suggestion
-
-A judge decides a suggestion, with those that say the same, in [the suggestion flow](flows/suggestion.md):
-
-```text
-$ automa start suggestion --suggestion de891fd8:3.1
-Started run 4c1f0a52-... of the flow suggestion.
-
-Decision needed: Decide the suggestion: Give the reviewer the full output of the checks
-Should the project act on this suggestion? It was made 3 times, in 3 runs, and the workers said that these suggestions repeat each other.
-
-de891fd8:3.1, from the reviewer of a pr-review run, 2026-12-26: Give the reviewer the full output of the checks
-> The check output in the inputs is cut off at the front, so the earliest test names are missing.
-...
-Recommendation: none. The runtime has nothing to recommend from.
-...
-$ automa answer 4c1f --option accept --reason "A reviewer should see which tests ran."
-Recorded the answer "accept" by Ada.
-The run ended as accepted.
-Commit .automa/runs/4c1f0a52-....jsonl so the decision is kept with the repository.
-```
-
-- **The request holds every suggestion of the group in full**, however long, each with the flow and the role it came from. It does not name the workers. A judge can so see when two suggestions were put together that do not say the same.
-- **The runtime recommends nothing**, because it cannot tell a good suggestion from a poor one. A person is always asked, and a project cannot yet move this control point to an agent ([DR-0025: A judge decides each suggestion in a flow](decisions/DR-0025-a-judge-decides-each-suggestion-in-a-flow.md)).
-- **The answer is recorded with what the judge saw and the reason**, as every decision is. A project can later try a judge agent against these answers before it lets one decide ([the goal of a judge agent taking over a control point](goals/a-judge-agent-can-take-over-a-control-point.md)).
-- **A group is decided once** among the logs in the working tree. A second run for it ends as stopped and says which run decided it. A suggestion that comes again afterwards joins the group and is counted, and nobody is asked again: the list says how many times it was made since the decision, which is a reason to take up a rejected one or to look at an accepted one that did not help.
-- **Two branches can still decide the same suggestion each**, and a later suggestion can join two groups that were decided apart. The earliest answer then counts, and the list shows that another run decided otherwise. A log that cannot be read may hide a decision, so the request lists it as a risk.
-- **Accepting changes nothing by itself.** The suggestion is listed as accepted, and acting on it is a change of its own, through a flow. Nothing links the two yet.
-
-The exit code of `answer` is 0 for an accepted suggestion and 1 for a rejected one, as for any run.
+Good and poor suggestions are kept alike. In the lists of the inbox and in the request of the inbox flow, what a worker or a judge wrote has `>` in front of every line, so none of it can pass for a line that the runtime wrote. The review that a request of the PR review flow shows as evidence is not marked this way.

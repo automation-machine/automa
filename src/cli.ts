@@ -1,6 +1,6 @@
 // The command line of Automa. It reads the arguments, calls the command and
 // exits with the code the command returns.
-import { answer, check, inbox, resume, runs, show, start, suggestions, UsageError } from './commands.ts';
+import { answer, check, inbox, resume, runs, show, start, UsageError } from './commands.ts';
 import type { Context, Options } from './commands.ts';
 import { EventRefused } from './kernel/run.ts';
 import { printable } from './render.ts';
@@ -8,17 +8,17 @@ import { printable } from './render.ts';
 const usage = `Usage: automa <command> [--repository <directory>]
 
   start <flow> --<input> <value> ...   Start a run. For pr-review: --candidate <name> --base <name>.
-                                       For suggestion: --suggestion <name>.
+                                       For inbox: --item <name> --base <branch>.
                                        For change: --request <text> --base <branch>.
                                        For intake: --kind <idea|task|issue|learning> --text <text>
                                        [--repeats <names>] [--by <name>].
-  inbox                                List what waits for a decision on whether it becomes work.
+  inbox [--decided]                    List what waits for a decision on whether it becomes work,
+                                       or what was taken up or dropped.
   runs                                 List the runs and where each one stands.
   show [<run>]                         Show the decision request a run waits on.
   answer [<run>] --option <id> --reason <text> [--by <name>]
                                        Answer the decision request, and go on.
   resume [<run>]                       Take up a run that was interrupted.
-  suggestions                          List what workers suggested about the process, and what was decided.
   check --base <name> [--candidate <name>]
                                        Check that a candidate may be integrated into the base.
 
@@ -38,7 +38,8 @@ async function main(args: string[]): Promise<number> {
       continue;
     }
     const [name = '', inline] = arg.slice(2).split(/=(.*)/s, 2);
-    const value = inline ?? args[(index += 1)];
+    // `--decided` says by itself what it means and takes no value.
+    const value = inline ?? (name === 'decided' ? '' : args[(index += 1)]);
     if (name === '' || value === undefined) {
       console.error(`${arg} needs a value.\n\n${usage}`);
       return 2;
@@ -65,9 +66,7 @@ async function main(args: string[]): Promise<number> {
       case 'resume':
         return await resume(context, name);
       case 'inbox':
-        return inbox(context);
-      case 'suggestions':
-        return suggestions(context);
+        return inbox(context, rest);
       case 'check':
         return check(context, rest);
       default:
