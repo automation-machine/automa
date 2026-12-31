@@ -41,7 +41,7 @@
     ],
     "runTimeoutMs": 60000,
     "timeoutMs": 900000,
-    "faultsPerTest": 15
+    "faultsPerTest": 30
   },
   "tests": ["test/**"],
   "testBasis": ["package.json", "package-lock.json", "tsconfig.json", "scripts/test.ts", ".github/workflows/**"],

@@ -262,7 +262,7 @@ test('INBOX-005: a run of the change flow below version 17 gives no remark and n
   assert.deepEqual(openIn(made.repository.directory), []);
 });
 
-test('INBOX-006: every suggestion of a worker is an item with where it came from, whether its run has ended or not and whatever version it followed', async () => {
+test('INBOX-006: every suggestion of a worker is an item with where it came from, also of a run that still waits and whatever version it followed', async () => {
   const { directory, file, run, name } = await suggested(slow, missing);
   const expected = [
     { id: name(1), kind: 'suggestion', title: slow.title, text: slow.text, run: run.id, flow: 'pr-review', role: 'reviewer' },
