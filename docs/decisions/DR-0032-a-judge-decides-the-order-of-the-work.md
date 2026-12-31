@@ -35,4 +35,5 @@ Proposed on December 31, 2026, with the change that built the milestones.
 - A project has to commit a policy of the place flow before it can place an item.
 - An item counts as done when one of its changes was integrated and none is under way. What a partial change left over is put in as a new item.
 - A place is seen only when its log is in the working tree.
+- Which answer is the latest follows from the times the computers wrote in the logs. A clock that is set back, or one that differs from another, can make an earlier answer count. Deciding again once the clock is right corrects it.
 - **Not built:** starting the next change by itself, dependencies between items, dates and estimates, a limit on work under way, and closing an item when its change is integrated.
