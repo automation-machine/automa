@@ -1,9 +1,11 @@
 ---
-status: proposed
+status: accepted
 ---
 # DR-0032: A judge decides the order of the work and the runtime computes what comes next
 
-Proposed on December 31, 2026, with the change that built the milestones.
+Proposed on December 31, 2026, with the change that built the milestones, and accepted by an Automa maintainer the same day.
+
+The vision leaves project scheduling outside Automa's scope. The owner agreed, when approving the plan of that change, that ordering the work is not project scheduling: there are no dates, estimates or assignments here, and a plan is something one has to be prepared to change as one learns along the way. That is why the latest place counts and an order can always be decided again.
 
 ## Context
 

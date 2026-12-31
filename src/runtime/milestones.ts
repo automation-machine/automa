@@ -138,7 +138,10 @@ function holder(groups: Group[]): (item: string) => string | undefined {
 }
 
 /** A place a judge gave to the items of a group as it stood then. */
-type Placed = { given: string[]; milestone: string; at: string };
+type Placed = { given: string[]; milestone: string; at: string; run: string };
+
+/** The order of two answers: by their time, and by the name of the run when the time is the same. */
+const earlier = (one: { at: string; run: string }, other: { at: string; run: string }) => one.at.localeCompare(other.at) || one.run.localeCompare(other.run);
 
 /**
  * Applies the recorded answers from the earliest to the latest, each to the groups as the judge was given them, also
@@ -146,21 +149,21 @@ type Placed = { given: string[]; milestone: string; at: string };
  */
 function orderOf(groups: Group[], asked: Asked[]): Order {
   const places = new Map<string, Placed[]>();
-  const answered = asked.filter(({ choice }) => choice === 'place').sort((one, other) => one.at.localeCompare(other.at) || one.run.localeCompare(other.run));
-  for (const { at, given, milestone, before } of answered) {
+  const answered = asked.filter(({ choice }) => choice === 'place').sort(earlier);
+  for (const { at, run, given, milestone, before } of answered) {
     for (const [name, list] of places) places.set(name, list.filter((place) => !place.given.some((item) => given.includes(item))));
     if (milestone === null) continue;
     const list = places.get(milestone) ?? [];
     // Of several places the named group then had, it stood at the one decided last.
-    const [target] = list.filter((place) => place.given.some((item) => before.includes(item))).sort((one, other) => other.at.localeCompare(one.at));
-    list.splice(target === undefined ? list.length : list.indexOf(target), 0, { given, milestone, at });
+    const [target] = list.filter((place) => place.given.some((item) => before.includes(item))).sort((one, other) => earlier(other, one));
+    list.splice(target === undefined ? list.length : list.indexOf(target), 0, { given, milestone, at, run });
     places.set(milestone, list);
   }
 
   const groupOf = holder(groups);
   const current = ({ given }: Placed) => given.map(groupOf).find((each) => each !== undefined);
   const placed = new Map<string, Placed>();
-  for (const place of [...places.values()].flat().sort((one, other) => one.at.localeCompare(other.at))) {
+  for (const place of [...places.values()].flat().sort(earlier)) {
     const group = current(place);
     if (group !== undefined) placed.set(group, place);
   }

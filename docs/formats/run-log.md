@@ -125,4 +125,4 @@ Format 2 is from December 25, 2026: each option of a decision request says what 
 
 A change that an existing reader would misread gets a new format number. A runtime refuses a format it does not read, so an old log is never read by the wrong rules.
 
-Since December 26, 2026 a decision request may have no recommendation (`null`). The format number is unchanged, because no reader can misread it: an earlier runtime refuses such an event, and it only meets one in the log of the inbox flow, or of the suggestion flow that came before it, which it refuses as a flow it does not have.
+Since December 26, 2026 a decision request may have no recommendation (`null`). The format number is unchanged, because no reader can misread it: an earlier runtime refuses such an event, and it only meets one in the log of the inbox flow, of the place flow, or of the suggestion flow that came before them, each of which it refuses as a flow it does not have.

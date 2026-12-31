@@ -371,7 +371,7 @@ test('MILESTONE-007: a group joined from two of which one was placed before the 
   assert.deepEqual(orderIn(directory), { first: [a, c], second: [] });
 });
 
-test('MILESTONE-006: a place before an item is before it also when the clock was set back after the item was put in', async () => {
+test('MILESTONE-006: a place before an item does not depend on when the log says the item was put in', async () => {
   const { directory } = project();
   const a = await taken(directory, 'A.');
   const b = await taken(directory, 'B.');

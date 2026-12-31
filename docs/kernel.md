@@ -51,6 +51,7 @@ A flow starts nothing itself. A statechart that uses XState's own actors, delays
 | `intake` | The runtime | Records an item that a person or a program puts into [the inbox](commands.md#the-inbox), after checking its kind, its text and the items it says it repeats |
 | `policy` | The runtime | Records the policy of a flow that has a base and no candidate, as the base holds it |
 | `item` | The runtime | Reads an item of the inbox and those that say the same from the logs of the repository, for a judge to decide |
+| `place` | The runtime | Reads the item a place is proposed for, the milestones of the base and the order as it stands, and records them for a judge, or why no judge is asked |
 | `taken` | The runtime | Reads the group of the item a change is started for from the logs, and records its items, or why no change is started |
 | `base`, `plan`, `spec`, `verify`, `integrate`, `discard` | The runtime | The runtime's own steps of [the change flow](flows/change.md): recording the base, checking a plan, writing the approved criteria, verifying the work, integrating the accepted result, and removing the branch of a change that is given up |
 
@@ -228,6 +229,7 @@ A simulated worker returns what a script says, turn by turn. The tests use it to
 | `src/runtime/workspace.ts` | A worker that reads a candidate through an agent harness |
 | `src/runtime/suggestions.ts` | The suggestions a worker gives with a result, and finding them in a log |
 | `src/runtime/inbox.ts` | The items of the inbox and what was decided about them, computed from the logs, recording one that is put in, reading one for a judge, and reading the items a change is started for |
+| `src/runtime/milestones.ts` | The milestones of a project, the order of what was taken up as the recorded answers give it, and what comes next. It neither calls Git nor writes |
 | `src/runtime/writing.ts` | A worker that writes through an agent harness, and the commit the runtime makes of its changes |
 | `src/adapters/` | The adapters for Claude Code, OpenCode and GitHub |
 | `src/runtime/runs.ts` | Where the logs are kept, and the content of a candidate |
@@ -244,6 +246,7 @@ A simulated worker returns what a script says, turn by turn. The tests use it to
 | `src/flows/pr-review.ts` | The PR review flow and its policy |
 | `src/flows/inbox.ts` | The inbox flow |
 | `src/flows/intake.ts` | The intake flow |
+| `src/flows/place.ts` | The place flow and its policy |
 | `src/flows/change.ts` | The change flow and its policy |
 | `src/runtime/change.ts` | The runtime's own steps of the change flow |
 | `src/flows/document.ts` | The generated documents of the flows |

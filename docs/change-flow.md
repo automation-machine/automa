@@ -332,7 +332,7 @@ The judge's request lists each repeated fault as a risk that says the worker cou
 
 ## The frame around a change
 
-A project's vision, goals and strategy set the frame for its changes, in Automa's own repository and in a project that uses Automa ([DR-0011: Durable documentation in known places](decisions/DR-0011-durable-documentation-in-known-places.md)). The flow uses them in three places:
+A project's vision, goals, strategy and [milestones](formats/milestones.md) set the frame for its changes, in Automa's own repository and in a project that uses Automa ([DR-0011: Durable documentation in known places](decisions/DR-0011-durable-documentation-in-known-places.md)). The flow uses them in three places:
 
 - **The planner** gets the texts of the vision, the goals and the strategy from the runtime. Its plan names the goal it serves, or says that it serves none.
 - **The judge** sees that goal in the decision request, with the text of the vision and of the strategy to hold the plan against. Nothing points out where a plan goes outside them; that is for the judge to see.
