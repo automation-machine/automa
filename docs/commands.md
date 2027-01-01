@@ -148,7 +148,7 @@ f6542f5c-79ed-4cfc-9740-d1d7179c61a0  pr-review  "deciding"  superseded by the r
 
 A PR review that waits for a decision is superseded when another PR review meets all of this:
 
-- It was started after the waiting one.
+- It was started after the waiting one, or in the same millisecond.
 - It ended as approved or rejected through a recorded answer, from a person, an agent or the policy. A rejection counts as a decision too. A run that stopped, that failed a check before anyone decided or that is still open decides nothing.
 - It covered the old candidate: the old candidate commit, and every commit the old run was asked about, are its candidate or among the commits it recorded.
 
@@ -183,6 +183,8 @@ Other items come in by themselves:
 - **Suggestions**, every one in the logs ([suggestions](#suggestions)).
 
 Items that repeat each other are one group. It is listed once, under the name of its earliest item, with every item of it, oldest first, and decided as one. Each later item follows after the word `Also`, with its name, kind, text and origin. A group that was made very often is long in the list; a reviewer is given the text of its earliest item only. A name is the start of the item's run, the number of the event in its log, and its place in that event.
+
+**The order of items.** An item comes after every item it repeats, also when the logs give it the same time or an earlier one, as after a clock was set back. Otherwise the order is that of the times, then of the names of the runs, then of the places in a log. Groups are listed by the time of their earliest item. Where items name each other in a circle, the times decide. In the same way, an answer that the judge of another answer was shown is the earlier of the two, which settles who put a group off last.
 
 ```text
 $ automa inbox
@@ -301,7 +303,7 @@ An item is **under way** when a change started for it has not ended, **integrate
 
 - An item with an integrated change or one under way is passed over. An earlier milestone does not have to be finished first.
 - An item whose change was **stopped** keeps its turn and is named again, with the run and the reason.
-- An item whose change was **rejected** is passed over until a judge places it again, also in the place it had.
+- An item whose change was **rejected** is passed over until a judge places it again, also in the place it had. A rejection the judge was shown when the item was last placed is before that place, whatever times the logs give. Any other rejection is after it when its time is the same or later.
 - An item without a milestone is never named.
 
 When there is no item to name, the command says so, counts the items without a milestone and ends with 1.

@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { setTimeout as later } from 'node:timers/promises';
+// Items, answers and changes of these tests have a real order in time.
+import './helpers/clock.ts';
 import { answer, inbox, start } from '../src/commands.ts';
 import { answerDecision, pendingDecision } from '../src/kernel/run.ts';
 import { inboxIn } from '../src/runtime/inbox.ts';
@@ -30,7 +31,6 @@ function decidedIn(directory: string): string {
 async function put(directory: string, input: Record<string, string>): Promise<string> {
   const { context, text } = commandsIn(directory);
   assert.equal(await start(context, 'intake', { by: 'Ada', ...input }), 0);
-  await later(5);
   return /It is in the inbox as (\S+)\.\n/.exec(text())?.[1] ?? '';
 }
 
@@ -53,7 +53,6 @@ async function ask(directory: string, item: string): Promise<string> {
 async function decide(directory: string, item: string, option: string, reason = 'Because.'): Promise<string> {
   const run = await ask(directory, item);
   await answer(commandsIn(directory).context, run, { option, reason, by: 'Ada' });
-  await later(5);
   return run;
 }
 
@@ -328,13 +327,11 @@ test('CHANGE-012: a reviewer of the whole change whose answer names an item the 
 test('INBOX-023: the list of what was decided shows each change started for an item of a group, oldest first, with how it stands', async () => {
   const { scene, directory, one, two } = await takenUp();
   // The first run of the scene was started for a request and no item, so it is not shown.
-  await later(5);
   scene.startFor({ item: one });
   const rejected = scene.id;
   await scene.steps({ planner: [plan()] });
   answerDecision(scene.run, ada('reject'));
   await scene.steps();
-  await later(5);
   scene.startFor({ item: two });
   await scene.steps({ planner: [plan()] });
 

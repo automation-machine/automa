@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { setTimeout as later } from 'node:timers/promises';
+// Places, rejections and changes of these tests have a real order in time.
+import './helpers/clock.ts';
 import { answer, milestones, next, start } from '../src/commands.ts';
 import { place as placeFlow } from '../src/flows/place.ts';
 import { openLog } from '../src/kernel/log.ts';
@@ -12,6 +13,7 @@ import { answerDecision, pendingDecision, resumeRun } from '../src/kernel/run.ts
 import { milestonesSourceAt } from '../src/runtime/change.ts';
 import { planOf, statedIn } from '../src/runtime/milestones.ts';
 import { ada, changeScene, fine, goodWork, plan } from './helpers/change-scene.ts';
+import { BOTH_ORDERS, HIGH, LOW, renamed, timed } from './helpers/logs.ts';
 import { eventsIn } from './helpers/scene.ts';
 
 type Scene = ReturnType<typeof changeScene>;
@@ -74,15 +76,12 @@ async function begin(directory: string, flow: string, input: Record<string, stri
 async function reply(directory: string, run: string, option: string, reason = 'Because.') {
   const { context, text } = commandsIn(directory);
   const code = await answer(context, run, { option, reason, by: 'Ada' });
-  // What is decided or started next has a later time.
-  await later(5);
   return { code, printed: text() };
 }
 
 /** Puts an item in, and returns its name. */
 async function put(directory: string, text: string, repeats?: string): Promise<string> {
   const { printed } = await begin(directory, 'intake', { by: 'Ada', kind: 'idea', text, ...(repeats === undefined ? {} : { repeats }) });
-  await later(5);
   return /It is in the inbox as (\S+)\.\n/.exec(printed)?.[1] ?? '';
 }
 
@@ -118,7 +117,6 @@ function orderIn(directory: string) {
 async function underWay(scene: Scene, item: string) {
   scene.startFor({ item });
   await scene.steps({ planner: [plan()] });
-  await later(5);
   return scene.id;
 }
 
@@ -126,7 +124,6 @@ async function rejected(scene: Scene, item: string, reason: string) {
   const run = await underWay(scene, item);
   answerDecision(scene.run, ada('reject', reason));
   await scene.steps();
-  await later(5);
   return run;
 }
 
@@ -136,7 +133,6 @@ async function halted(scene: Scene, item: string) {
   answerDecision(scene.run, ada('approve'));
   await scene.steps({ implementer: [(write) => write('value.txt', 'broken\n')] });
   assert.equal(scene.run.snapshot().value, 'stopped');
-  await later(5);
   return run;
 }
 
@@ -531,6 +527,50 @@ test('MILESTONE-012: an item whose change was rejected is passed over until a ju
   await placed(directory, a, 'first', b);
   assert.match(upNext(directory).printed, new RegExp(`^Next, in the milestone first  The first:\\n${a}  idea\\n`));
   assert.deepEqual(orderIn(directory).first, [a, b]);
+});
+
+test('MILESTONE-012: a rejection the judge was shown is before the place whatever the times say, and any other at the same time is after it', async () => {
+  const at = '2020-01-01T00:00:00.000Z';
+  const muchLater = '2999-01-01T00:00:00.000Z';
+  for (const [change, place] of BOTH_ORDERS) {
+    const { scene, directory } = project();
+    const a = await taken(directory, 'A.');
+    const b = await taken(directory, 'B.');
+    const first = await placed(directory, a, 'first');
+    await placed(directory, b, 'first');
+    const run = await rejected(scene, a, 'No.');
+    renamed(directory, run, change);
+    renamed(directory, first.run, place);
+
+    // The judge of the place was not shown the rejection, and both have the same time.
+    timed(directory, change, at);
+    timed(directory, place, at);
+    assert.match(upNext(directory).printed, new RegExp(`^Next, in the milestone first  The first:\\n${b}  idea\\n[\\s\\S]*A change was rejected in the run ${change},`), change);
+
+    // The judge who places it again is shown it. The rejection then has a later time, and then the same one.
+    const again = await placed(directory, a, 'first', b);
+    assert.match(again.printed, new RegExp(`In the run ${change}: rejected\\.`));
+    timed(directory, change, muchLater);
+    assert.match(upNext(directory).printed, new RegExp(`^Next, in the milestone first  The first:\\n${a}  idea\\n`), change);
+    timed(directory, again.run, muchLater);
+    assert.match(upNext(directory).printed, new RegExp(`^Next, in the milestone first  The first:\\n${a}  idea\\n`), change);
+  }
+});
+
+test('MILESTONE-006: of two answers at the same time, that of the run whose name comes first is applied first', async () => {
+  for (const [one, other] of BOTH_ORDERS) {
+    const { directory } = project();
+    const a = await taken(directory, 'A.');
+    const b = await taken(directory, 'B.');
+    const placingA = await placed(directory, a, 'first');
+    const placingB = await placed(directory, b, 'first');
+    renamed(directory, placingA.run, one);
+    renamed(directory, placingB.run, other);
+    timed(directory, LOW, '2999-01-01T00:00:00.000Z');
+    timed(directory, HIGH, '2999-01-01T00:00:00.000Z');
+
+    assert.deepEqual(orderIn(directory).first, one === LOW ? [a, b] : [b, a]);
+  }
 });
 
 test('MILESTONE-013: without a placed item that can be started, nothing is named, and the unplaced ones are counted', async () => {

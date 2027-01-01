@@ -3,6 +3,8 @@
 import assert from 'node:assert/strict';
 import { appendFileSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
+// Runs of these tests are started and decided in a real order in time.
+import './helpers/clock.ts';
 import { answer, resume, runs, show, UsageError } from '../src/commands.ts';
 import type { Context } from '../src/commands.ts';
 import { prReview } from '../src/flows/pr-review.ts';
@@ -14,6 +16,7 @@ import type { Worker, WorkerTask } from '../src/kernel/runner.ts';
 import { performers } from '../src/runtime/performers.ts';
 import { newRunLog } from '../src/runtime/runs.ts';
 import { simulatedHost } from '../src/runtime/simulated-host.ts';
+import { BOTH_ORDERS, HIGH, LOW, renamed, timed } from './helpers/logs.ts';
 import { honest, person, typesIn } from './helpers/scene.ts';
 import { newRepository } from './helpers/repository.ts';
 
@@ -86,6 +89,22 @@ test('RUNS-001: an approval by the policy supersedes a waiting review', async ()
   assert.equal(later.run.snapshot().value, 'approved');
 
   assert.match(listed(old.id), superseded(later));
+});
+
+test('RUNS-001: a waiting review is superseded by a decided one that was started in the same millisecond, whatever the two are named', async () => {
+  for (const [waiting, deciding] of BOTH_ORDERS) {
+    const { repository, review, listed } = project();
+    const old = await review('change', faulty);
+    const other = await review();
+    await other.decide();
+    renamed(repository.directory, old.id, waiting);
+    renamed(repository.directory, other.id, deciding);
+    timed(repository.directory, waiting, '2026-01-01T00:00:00.000Z');
+    timed(repository.directory, deciding, '2026-01-01T00:00:00.000Z');
+
+    assert.match(listed(waiting), superseded({ id: deciding }));
+    assert.doesNotMatch(listed(waiting), /waits for a decision/);
+  }
 });
 
 test('RUNS-002: a corrected candidate with another name supersedes the review of the one it contains', async () => {
@@ -220,6 +239,23 @@ test('RUNS-006: finding out that a run is superseded changes no log', async () =
 
   assert.deepEqual(logs(), before);
   assert.equal(typesIn(old.file).includes('decision.answered'), false);
+});
+
+test('RUNS-007: of two decisions at the same time, that of the run whose name comes first is named', async () => {
+  for (const [one, other] of BOTH_ORDERS) {
+    const { repository, review, listed } = project();
+    const old = await review('change', faulty);
+    const later = [await review(), await review()] as const;
+    await later[0].decide();
+    await later[1].decide();
+    renamed(repository.directory, later[0].id, one);
+    renamed(repository.directory, later[1].id, other);
+    // A time after the start of the waiting review.
+    timed(repository.directory, LOW, '2999-01-01T00:00:00.000Z');
+    timed(repository.directory, HIGH, '2999-01-01T00:00:00.000Z');
+
+    assert.match(listed(old.id), superseded({ id: LOW }));
+  }
 });
 
 for (const first of ['first', 'last'] as const) {

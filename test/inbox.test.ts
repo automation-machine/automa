@@ -5,19 +5,21 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { setTimeout as later } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
+// Items and answers of these tests have a real order in time.
+import './helpers/clock.ts';
 import { answer, inbox, start } from '../src/commands.ts';
 import { inbox as inboxFlow } from '../src/flows/inbox.ts';
 import { flows } from '../src/flows/index.ts';
 import { openLog } from '../src/kernel/log.ts';
 import { answerDecision, pendingDecision, resumeRun } from '../src/kernel/run.ts';
 import type { WorkerTask } from '../src/kernel/runner.ts';
-import { inboxIn } from '../src/runtime/inbox.ts';
+import { CHANGE_VERSION, inboxIn } from '../src/runtime/inbox.ts';
 import { checkIntegration } from '../src/runtime/integration.ts';
 import { readsCandidate } from '../src/runtime/workspace.ts';
 import { ada, answers, changeScene, goodWork, plan, verdicts } from './helpers/change-scene.ts';
 import type { Edit } from './helpers/change-scene.ts';
+import { BOTH_ORDERS, HIGH, LOW, renamed, timed } from './helpers/logs.ts';
 import { newRepository } from './helpers/repository.ts';
 import type { Repository } from './helpers/repository.ts';
 import { eventsIn, feature, scene } from './helpers/scene.ts';
@@ -47,8 +49,6 @@ function decidedIn(directory: string): string {
 async function put(directory: string, input: Record<string, string>): Promise<string> {
   const { context, text } = commandsIn(directory);
   assert.equal(await start(context, 'intake', { by: 'Ada', ...input }), 0);
-  // Two items that came in within the same millisecond have no order of their own.
-  await later(5);
   return /It is in the inbox as (\S+)\.\n/.exec(text())?.[1] ?? '';
 }
 
@@ -76,9 +76,7 @@ async function ask(directory: string, item: string, base = 'deciding') {
 
 /** Answers a waiting run, and returns the exit code. */
 async function reply(directory: string, run: string, option: string, reason = 'Because.', by = 'Ada') {
-  const code = await answer(commandsIn(directory).context, run, { option, reason, by });
-  await later(5);
-  return code;
+  return answer(commandsIn(directory).context, run, { option, reason, by });
 }
 
 async function decide(directory: string, item: string, option: string, reason?: string, by?: string) {
@@ -125,16 +123,33 @@ const missing = { title: 'Name the spec', text: 'I searched for it.', repeats: [
 async function suggested(...made: unknown[]) {
   const reviewing = scene(feature);
   await reviewing.steps(suggesting(...made));
-  await later(5);
   const name = (index: number) => `${reviewing.run.id.slice(0, 8)}:3.${index}`;
   return { ...reviewing, directory: reviewing.repository.directory, name };
 }
 
-/** Writes a log by hand, as an earlier version of Automa left it. */
-function madeLog(directory: string, run: string, flow: string, version: string, events: Record<string, unknown>[]) {
-  const all = [{ type: 'run.started', format: 2, run, flow, version, input: {} }, ...events];
+/**
+ * Writes a log by hand, as an earlier version of Automa left it, or with what a test chooses: `at` is the time of
+ * every entry, and `input` that of the run.
+ */
+function madeLog(directory: string, run: string, flow: string, version: string, events: Record<string, unknown>[], { at, input = {} }: { at?: string; input?: Record<string, string> } = {}) {
+  const all = [{ type: 'run.started', format: 2, run, flow, version, input }, ...events];
   mkdirSync(join(directory, '.automa', 'runs'), { recursive: true });
-  writeFileSync(join(directory, '.automa', 'runs', `${run}.jsonl`), all.map((event, seq) => `${JSON.stringify({ seq, at: `2020-01-01T00:00:0${seq}.000Z`, event })}\n`).join(''));
+  writeFileSync(join(directory, '.automa', 'runs', `${run}.jsonl`), all.map((event, seq) => `${JSON.stringify({ seq, at: at ?? `2020-01-01T00:00:0${seq}.000Z`, event })}\n`).join(''));
+}
+
+const EARLY = '2026-01-01T00:00:00.000Z';
+const MIDDLE = '2026-01-02T00:00:00.000Z';
+const LATE = '2026-01-03T00:00:00.000Z';
+
+/** The name of the item of a log written by hand. */
+const nameIn = (run: string) => `${run.slice(0, 8)}:1.1`;
+
+function putByHand(directory: string, run: string, at: string, repeats: string[] = [], kind = 'idea') {
+  madeLog(directory, run, 'intake', '1', [{ type: 'item.recorded', kind, text: `The ${kind}.`, by: 'Ada', repeats }], { at });
+}
+
+function judgedByHand(directory: string, run: string, item: string, option: string, at: string) {
+  madeLog(directory, run, 'inbox', '1', [{ type: 'item.read', item, members: [{ item }], answers: [] }, oldAnswer(option, 'Because.')], { at });
 }
 
 const oldAnswer = (option: string, reason: string) => ({ type: 'decision.answered', request: {}, option, by: { kind: 'person', name: 'Bo' }, through: 'automa answer', reason });
@@ -235,8 +250,8 @@ test('INBOX-003: the remarks of a log of version 17, which records no texts of w
     { type: 'change.integrated', baseName: 'main', commit: 'abc' },
   ]);
 
-  // The log written by hand is older than the suggestion, so the remark comes first and repeats it.
-  assert.deepEqual(namesOf(openIn(directory)), [['aaaaaaaa:1.1', 2]]);
+  // The log written by hand is older than the suggestion, and the remark still comes after what it repeats.
+  assert.deepEqual(namesOf(openIn(directory)), [[name(1), 2]]);
   assert.deepEqual(itemsOf(directory), [{ kind: 'remark', review: 'plan', text: 'It is slow here.', file: 'export.mjs', line: 1 }]);
 });
 
@@ -307,7 +322,6 @@ test('INBOX-007: open items of every kind are in one list, oldest first, each wi
   const made = await reviewed([review({ findings: [remark('The name is vague.')], suggestions: [slow] })]);
   const directory = made.repository.directory;
   allowDeciding(made.repository);
-  await later(5);
   const idea = await put(directory, { kind: 'idea', text: 'Export a year.' });
   const task = await put(directory, { kind: 'task', text: 'Name the columns.' });
   await put(directory, { kind: 'issue', text: 'A year is missing.', repeats: idea });
@@ -400,6 +414,46 @@ test('INBOX-010: a remark that names an item is in its group', async () => {
   assert.equal(made.run.snapshot().value, 'integrated');
 
   assert.deepEqual(openIn(directory).map(({ members }) => [members[0].kind, members.length]), [['idea', 2], ['remark', 1]]);
+});
+
+test('INBOX-010: an item comes after every item it repeats, also when its log gives it the same time or an earlier one, whatever the runs are named', () => {
+  for (const [first, second] of BOTH_ORDERS) {
+    for (const at of [LATE, EARLY]) {
+      const { directory } = newRepository(null);
+      const third = 'cccccccc-0000-4000-8000-000000000000';
+      const unrelated = 'dddddddd-0000-4000-8000-000000000000';
+      putByHand(directory, first, LATE);
+      putByHand(directory, second, at, [nameIn(first)], 'task');
+      putByHand(directory, third, at, [nameIn(second)], 'issue');
+      putByHand(directory, unrelated, MIDDLE, [], 'learning');
+
+      const open = openIn(directory);
+
+      // The group is listed by the time of its earliest item, which is the one the others repeat.
+      assert.deepEqual(namesOf(open), [[nameIn(unrelated), 1], [nameIn(first), 3]], `${first} ${at}`);
+      assert.deepEqual(open[1]?.members.map(({ kind }) => kind), ['idea', 'task', 'issue'], `${first} ${at}`);
+    }
+  }
+});
+
+test('INBOX-010: of items that name each other in a circle the time decides, and one that repeats them comes after them', () => {
+  for (const [first, second] of BOTH_ORDERS) {
+    const { directory } = newRepository(null);
+    const after = 'cccccccc-0000-4000-8000-000000000000';
+    const own = 'dddddddd-0000-4000-8000-000000000000';
+    putByHand(directory, first, MIDDLE, [nameIn(second), nameIn(first)]);
+    putByHand(directory, second, LATE, [nameIn(first)], 'task');
+    putByHand(directory, after, EARLY, [nameIn(second)], 'issue');
+    // Joins the group by another item that repeats nothing, and is later than the circle.
+    putByHand(directory, own, LATE, [], 'learning');
+    putByHand(directory, 'eeeeeeee-0000-4000-8000-000000000000', LATE, [nameIn(first), nameIn(own)]);
+
+    const [group, ...others] = openIn(directory);
+
+    assert.deepEqual(others, []);
+    assert.equal(group?.id, nameIn(first));
+    assert.deepEqual(group?.members.slice(0, 4).map(({ kind }) => kind), ['idea', 'task', 'issue', 'learning']);
+  }
 });
 
 /** A change run whose reviews are made through a harness, so what a reviewer is told can be read. */
@@ -560,7 +614,6 @@ test('INBOX-014: a judge is offered three choices and given every item of the gr
   const reviewing = scene(feature);
   const directory = reviewing.repository.directory;
   await reviewing.steps(Object.assign(suggesting(long), { identity: { name: 'secret-name', harness: 'secret-harness', model: 'secret-model' } }));
-  await later(5);
   const name = `${reviewing.run.id.slice(0, 8)}:3.1`;
   allowDeciding(reviewing.repository);
   const idea = await put(directory, { kind: 'idea', text: 'The same many things.', repeats: name });
@@ -678,6 +731,26 @@ test('INBOX-017: an answer is recorded with what the judge saw, needs a reason, 
   assert.match(listed(directory), /\n  Put off by Cy, \d{4}-\d{2}-\d{2}, with the reason:\n  > Still not\.\n  Not decided\./);
 });
 
+test('INBOX-017: an answer that the judge of another was shown is the earlier, also when the logs give it the same time or a later one', async () => {
+  for (const [first, second] of BOTH_ORDERS) {
+    for (const at of [LATE, EARLY]) {
+      const repository = newRepository(null);
+      const { directory } = repository;
+      allowDeciding(repository);
+      const idea = await put(directory, { kind: 'idea', text: 'Export a year.' });
+      const shown = await decide(directory, idea, 'put-off', 'First.', 'Bo');
+      const after = await decide(directory, idea, 'put-off', 'Second.', 'Cy');
+      renamed(directory, shown.run, first);
+      renamed(directory, after.run, second);
+      timed(directory, first, LATE);
+      timed(directory, second, at);
+
+      assert.deepEqual(openIn(directory)[0]?.answers.map(({ by }) => by), ['Bo', 'Cy'], `${first} ${at}`);
+      assert.match(listed(directory), /\n  Put off by Cy, \d{4}-\d{2}-\d{2}, with the reason:\n  > Second\.\n/);
+    }
+  }
+});
+
 test('INBOX-018: a group that is decided or waits for a judge is not asked about again, and one that was put off is', async () => {
   const repository = newRepository(null);
   const { directory } = repository;
@@ -720,6 +793,37 @@ test('INBOX-019: of several answers that cover a group, the earliest take up or 
   assert.deepEqual(openIn(directory), []);
   assert.match(decidedIn(directory), new RegExp(`  Dropped by Cy, with the reason:\\n  > Not needed\\.\\n  Another run decided otherwise: taken up by Ada, in the run ${first.run}\\.\\n`));
   assert.doesNotMatch(decidedIn(directory), /Later\.|by Bo/);
+});
+
+test('INBOX-019: of two answers at the same time, that of the run whose name comes first counts', () => {
+  for (const [one, other] of [['take-up', 'drop'], ['drop', 'take-up']] as const) {
+    const { directory } = newRepository(null);
+    const item = 'cccccccc-0000-4000-8000-000000000000';
+    putByHand(directory, item, EARLY);
+    judgedByHand(directory, HIGH, nameIn(item), other, LATE);
+    judgedByHand(directory, LOW, nameIn(item), one, LATE);
+
+    const [group] = inboxIn(directory).decided;
+
+    assert.deepEqual([group?.decided?.run, group?.decided?.choice], [LOW, one]);
+    assert.deepEqual(group?.otherwise.map(({ run, choice }) => [run, choice]), [[HIGH, other]]);
+  }
+});
+
+test('INBOX-023: changes that were started for an item at the same time are listed by the names of their runs', () => {
+  for (const [integrated, open] of BOTH_ORDERS) {
+    const { directory } = newRepository(null);
+    const item = 'cccccccc-0000-4000-8000-000000000000';
+    putByHand(directory, item, EARLY);
+    judgedByHand(directory, 'dddddddd-0000-4000-8000-000000000000', nameIn(item), 'take-up', MIDDLE);
+    madeLog(directory, open, 'change', CHANGE_VERSION, [], { at: LATE, input: { item: nameIn(item) } });
+    madeLog(directory, integrated, 'change', CHANGE_VERSION, [{ type: 'change.integrated' }], { at: LATE, input: { item: nameIn(item) } });
+
+    const changes = inboxIn(directory).decided[0]?.changes;
+
+    assert.deepEqual(changes?.map(({ run }) => run), [LOW, HIGH]);
+    assert.equal(changes?.find(({ run }) => run === integrated)?.state, 'integrated');
+  }
 });
 
 test('INBOX-020: a decision covers what repeats what the judge was given, and a group joined with an unseen item is open', async () => {

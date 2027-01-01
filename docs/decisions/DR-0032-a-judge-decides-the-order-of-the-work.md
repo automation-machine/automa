@@ -38,4 +38,5 @@ The vision leaves project scheduling outside Automa's scope. The owner agreed, w
 - An item counts as done when one of its changes was integrated and none is under way. What a partial change left over is put in as a new item.
 - A place is seen only when its log is in the working tree.
 - Which answer is the latest follows from the times the computers wrote in the logs. A clock that is set back, or one that differs from another, can make an earlier answer count. Deciding again once the clock is right corrects it.
+- What the logs record about an order comes before the times. A rejected change that the judge of a place was shown is before that place. A rejection the judge was not shown is ordered by the times, and at the same time the item waits, so a clock that is set back can still let a rejected change be named again.
 - **Not built:** starting the next change by itself, dependencies between items, dates and estimates, a limit on work under way, and closing an item when its change is integrated.

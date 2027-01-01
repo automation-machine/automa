@@ -122,8 +122,11 @@ export type Group = {
 
 type Read = { run: string; entries: readonly LogEntry[] };
 
-/** A run that asked a judge: what the judge was given, and the answer when there is one. */
-type Asked = { run: string; at: string; given: string[]; answer: Answer | null };
+/**
+ * A run that asked a judge: what the judge was given, the runs of the earlier answers the judge was shown, and the
+ * answer when there is one.
+ */
+type Asked = { run: string; at: string; given: string[]; shown: string[]; answer: Answer | null };
 
 const putIn = z.object({ kind: z.enum(PUT_IN_KINDS), text: z.string().min(1), by: z.string(), repeats: z.array(z.string()).optional() });
 
@@ -199,6 +202,13 @@ function reviewedBy({ run, entries }: Read): Item[] {
 const readMembers = z.array(z.object({ item: z.string() }));
 const readSuggestions = z.array(z.object({ suggestion: z.string() }));
 const answered = z.object({ option: z.string(), by: z.object({ name: z.string() }), reason: z.string() });
+const readShown = z.array(z.object({ run: z.string() }));
+
+/** The runs of the earlier answers a run showed its judge. */
+function shownIn(entries: readonly LogEntry[]): string[] {
+  const answers = readShown.safeParse(entries.find((entry) => entry.event.type === 'item.read')?.event.answers);
+  return answers.success ? answers.data.map(({ run }) => run) : [];
+}
 
 /** The names of the items a run gave its judge, or null when it gave none. */
 function givenIn(flow: unknown, entries: readonly LogEntry[]): string[] | null {
@@ -223,17 +233,18 @@ function askedBy({ run, entries }: Read): Asked[] {
   if (flow !== INBOX_FLOW && flow !== SUGGESTION_FLOW) return [];
   const given = givenIn(flow, entries);
   if (given === null) return [];
+  const shown = shownIn(entries);
   const entry = entries.find((each) => each.event.type === DECISION_ANSWERED);
   if (entry === undefined) {
     const answerable = flow === INBOX_FLOW && entries[0]?.event.version === INBOX_VERSION;
-    return answerable ? [{ run, at: entries[0]?.at ?? '', given, answer: null }] : [];
+    return answerable ? [{ run, at: entries[0]?.at ?? '', given, shown, answer: null }] : [];
   }
   const parsed = answered.safeParse(entry.event);
   if (!parsed.success) return [];
   const { option, by, reason } = parsed.data;
   const choice = flow === INBOX_FLOW ? CHOICES.find((each) => each === option) : SUGGESTION_CHOICES[option];
   if (choice === undefined) return [];
-  return [{ run, at: entry.at, given, answer: { choice, by: by.name, reason, run, at: entry.at, given } }];
+  return [{ run, at: entry.at, given, shown, answer: { choice, by: by.name, reason, run, at: entry.at, given } }];
 }
 
 const startedFor = z.object({ item: z.string() });
@@ -269,6 +280,53 @@ function standingOf(state: StartedChange['state'], entries: readonly LogEntry[])
 function placeOf({ id }: Item): number {
   const [seq = '0', index = '0'] = id.slice(id.indexOf(':') + 1).split('.');
   return Number(seq) * 100_000 + Number(index);
+}
+
+/**
+ * Puts what the logs say came first before what came after it, whatever the times say. Otherwise the given order,
+ * that of the times, holds. What names each other in a circle has no order in the logs, so there the given order
+ * decides, and the computation always ends.
+ */
+function ordered<Each>(sorted: readonly Each[], earlier: (each: Each) => readonly Each[]): Each[] {
+  const left = new Set(sorted);
+  /** Everything not yet placed that came before, directly or through others. */
+  const before = (each: Each) => {
+    const found = new Set<Each>();
+    const reached = [each];
+    for (const one of reached) {
+      for (const other of earlier(one)) {
+        if (!left.has(other) || found.has(other)) continue;
+        found.add(other);
+        reached.push(other);
+      }
+    }
+    return found;
+  };
+  const result: Each[] = [];
+  while (left.size > 0) {
+    // One that waits for nothing, or only for what waits for it in turn. There is always one.
+    const next = [...left].find((each) => [...before(each)].every((other) => before(other).has(each))) as Each;
+    left.delete(next);
+    result.push(next);
+  }
+  return result;
+}
+
+/** The order of two items by what their logs give: the time, the name of the run, then the place in the log. */
+const byTime = (one: Item, other: Item) => one.at.localeCompare(other.at) || one.run.localeCompare(other.run) || placeOf(one) - placeOf(other);
+
+/** Every item, each after every item it repeats, and otherwise in the order of the times. */
+function itemsInOrder(items: Item[]): Item[] {
+  const named = new Map<string, Item[]>();
+  for (const item of items) named.set(item.id, [...(named.get(item.id) ?? []), item]);
+  return ordered([...items].sort(byTime), ({ repeats }) => repeats.flatMap((name) => named.get(name) ?? []));
+}
+
+/** Every run that asked, each after those whose answers its judge was shown, and otherwise in the order of the times. */
+function askedInOrder(asked: Asked[]): Asked[] {
+  const runs = new Map(asked.map((each) => [each.run, each]));
+  const sorted = [...asked].sort((one, other) => one.at.localeCompare(other.at) || one.run.localeCompare(other.run));
+  return ordered(sorted, ({ shown }) => shown.flatMap((run) => runs.get(run) ?? []));
 }
 
 /** Puts the items that repeat each other in one group. One that repeats items of two groups joins them. */
@@ -349,7 +407,7 @@ export function logsIn(repository: string, without?: string): Logs {
   return { logs, unread: unread.sort() };
 }
 
-/** Every group of items in the logs, oldest first. */
+/** Every group of items in the logs, in the order of the times of their earliest items. */
 export function groupsFrom({ logs }: Logs): Group[] {
   const items: Item[] = [];
   const asked: Asked[] = [];
@@ -365,10 +423,11 @@ export function groupsFrom({ logs }: Logs): Group[] {
     items.push(...suggestionsOf(read.run, entries));
     asked.push(...askedBy(read));
   }
-  items.sort((one, other) => one.at.localeCompare(other.at) || one.run.localeCompare(other.run) || placeOf(one) - placeOf(other));
-  asked.sort((one, other) => one.at.localeCompare(other.at) || one.run.localeCompare(other.run));
+  const answering = askedInOrder(asked);
   started.sort((one, other) => one.at.localeCompare(other.at) || one.run.localeCompare(other.run));
-  return joined(items).map((members) => standing(members, asked, started));
+  return joined(itemsInOrder(items))
+    .sort(([one], [other]) => byTime(one, other))
+    .map((members) => standing(members, answering, started));
 }
 
 /**

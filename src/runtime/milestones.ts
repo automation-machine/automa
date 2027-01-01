@@ -101,10 +101,14 @@ const readPlaceRun = z.object({
   members: z.array(z.object({ item: z.string() })),
   milestone: z.object({ name: z.string() }).nullable(),
   beforeMembers: z.array(z.string()),
+  changes: z.array(z.object({ run: z.string(), standing: z.string() })),
 });
 
-/** A run that asked a judge about a place. `choice` is null while nobody answered. */
-type Asked = { run: string; at: string; given: string[]; milestone: string | null; before: string[]; choice: string | null; waits: boolean };
+/**
+ * A run that asked a judge about a place. `choice` is null while nobody answered. `rejections` names the changes the
+ * judge was shown as rejected.
+ */
+type Asked = { run: string; at: string; given: string[]; milestone: string | null; before: string[]; rejections: string[]; choice: string | null; waits: boolean };
 
 function askedIn({ logs }: Logs): Asked[] {
   return logs.flatMap(({ run, entries }) => {
@@ -112,7 +116,7 @@ function askedIn({ logs }: Logs): Asked[] {
     if (first?.event.flow !== PLACE_FLOW) return [];
     const read = readPlaceRun.safeParse(entries.find((entry) => entry.event.type === 'place.read')?.event);
     if (!read.success) return [];
-    const { members, milestone, beforeMembers } = read.data;
+    const { members, milestone, beforeMembers, changes } = read.data;
     const answer = entries.find((entry) => entry.event.type === DECISION_ANSWERED);
     return [
       {
@@ -121,6 +125,7 @@ function askedIn({ logs }: Logs): Asked[] {
         given: members.map(({ item }) => item),
         milestone: milestone?.name ?? null,
         before: beforeMembers,
+        rejections: changes.filter(({ standing }) => standing === 'rejected').map(({ run }) => run),
         choice: answer === undefined ? null : String(answer.event.option),
         waits: answer === undefined && first.event.version === PLACE_VERSION,
       },
@@ -128,8 +133,8 @@ function askedIn({ logs }: Logs): Asked[] {
   });
 }
 
-/** The groups of each milestone in their decided order, and when each group was last placed. */
-type Order = { lists: Map<string, string[]>; placed: Map<string, { milestone: string; at: string }> };
+/** The groups of each milestone in their decided order, and the place each group was given last. */
+type Order = { lists: Map<string, string[]>; placed: Map<string, Placed> };
 
 /** The name of the group that holds an item. */
 function holder(groups: Group[]): (item: string) => string | undefined {
@@ -138,7 +143,7 @@ function holder(groups: Group[]): (item: string) => string | undefined {
 }
 
 /** A place a judge gave to the items of a group as it stood then. */
-type Placed = { given: string[]; milestone: string; at: string; run: string };
+type Placed = { given: string[]; milestone: string; at: string; run: string; rejections: string[] };
 
 /** The order of two answers: by their time, and by the name of the run when the time is the same. */
 const earlier = (one: { at: string; run: string }, other: { at: string; run: string }) => one.at.localeCompare(other.at) || one.run.localeCompare(other.run);
@@ -150,13 +155,13 @@ const earlier = (one: { at: string; run: string }, other: { at: string; run: str
 function orderOf(groups: Group[], asked: Asked[]): Order {
   const places = new Map<string, Placed[]>();
   const answered = asked.filter(({ choice }) => choice === 'place').sort(earlier);
-  for (const { at, run, given, milestone, before } of answered) {
+  for (const { at, run, given, milestone, before, rejections } of answered) {
     for (const [name, list] of places) places.set(name, list.filter((place) => !place.given.some((item) => given.includes(item))));
     if (milestone === null) continue;
     const list = places.get(milestone) ?? [];
     // Of several places the named group then had, it stood at the one decided last.
     const [target] = list.filter((place) => place.given.some((item) => before.includes(item))).sort((one, other) => earlier(other, one));
-    list.splice(target === undefined ? list.length : list.indexOf(target), 0, { given, milestone, at, run });
+    list.splice(target === undefined ? list.length : list.indexOf(target), 0, { given, milestone, at, run, rejections });
     places.set(milestone, list);
   }
 
@@ -200,8 +205,8 @@ export type Plan = {
   milestones: (Milestone & { groups: Group[] })[];
   /** Every group that is taken up and has no milestone, oldest first. `gone` names one the document no longer has. */
   unplaced: { group: Group; gone: string | null }[];
-  /** When each group was last placed. */
-  placedAt: Map<string, string>;
+  /** When each group was last placed, and the changes the judge was then shown as rejected. */
+  lastPlaced: Map<string, { at: string; rejections: string[] }>;
   /** The logs that could not be read. */
   unread: string[];
 };
@@ -226,7 +231,7 @@ export function planOf(repository: string, milestones: Milestone[]): Plan {
       if (place !== undefined && names.has(place.milestone)) return [];
       return [{ group, gone: place === undefined ? null : oneLine(place.milestone) }];
     }),
-    placedAt: new Map([...placed].map(([group, { at }]) => [group, at])),
+    lastPlaced: placed,
     unread: logs.unread.map(oneLine),
   };
 }
@@ -235,9 +240,11 @@ export type Passed = { milestone: Milestone; group: Group; changes: StartedChang
 
 /**
  * The first placed group without a change that no rejection holds back, and each group before it that is not
- * integrated, with why it was passed over. A rejection holds a group back until it is placed again.
+ * integrated, with why it was passed over. A rejection holds a group back until it is placed again. A rejection the
+ * judge of the last place was shown is before that place. Of any other the times say, and at the same time it holds
+ * the group back, so a judge looks once more.
  */
-export function nextOf({ milestones, placedAt }: Plan): { next: { milestone: Milestone; group: Group } | null; passed: Passed[] } {
+export function nextOf({ milestones, lastPlaced }: Plan): { next: { milestone: Milestone; group: Group } | null; passed: Passed[] } {
   const passed: Passed[] = [];
   for (const milestone of milestones) {
     for (const group of milestone.groups) {
@@ -247,8 +254,10 @@ export function nextOf({ milestones, placedAt }: Plan): { next: { milestone: Mil
         passed.push({ milestone, group, why: 'under way', changes: group.changes.filter(({ standing }) => standing === 'under way') });
         continue;
       }
-      const since = placedAt.get(group.id) ?? '';
-      const rejected = group.changes.filter(({ rejectedAt }) => rejectedAt !== null && rejectedAt > since);
+      const place = lastPlaced.get(group.id);
+      const since = place?.at ?? '';
+      const shown = new Set(place?.rejections);
+      const rejected = group.changes.filter(({ run, rejectedAt }) => rejectedAt !== null && !shown.has(run) && rejectedAt >= since);
       if (rejected.length === 0) return { next: { milestone, group }, passed };
       passed.push({ milestone, group, why: 'rejected', changes: rejected });
     }

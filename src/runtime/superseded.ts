@@ -40,7 +40,9 @@ export function supersededRuns(repository: string): Map<string, string> {
   return new Map(
     reviews.flatMap(({ name, started, waits }): [string, string][] => {
       if (waits === null) return [];
-      const by = decided.find((later) => later.started > started && covers(later.asked, waits));
+      // Of two started in the same millisecond, neither was started before the other. The one that waits is not
+      // among the decided, so it cannot supersede itself.
+      const by = decided.find((later) => later.started >= started && covers(later.asked, waits));
       return by === undefined ? [] : [[name, by.name]];
     }),
   );
