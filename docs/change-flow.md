@@ -64,7 +64,7 @@ flowchart TB
 | 5 | approving | reject | rejected |
 | 6 | implementing | the runtime committed the changes | checking |
 | 7 | checking | not in order, or a test survived a fault in the code it is about, and failed rounds are left | implementing |
-| 8 | checking | in order, and no test survived, or one did and no failed round is left | reviewing |
+| 8 | checking | in order, and no test survived, or one did and no failed round is left. After the base moved, only when the move concerns the change | reviewing |
 | 9 | checking | not in order, and the limit of failed rounds is reached | stopped |
 | 10 | reviewing | new faults, rounds with faults left | implementing |
 | 11 | reviewing | no faults, only repeated faults, or no rounds with faults left | accepting |
@@ -72,12 +72,12 @@ flowchart TB
 | 13 | accepting | accept | integrating |
 | 14 | accepting | reject | rejected |
 | 15 | integrating | the base moved | checking |
-| 16 | checking | in order, and the move does not concern the change | integrating |
+| 16 | checking | in order after the base moved, and the move does not concern the change. This is tried before line 8: the reviews and the acceptance are carried over, and the controlled faults are not tried again | integrating |
 | 17 | integrating | integrated | integrated |
 
 The agents correct faults between themselves. A judge sees the result when the reviews have no faults left to report, when they only [repeat faults](#the-same-fault-twice) the implementer was given, or when the rounds with faults are used up.
 
-The diagram shows the design, and joins steps that the code keeps apart: the writing of the specs is part of line 4, and the controlled faults are part of `checking`. [The generated page of the flow](flows/change.md) shows every step and transition as the code has them, in five parts, and [the spec](specs/change-flow.md) states the behavior as acceptance criteria.
+The diagram shows the design, and joins or leaves out steps that the code keeps apart. `checking` stands for three steps: verifying the result, running the checks and trying the controlled faults. The writing of the specs is part of line 4. The steps that record the base, read the item of the inbox, check the plan against the project, carry the reviews over and remove the branch are left out. [The generated page of the flow](flows/change.md) shows every step and transition as the code has them, in five parts, and [the spec](specs/change-flow.md) states the behavior as acceptance criteria.
 
 **A change can be started for an item of [the inbox](commands.md#a-change-for-an-item)** that was taken up. After the base is recorded, the runtime reads the item's group from the logs in the working tree and records every item with its kind, title, text and origin, and the judge's reason for taking it up. The worker that made an item is not named. Without a request, the text of the named item is the request. The planner, the judge of the plan and the judge of the result are given the items; the implementer and the reviewers work from the approved plan. Everything comes from that record, so a replay gives the same run whatever has happened to the inbox since. A name no log holds, and a group that was dropped, put off, never decided, waits for a judge or was opened again by an unseen item, ends the run as stopped with the reason, before any task and without a branch. In a request the items are evidence like any other: indented, without the `>` marks of the inbox, and shortened when printed if a text has more than twelve lines. The log holds all of it.
 
