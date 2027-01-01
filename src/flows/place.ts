@@ -5,6 +5,7 @@
 // decision request.
 import { assign, setup } from 'xstate';
 import { z } from 'zod';
+import { personRequired } from '../kernel/decision.ts';
 import type { DecisionRequest } from '../kernel/decision.ts';
 import { defineFlow, effects, ownFields } from '../kernel/flow.ts';
 import type { EventOf } from '../kernel/flow.ts';
@@ -20,6 +21,7 @@ export const POLICY_PATH = '.automa/policies/place.json';
 export const policy = z.strictObject({
   format: z.literal(1).describe('The version of this policy format.'),
   judges: z.array(z.enum(['person', 'agent'])).min(1).describe('Who may decide a place. A judge is always asked: the policy decides none itself.'),
+  person: z.enum(['declared', 'verified']).describe('How a person who decides has to be recognized. Left out, it is "declared". With "verified", `automa answer` cannot answer.').optional(),
 });
 
 const input = z
@@ -42,7 +44,7 @@ const events = {
 };
 
 type Read = z.infer<typeof placeRead>;
-type Context = { input: z.infer<typeof input>; base: string; judges: z.infer<typeof policy>['judges']; read: Read | null };
+type Context = { input: z.infer<typeof input>; base: string; judges: z.infer<typeof policy>['judges']; person: z.infer<typeof policy>['person']; read: Read | null };
 
 /** Where the item stands now, in words of the runtime. */
 function standsNow(now: Read['now']): string {
@@ -122,6 +124,7 @@ function request(context: Context): DecisionRequest {
     binding: { item: name, milestone: milestone?.name ?? '' },
     mode: 'ask',
     judges: context.judges,
+    ...personRequired(context.person),
   };
 }
 
@@ -135,7 +138,7 @@ const machine = setup({
   id: 'place',
   version: PLACE_VERSION,
   description: 'Lets a judge decide where an item that was taken up stands in the order of the work.',
-  context: ({ input }) => ({ input, base: '', judges: [], read: null }),
+  context: ({ input }) => ({ input, base: '', judges: [], person: undefined, read: null }),
   initial: 'recording',
   states: {
     recording: {
@@ -146,7 +149,7 @@ const machine = setup({
         'policy.recorded': {
           target: 'reading',
           description: 'recorded',
-          actions: assign(({ event }) => (event.type === 'policy.recorded' ? { base: event.base, judges: event.policy.judges } : {})),
+          actions: assign(({ event }) => (event.type === 'policy.recorded' ? { base: event.base, judges: event.policy.judges, person: event.policy.person } : {})),
         },
       },
     },

@@ -100,6 +100,22 @@ test('an answer as the code checks it is valid by the schema', () => {
   assert.deepEqual(checkEvent(flow, answered.event), { ok: true, event: answered.event });
 });
 
+test('how a person was recognized is valid by the schema and by the code, and only for a person', () => {
+  const required = { ...request, person: 'verified' };
+  const by = (recognized: unknown, kind = 'person', asked: object = request) => ({ ...answered, event: { ...answered.event, request: asked, by: { kind, name: 'Ada', recognized } } });
+  const declared = { how: 'declared', from: 'git' };
+  const verified = { how: 'verified', verifier: 'github', right: 'write', where: 'https://example.invalid/1' };
+
+  for (const line of [by(declared), by(verified), by(verified, 'person', required)]) {
+    assert.equal(valid(line), true, JSON.stringify(valid.errors));
+    assert.deepEqual(checkEvent(flow, line.event), { ok: true, event: line.event });
+  }
+  for (const line of [by({ how: 'declared' }), by({ ...verified, right: '' }), by({ ...declared, verifier: 'github' }), by(declared, 'agent')]) {
+    assert.equal(valid(line), false);
+    assert.equal(checkEvent(flow, line.event).ok, false);
+  }
+});
+
 test('an answer to a request without a recommendation is valid by the schema and by the code', () => {
   const unadvised = { ...answered, event: { ...answered.event, request: { ...answered.event.request, recommendation: null } } };
 

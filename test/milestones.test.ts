@@ -299,7 +299,7 @@ test('MILESTONE-006: the answers are applied from the earliest to the latest, an
   assert.deepEqual(orderIn(directory), { first: [c, a, b], second: [] });
   const answered = eventsIn(left.file).at(-1);
   assert.equal(answered?.option, 'leave');
-  assert.deepEqual(answered?.by, { kind: 'person', name: 'Ada' });
+  assert.deepEqual(answered?.by, { kind: 'person', name: 'Ada', recognized: { how: 'declared', from: 'by' } });
   assert.equal(answered?.reason, 'No.');
   assert.match((answered?.request as { question: string }).question, /> B\./);
 

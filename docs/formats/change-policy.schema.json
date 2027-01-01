@@ -226,6 +226,14 @@
             ]
           },
           "description": "Who may answer when a judge is asked."
+        },
+        "person": {
+          "type": "string",
+          "enum": [
+            "declared",
+            "verified"
+          ],
+          "description": "How a person who answers has to be recognized. Left out, it is \"declared\". With \"verified\", `automa answer` cannot answer."
         }
       },
       "required": [
@@ -256,6 +264,14 @@
             ]
           },
           "description": "Who may answer when a judge is asked."
+        },
+        "person": {
+          "type": "string",
+          "enum": [
+            "declared",
+            "verified"
+          ],
+          "description": "How a person who answers has to be recognized. Left out, it is \"declared\". With \"verified\", `automa answer` cannot answer."
         }
       },
       "required": [

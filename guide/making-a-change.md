@@ -141,6 +141,8 @@ One check can also name the report of your tests, such as `"report": { "form": "
 
 With a test report, the policy can also turn on [controlled faults](../docs/change-flow.md#controlled-faults) under `faults`, for JavaScript and TypeScript. Automa then puts small faults into the code a change touched and runs each new or altered test alone against them. A test that no fault can make fail, in [code it is about](../docs/change-flow.md#what-a-test-is-about), goes back to the implementer while failed rounds are left, and is a risk you are asked about after that. Name the criterion a test is about in its name: a test without one answers for all changed code it runs. A test the project already had that names at least one accepted criterion is not sent back when the plan changes none of the criteria it names; it is a risk you are asked about. You are asked about a test that could not be decided, with one risk for each reason. Faults should reach only code where one can do no harm, because these runs are not isolated: name it under `files`, and list under `except` the files among them that are never given one.
 
+`planApproval` and `acceptance` can each also have `"person"`. Leave it out, or set it to `"declared"`, to answer with `automa answer`. With `"verified"` the control point takes only a person that something has verified. Nothing in Automa can do that yet, so nobody can answer as a person there: the run waits, and a change of the policy back has to be edited directly if both points require it.
+
 [The commands](../docs/commands.md#what-a-project-needs-first) says more about both files, and [the formats](../docs/formats/) have a schema for each.
 
 ## 1. Start the change
@@ -180,6 +182,8 @@ automa answer --option reject --reason "We do not need this"
 ```
 
 A command without the name of a run works when one run has not ended. With several, put the identifier of the run, or the start of it, after `answer`, `show` or `resume`.
+
+Your answer is recorded with your name from Git, or from `--by`, as declared: Automa does not check who you are.
 
 With `revise`, the planner makes a new plan from your reason and you are asked again. With `approve`, Automa writes the criteria into the specs of the project and the work starts.
 

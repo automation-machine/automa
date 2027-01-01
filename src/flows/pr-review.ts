@@ -4,6 +4,7 @@
 // a judge decides.
 import { assign, setup } from 'xstate';
 import { z } from 'zod';
+import { personRequired } from '../kernel/decision.ts';
 import type { DecisionRequest } from '../kernel/decision.ts';
 import { defineFlow, effects, ownFields } from '../kernel/flow.ts';
 import type { EventOf, Task } from '../kernel/flow.ts';
@@ -34,6 +35,8 @@ export const policy = z.strictObject({
     .strictObject({
       mode: z.enum(['ask', 'auto']).describe('"ask" waits for a judge. "auto" takes the recommendation when no risk is listed, and asks otherwise.'),
       judges: z.array(z.enum(['person', 'agent'])).describe('Who may answer when a judge is asked.'),
+      // No default: the integration check compares the recorded policy with the file as it is.
+      person: z.enum(['declared', 'verified']).describe('How a person who answers has to be recognized. Left out, it is "declared". With "verified", `automa answer` cannot answer.').optional(),
     })
     .describe('The control point where the review is approved or rejected.'),
 });
@@ -170,6 +173,7 @@ function approvalRequest(context: Context): DecisionRequest {
     binding: { content: context.content, policyVersion: context.policyVersion },
     mode: context.policy.approval.mode,
     judges: context.policy.approval.judges,
+    ...personRequired(context.policy.approval.person),
   };
 }
 

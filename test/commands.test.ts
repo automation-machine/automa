@@ -78,9 +78,9 @@ test('a person answers, the approval is published on this computer, and the cand
 
   assert.equal(await answer(context, undefined, { option: 'approve', reason: 'It does what it says.' }), 0);
 
-  assert.match(text(), /^Recorded the answer "approve" by Ada Lovelace\.\nThe run ended as approved\.\nCommit \.automa\/runs\/[0-9a-f-]{36}\.jsonl on the branch the work is integrated into, so the integration check can read it\.$/);
+  assert.match(text(), /^Recorded the answer "approve" by Ada Lovelace\. The name is declared and not verified\.\nThe run ended as approved\.\nCommit \.automa\/runs\/[0-9a-f-]{36}\.jsonl on the branch the work is integrated into, so the integration check can read it\.$/);
   const answered = events().find((event) => event.type === 'decision.answered');
-  assert.deepEqual(answered?.by, { kind: 'person', name: 'Ada Lovelace' });
+  assert.deepEqual(answered?.by, { kind: 'person', name: 'Ada Lovelace', recognized: { how: 'declared', from: 'git' } });
   assert.equal(answered?.through, 'automa answer');
   const published = events().at(-1);
   assert.equal(published?.type, 'decision.published');
@@ -102,7 +102,7 @@ test('a rejection ends the run, and the command says so with its exit code', asy
 
   assert.equal(await answer(context, undefined, { option: 'reject', reason: 'Not wanted.', by: 'Grace' }), 1);
 
-  assert.match(text(), /Recorded the answer "reject" by Grace\.\nThe run ended as rejected\./);
+  assert.match(text(), /Recorded the answer "reject" by Grace\. The name is declared and not verified\.\nThe run ended as rejected\./);
 });
 
 test('an answer the request does not allow is refused, and the run still waits', async () => {

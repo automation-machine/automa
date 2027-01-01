@@ -66,9 +66,12 @@ export async function answer(context: Context, name: string | undefined, options
   if (pendingDecision(run) === null) throw new UsageError(`Run ${run.id} waits on no decision.`);
   const { option, reason } = options;
   if (option === undefined || reason === undefined) throw new UsageError('Give the answer with --option and the reason with --reason.');
-  const by = options.by ?? (gitConfig(context.repository, 'user.name') || 'unknown');
-  answerDecision(run, { option, reason, by: { kind: 'person', name: by }, through: 'automa answer' });
-  context.print(`Recorded the answer "${option}" by ${by}.`);
+  // The command checks no name, so it records a declared one whatever it is given.
+  const configured = options.by === undefined ? gitConfig(context.repository, 'user.name') : '';
+  const from = options.by !== undefined ? 'by' : configured !== '' ? 'git' : 'nowhere';
+  const by = options.by ?? (configured || 'unknown');
+  answerDecision(run, { option, reason, by: { kind: 'person', name: by, recognized: { how: 'declared', from } }, through: 'automa answer' });
+  context.print(`Recorded the answer "${option}" by ${by}. The name is declared and not verified.`);
   return advance(context, run);
 }
 
@@ -167,6 +170,15 @@ function originOf({ run, at, by, flow, role, review, file, line }: Item): string
   return `From the ${oneLine(review ?? '')} review of a change run, ${day(at)}, in the run ${oneLine(run)}${where}.`;
 }
 
+/** Whether the run waits on a request that `automa answer` cannot answer, as far as its log can be read. */
+function takesVerifiedOnly(repository: string, name: string): boolean {
+  try {
+    return pendingDecision(openRun(repository, name))?.person === 'verified';
+  } catch {
+    return false;
+  }
+}
+
 /** What an open group waits for. */
 function printStanding(context: Context, { id, waiting, answers }: Group): void {
   const putOff = answers.findLast(({ choice }) => choice === 'put-off');
@@ -179,6 +191,10 @@ function printStanding(context: Context, { id, waiting, answers }: Group): void 
     return;
   }
   const run = /^[0-9A-Za-z-]+$/.test(waiting) ? waiting.slice(0, 8) : '<run>';
+  if (takesVerifiedOnly(context.repository, waiting)) {
+    context.print(`  Waits for a judge in the run ${waiting}. A person who answers has to be verified there. See the request with: automa show ${run}`);
+    return;
+  }
   context.print(`  Waits for a judge in the run ${waiting}. Answer with: automa answer ${run} --option <take-up|drop|put-off> --reason "<why>"`);
 }
 
@@ -406,6 +422,11 @@ function printRequest(context: Context, run: Run, request: DecisionRequest): voi
     for (const reason of option.against) print(`    - ${reason}`);
   }
   print('');
+  if (request.person === 'verified') {
+    print('A person who answers has to be verified here. `automa answer` cannot give such an answer, because it does not verify who you are.');
+    if (request.judges.includes('agent')) print('An agent the policy names may still answer, and `automa answer` records the answer of a person only.');
+    return;
+  }
   // The identifier of a run comes from its log as well.
   print(`Answer with: automa answer ${/^[0-9A-Za-z-]+$/.test(run.id) ? run.id : '<run>'} --option <${request.options.map((option) => option.id).join('|')}> --reason "<why>"`);
 }

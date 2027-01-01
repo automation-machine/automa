@@ -249,7 +249,7 @@
           "minLength": 1
         },
         "by": {
-          "description": "Who answered. The identity is declared, not verified.",
+          "description": "Who answered, and for a person how they were recognized.",
           "type": "object",
           "required": [
             "kind",
@@ -267,6 +267,28 @@
             "name": {
               "type": "string",
               "minLength": 1
+            },
+            "recognized": {
+              "$ref": "#/$defs/recognized"
+            }
+          },
+          "if": {
+            "type": "object",
+            "required": [
+              "recognized"
+            ],
+            "properties": {
+              "recognized": {
+                "type": "object"
+              }
+            }
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "person"
+              }
             }
           }
         },
@@ -414,8 +436,69 @@
               "agent"
             ]
           }
+        },
+        "person": {
+          "description": "Present when a person who answers has to be verified.",
+          "const": "verified"
         }
       }
+    },
+    "recognized": {
+      "description": "How the person who answered was recognized. An answer of a person without it counts as declared.",
+      "type": "object",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "how",
+            "from"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "how": {
+              "const": "declared"
+            },
+            "from": {
+              "description": "Where the name came from.",
+              "enum": [
+                "git",
+                "by",
+                "nowhere"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "how",
+            "verifier",
+            "right",
+            "where"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "how": {
+              "const": "verified"
+            },
+            "verifier": {
+              "description": "Who verified the person.",
+              "type": "string",
+              "minLength": 1
+            },
+            "right": {
+              "description": "The right the person had there.",
+              "type": "string",
+              "minLength": 1
+            },
+            "where": {
+              "description": "Where the answer is.",
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      ]
     },
     "usage": {
       "description": "What a task used, as the harness of the worker reported it. A value that was not reported is null. The runtime records it; it is not verified, and under a subscription the cost is not what was paid.",

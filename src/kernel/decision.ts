@@ -39,12 +39,32 @@ export type DecisionRequest = {
   mode: 'ask' | 'auto';
   /** Who may answer when a judge is asked. */
   judges: ('person' | 'agent')[];
+  /** Present when a person who answers has to be verified. Left out, a declared name is enough. */
+  person?: 'verified';
 };
 
-/** A judge's answer. The identity is declared, not verified. */
+/** What a policy chooses for a control point about how a person has to be recognized. Left out, it is `declared`. */
+export type PersonSetting = 'declared' | 'verified';
+
+/**
+ * How the person who answered was recognized. `declared`: nobody checked the name, and `from` says where it came
+ * from. `verified`: code around the runtime checked it, and says who verified the person, the right they had
+ * there and where the answer is.
+ */
+export type Recognized =
+  | { how: 'declared'; from: 'git' | 'by' | 'nowhere' }
+  | { how: 'verified'; verifier: string; right: string; where: string };
+
+/** The field of a request that its policy setting gives. It is left out unless the setting asks for more than a name. */
+export function personRequired(setting: PersonSetting | undefined): { person?: 'verified' } {
+  return setting === 'verified' ? { person: 'verified' } : {};
+}
+
+/** A judge's answer. */
 export type Answer = {
   option: string;
-  by: { kind: JudgeKind; name: string };
+  /** `recognized` is for a person only. A person without it is declared. */
+  by: { kind: JudgeKind; name: string; recognized?: Recognized };
   /** How the answer arrived, such as a command or a policy. */
   through: string;
   reason: string;
@@ -58,7 +78,7 @@ type Read<Value> = { ok: true; value: Value } | { ok: false; issues: string[] };
 export function readRequest(params: unknown): Read<DecisionRequest> {
   const issues: string[] = [];
   const request = isRecord(params) ? params : {};
-  const known = ['point', 'title', 'question', 'options', 'evidence', 'risks', 'recommendation', 'binding', 'mode', 'judges'];
+  const known = ['point', 'title', 'question', 'options', 'evidence', 'risks', 'recommendation', 'binding', 'mode', 'judges', 'person'];
   for (const key of Object.keys(request)) if (!known.includes(key)) issues.push(`${key}: not a field of a decision request`);
   for (const key of ['point', 'title', 'question']) if (!isText(request[key])) issues.push(`${key}: expected text`);
 
@@ -87,6 +107,7 @@ export function readRequest(params: unknown): Read<DecisionRequest> {
   if (!Array.isArray(request.judges) || !request.judges.every((kind) => kind === 'person' || kind === 'agent')) {
     issues.push('judges: expected a list of "person" and "agent"');
   }
+  if (Object.hasOwn(request, 'person') && request.person !== 'verified') issues.push('person: expected "verified", or no such field');
   return issues.length > 0 ? { ok: false, issues } : { ok: true, value: request as DecisionRequest };
 }
 
@@ -100,8 +121,14 @@ export function checkAnswered(fields: Record<string, unknown>): { ok: true; even
   if (!read.value.options.some((each) => each.id === option)) issues.push('option: expected one of the options of the request');
   if (!isText(through)) issues.push('through: expected text');
   if (!isText(reason)) issues.push('reason: expected text');
-  if (!isRecord(by) || !isText(by.name) || Object.keys(by).length !== 2) {
-    issues.push('by: expected a kind and a name');
+  const recognized = isRecord(by) ? by.recognized : undefined;
+  const says = isRecord(by) && Object.hasOwn(by, 'recognized');
+  if (!isRecord(by) || !isText(by.name) || Object.keys(by).length !== (says ? 3 : 2)) {
+    issues.push('by: expected a kind and a name, and for a person how they were recognized');
+  } else if (says && by.kind !== 'person') {
+    issues.push('by: only the answer of a person says how they were recognized');
+  } else if (says && !isRecognized(recognized)) {
+    issues.push('by.recognized: expected "declared" with where the name is from, or "verified" with the verifier, the right and where the answer is');
   } else if (by.kind === 'policy') {
     if (read.value.mode !== 'auto') issues.push('by: a policy does not decide a request that asks a judge');
     if (read.value.risks.length > 0) issues.push('by: a policy does not decide a request that lists a risk');
@@ -111,6 +138,9 @@ export function checkAnswered(fields: Record<string, unknown>): { ok: true; even
     issues.push('by: expected the kind "person", "agent" or "policy"');
   } else if (!read.value.judges.includes(by.kind)) {
     issues.push(`by: the control point does not let ${by.kind === 'agent' ? 'an agent' : 'a person'} answer`);
+  } else if (by.kind === 'person' && read.value.person === 'verified' && (recognized as Recognized | undefined)?.how !== 'verified') {
+    // A replay holds a recorded answer to this too, so a log cannot get past what the command refuses.
+    issues.push('by: the control point requires a verified person, and this name is declared');
   }
   if (issues.length > 0) return { ok: false, issues };
   return { ok: true, event: { type: DECISION_ANSWERED, request, option, by, through, reason } };
@@ -122,6 +152,12 @@ export function checkAnswered(fields: Record<string, unknown>): { ok: true; even
  */
 export function answersPending(event: FlowEvent, pending: readonly { type: string; params: unknown }[]): boolean {
   return pending.some((effect) => effect.type === DECISION && isDeepStrictEqual(effect.params, event.request));
+}
+
+function isRecognized(value: unknown): value is Recognized {
+  if (!isRecord(value)) return false;
+  if (value.how === 'declared') return (value.from === 'git' || value.from === 'by' || value.from === 'nowhere') && Object.keys(value).length === 2;
+  return value.how === 'verified' && isText(value.verifier) && isText(value.right) && isText(value.where) && Object.keys(value).length === 4;
 }
 
 function isText(value: unknown): value is string {

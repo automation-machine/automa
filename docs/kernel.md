@@ -140,6 +140,7 @@ A control point is a state that asks for a decision. Its decision request is wha
 | `recommendation` | One of the options, with the reason, or nothing when the runtime has nothing to recommend from |
 | `binding` | What the answer is bound to: the content of the candidate and the policy |
 | `mode`, `judges` | From the policy: whether a judge is asked, and who may answer |
+| `person` | `verified` when the policy requires that a person who answers was verified. Otherwise the field is left out |
 
 The request is not stored on its own. It is what the current state asks for, so it is rebuilt from the log, and a list of pending requests is the list of runs that wait at a control point.
 
@@ -147,8 +148,15 @@ The request is not stored on its own. It is what the current state asks for, so 
 
 - its request is not the one the current state asks with, so an answer for an earlier candidate cannot be given again,
 - the option is not one of the request's,
-- the kind of judge is not one the policy names, or
+- the kind of judge is not one the policy names,
+- the request takes only a verified person and the answer of a person is declared, or
 - it has no reason.
+
+**The answer of a person says how the person was recognized**, in `by.recognized`. It is `declared`, when nobody checked the name, with where the name came from: Git, `--by` or nowhere. Or it is `verified`, with who verified the person, the right they had there and where the answer is. `automa answer` always records `declared`. Only code around the runtime that has checked a person hands over a verified answer, and Automa has none yet. An answer without the field counts as declared, which is what logs from before the record hold.
+
+**A control point can require a verified person** with `person` set to `verified` in its policy; left out, it is `declared`. The control points are the plan and the acceptance of the change flow, the approval of the PR review flow, and the judges of the inbox and place flows. The runtime refuses a declared answer there when it is recorded and when a log is replayed. The requirement is about persons: an agent the policy names, and the policy in `auto` mode, decide as they would without it. A project that wants only verified people leaves `agent` out of `judges` and uses `ask`.
+
+**Until something can verify a person, nobody can answer as one where this is required.** The run waits, and the printed request says why. A project that requires it at the control points of the change flow cannot change its policy back through that flow, and has to edit the file directly on the branch it integrates into.
 
 **The policy answers only in `auto` mode, and only a request that lists no risk.** It takes the recommendation and is recorded like any other judge, as the kind `policy`. A request with a risk waits for a judge in either mode, and so does a request without a recommendation.
 
@@ -199,7 +207,7 @@ A log of an earlier run for an earlier candidate does not count and stays as his
 
 **The base may move.** A new commit on the base does not void an approval as long as the policy file is unchanged: the review and the checks were about the candidate's own content, which is the same.
 
-**What the check does not show.** It does not run the checks again, so it takes a recorded result as the log gives it. It does not verify who a judge was, because the identity is declared. Whoever can write to the branch can write a log, and a log that is consistent with the flow and the repository in every line passes. Protection against that comes from where the runtime runs and from signing, neither of which is built.
+**What the check does not show.** It does not run the checks again, so it takes a recorded result as the log gives it. It does not verify who a judge was. It refuses a declared answer where the policy requires a verified person, but it cannot tell whether an answer that says `verified` was verified: whoever can write a log can write that into it. The inbox and the milestones read the decisions about items from their logs without replaying them, so they do not check the requirement again. Whoever can write to the branch can write a log, and a log that is consistent with the flow and the repository in every line passes. Protection against that comes from where the runtime runs and from signing, neither of which is built.
 
 ## An agent as a worker
 

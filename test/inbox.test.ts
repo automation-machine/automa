@@ -719,7 +719,7 @@ test('INBOX-017: an answer is recorded with what the judge saw, needs a reason, 
   const answered = eventsIn(asked.file).at(-1);
   assert.equal(answered?.type, 'decision.answered');
   assert.equal(answered?.option, 'take-up');
-  assert.deepEqual(answered?.by, { kind: 'person', name: 'Ada' });
+  assert.deepEqual(answered?.by, { kind: 'person', name: 'Ada', recognized: { how: 'declared', from: 'by' } });
   assert.equal(answered?.reason, 'Twice is enough.');
   assert.equal((answered?.request as { question: string }).question.includes('> A year at once.'), true);
 

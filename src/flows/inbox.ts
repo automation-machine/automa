@@ -6,6 +6,7 @@
 // later try a judge agent against the answers people gave.
 import { assign, setup } from 'xstate';
 import { z } from 'zod';
+import { personRequired } from '../kernel/decision.ts';
 import type { DecisionRequest } from '../kernel/decision.ts';
 import { defineFlow, effects, ownFields } from '../kernel/flow.ts';
 import type { EventOf } from '../kernel/flow.ts';
@@ -20,6 +21,7 @@ export const POLICY_PATH = '.automa/policies/inbox.json';
 export const policy = z.strictObject({
   format: z.literal(1).describe('The version of this policy format.'),
   judges: z.array(z.enum(['person', 'agent'])).min(1).describe('Who may decide an item. A judge is always asked: the policy decides none itself.'),
+  person: z.enum(['declared', 'verified']).describe('How a person who decides has to be recognized. Left out, it is "declared". With "verified", `automa answer` cannot answer.').optional(),
 });
 
 const input = z.strictObject({
@@ -37,7 +39,7 @@ const events = {
 
 type Read = z.infer<typeof itemRead>;
 type Member = Read['members'][number];
-type Context = { input: z.infer<typeof input>; judges: z.infer<typeof policy>['judges']; read: Read | null };
+type Context = { input: z.infer<typeof input>; judges: z.infer<typeof policy>['judges']; person: z.infer<typeof policy>['person']; read: Read | null };
 
 const capital = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 
@@ -121,6 +123,7 @@ function request(context: Context): DecisionRequest {
     binding: { item: name },
     mode: 'ask',
     judges: context.judges,
+    ...personRequired(context.person),
   };
 }
 
@@ -135,7 +138,7 @@ const machine = setup({
   id: 'inbox',
   version: INBOX_VERSION,
   description: 'Lets a judge decide whether an item of the inbox becomes work.',
-  context: ({ input }) => ({ input, judges: [], read: null }),
+  context: ({ input }) => ({ input, judges: [], person: undefined, read: null }),
   initial: 'recording',
   states: {
     recording: {
@@ -146,7 +149,7 @@ const machine = setup({
         'policy.recorded': {
           target: 'reading',
           description: 'recorded',
-          actions: assign(({ event }) => (event.type === 'policy.recorded' ? { judges: event.policy.judges } : {})),
+          actions: assign(({ event }) => (event.type === 'policy.recorded' ? { judges: event.policy.judges, person: event.policy.person } : {})),
         },
       },
     },

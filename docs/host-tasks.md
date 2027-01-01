@@ -1,6 +1,6 @@
 # The five tasks of a host
 
-**Status: a design, and not built.** An Automa maintainer agreed to it on January 1, 2027. [DR-0033: A project chooses who does each of the five tasks of a host](decisions/DR-0033-github-is-the-first-host-that-carries-a-whole-flow.md) gives the choice and its reasons. [Order of the work](#order-of-the-work) says what is built first.
+**Status: a design, of which step 1 of [the order of the work](#order-of-the-work) is built.** An Automa maintainer agreed to it on January 1, 2027. [DR-0033: A project chooses who does each of the five tasks of a host](decisions/DR-0033-github-is-the-first-host-that-carries-a-whole-flow.md) gives the choice and its reasons. [Order of the work](#order-of-the-work) says what is built first.
 
 Automa runs today on the computer of the person who starts a run, and everything around a flow happens there: an item is put in with a command, a decision is typed into a terminal, and the result is integrated into a local branch. A project that keeps its tickets in Jira, its repository at GitLab and its builds at CircleCI cannot use that, and neither can a company that wants the work to run while nobody's computer is on.
 
@@ -29,7 +29,7 @@ flowchart TB
 | Task | What it is | On the user's computer today |
 |---|---|---|
 | proposals | Somebody says what they want changed | `automa start intake` writes an item into a log |
-| decisions | A maintainer answers a question of a run, and it is known who answered | `automa answer` records the answer with a name that is declared and not verified |
+| decisions | A maintainer answers a question of a run, and it is known who answered | `automa answer` records the answer with a name that is declared and not verified, and says where the name came from |
 | work | The runtime and the workers take the steps of a run | In the process that ran the command. The log is a file in the working tree |
 | shown | A person sees what is asked, what was made and how it ended | The question is printed in the terminal. One adapter can publish an approval |
 | enforced | Nothing is integrated that no run accepted | `automa check` is a command that somebody has to run |
@@ -50,7 +50,7 @@ The same flow, the same policy and the same events give the same next step, whoe
 | Task | What a provider needs that Automa does not have |
 |---|---|
 | proposals | A reference on an item to where it came from, and a place for the diff of a proposal, which is not designed yet. A pack calls the intake flow for each ticket |
-| decisions | An answer has to say how the person was recognized, and the policy has to be able to require it |
+| decisions | A way to verify a person and look up their right. The answer already says how the person was recognized, and the policy can require that it was verified |
 | work | A place to keep the log between two steps, and an environment for the checks without the keys of the runtime |
 | shown | Publishing of a question, a candidate and an outcome, with the key the approval has today |
 | enforced | Nothing new. A provider runs `automa check` as a job that is required |
@@ -128,7 +128,7 @@ A project that uses three providers needs a small program that puts three packs 
 
 Each line is a change of its own through [the change flow](change-flow.md), and each is useful on the user's computer too.
 
-1. An answer records how the person was recognized, and a policy can require that it was verified.
+1. **Built.** An answer records how the person was recognized, and a policy can require that it was verified. Nothing verifies a person yet.
 2. A check gets an environment of its own, and the policy names what it may see.
 3. The log records the model the harness says it used.
 4. An item has a reference to where it came from.

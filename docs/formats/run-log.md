@@ -82,9 +82,20 @@ The runtime records `decision.answered` when a judge, or the policy, answers a d
 |---|---|
 | `request` | The decision request that was answered, in full. [How the kernel runs a flow](../kernel.md#a-control-point) describes its fields |
 | `option` | The id of the option that was chosen |
-| `by` | Who answered: a `kind`, which is `person`, `agent` or `policy`, and a `name`. The identity is declared, not verified |
+| `by` | Who answered: a `kind`, which is `person`, `agent` or `policy`, a `name`, and for a person `recognized` |
 | `through` | How the answer arrived, such as a command or a policy |
 | `reason` | Why the option was chosen |
+
+`by.recognized` says how a person was recognized. An agent and a policy do not have it. A person's answer without it counts as declared.
+
+| `how` | Other fields of `recognized` |
+|---|---|
+| `declared` | `from`: where the name came from, which is `git`, `by` (given with `--by`) or `nowhere` (the name is then `unknown`) |
+| `verified` | `verifier`: who verified the person. `right`: the right they had there. `where`: where the answer is |
+
+A request whose policy requires a verified person has `person` set to `verified`, and a declared answer to it makes the log invalid ([a control point](../kernel.md#a-control-point)). A reader cannot tell whether a `verified` answer was verified.
+
+Both fields were added on January 1, 2027 within format 2: they are left out where they are not used, and an earlier runtime refuses an event that has one.
 
 ## Other events
 

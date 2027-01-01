@@ -19,6 +19,14 @@
         ]
       },
       "description": "Who may decide a place. A judge is always asked: the policy decides none itself."
+    },
+    "person": {
+      "type": "string",
+      "enum": [
+        "declared",
+        "verified"
+      ],
+      "description": "How a person who decides has to be recognized. Left out, it is \"declared\". With \"verified\", `automa answer` cannot answer."
     }
   },
   "required": [

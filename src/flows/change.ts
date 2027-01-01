@@ -9,6 +9,7 @@ import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { assign, setup } from 'xstate';
 import { z } from 'zod';
+import { personRequired } from '../kernel/decision.ts';
 import type { DecisionRequest } from '../kernel/decision.ts';
 import { defineFlow, effects, ownFields } from '../kernel/flow.ts';
 import type { EventOf, Task, WorkerIdentity } from '../kernel/flow.ts';
@@ -35,6 +36,8 @@ export const POLICY_PATH = '.automa/policies/change.json';
 const controlPoint = z.strictObject({
   mode: z.enum(['ask', 'auto']).describe('"ask" waits for a judge. "auto" takes the recommendation when no risk is listed, and asks otherwise.'),
   judges: z.array(z.enum(['person', 'agent'])).describe('Who may answer when a judge is asked.'),
+  // No default: the integration check compares the recorded policy with the file as it is.
+  person: z.enum(['declared', 'verified']).describe('How a person who answers has to be recognized. Left out, it is "declared". With "verified", `automa answer` cannot answer.').optional(),
 });
 
 /** The kinds of review the flow has, each with the event its result becomes and what it is called. */
@@ -661,6 +664,7 @@ function planRequest(context: Context): DecisionRequest {
     binding: { plan: hashOf(plan), base: context.base },
     mode: context.policy.planApproval.mode,
     judges: judgesOf(context.policy.planApproval.judges, reserved),
+    ...personRequired(context.policy.planApproval.person),
   };
 }
 
@@ -781,6 +785,7 @@ function acceptanceRequest(context: Context): DecisionRequest {
     binding: { content: verified?.content ?? '', policyVersion: context.policyVersion, plan: hashOf(context.plan) },
     mode: context.policy.acceptance.mode,
     judges: judgesOf(context.policy.acceptance.judges, reserved),
+    ...personRequired(context.policy.acceptance.person),
   };
 }
 
