@@ -22,7 +22,7 @@ Given a base whose commit has no policy of the place flow, or one that names no 
 
 ### MILESTONE-005: A place that cannot be given is not put to a judge
 
-Given a proposed place, when no log holds the item, its group is not taken up, the base has no milestone of that name, the item to stand before is not in that milestone or belongs to the same group, the item is to be taken out and is in no milestone, or another run that can still be answered waits to decide a place for the group, then the run ends as stopped and says which of these is the case, and no judge is asked.
+Given a proposed place, when no log holds the item, its group is not taken up, the base has no milestone of that name, the item to stand before is not in that milestone or belongs to the same group, the item is to be taken out and is in no milestone, or another run that can still be answered or taken up waits to decide a place for the group or has still to publish its question about it, then the run ends as stopped and says which of these is the case, and no judge is asked.
 
 ### MILESTONE-006: The order within a milestone follows from the recorded answers, and the latest counts
 
