@@ -4,7 +4,7 @@
 
 Automa runs today on the computer of the person who starts a run, and everything around a flow happens there: an item is put in with a command, a decision is typed into a terminal, and the result is integrated into a local branch. A project that keeps its tickets in Jira, its repository at GitLab and its builds at CircleCI cannot use that, and neither can a company that wants the work to run while nobody's computer is on.
 
-This design names the five things that happen around a flow and says how each can be done by somebody else. The user's computer keeps doing all five, with any Git, and a project hands a task to a provider when it wants to. Three of the five need nothing new in Automa.
+This design names the five things that happen around a flow and says how each can be done by somebody else. The user's computer keeps doing all five, with any Git, and a project hands a task to a provider when it wants to. Two of the five, proposals and enforcement, need almost nothing new in Automa.
 
 ## The tasks
 
@@ -49,7 +49,7 @@ The same flow, the same policy and the same events give the same next step, whoe
 
 | Task | What a provider needs that Automa does not have |
 |---|---|
-| proposals | Nothing new. A pack calls the intake flow for each ticket. An item gets a reference to where it came from |
+| proposals | Only a reference on an item to where it came from. A pack calls the intake flow for each ticket |
 | decisions | An answer has to say how the person was recognized, and the policy has to be able to require it |
 | work | A place to keep the log between two steps, and an environment for the checks without the keys of the runtime |
 | shown | Publishing of a question, a candidate and an outcome, with the key the approval has today |
@@ -59,7 +59,7 @@ The same flow, the same policy and the same events give the same next step, whoe
 
 **A pack puts each proposal into the log, through the intake flow.** The runtime does not read a ticket system while it works. The logs stay the one record of what came in ([DR-0031: Everything that waits for a decision is in one inbox](decisions/DR-0031-everything-that-waits-for-a-decision-is-in-one-inbox.md)), and the inbox can be listed and a run replayed when the ticket system cannot be reached.
 
-The intake flow already takes an item from "a person or a program", with a kind, a text and who put it in. An item gets one more field: a reference to where it came from, such as the address of an issue. The runtime hands the text to a worker as material and never as a task ([DR-0034: Only a run changes the code, and everyone else proposes or decides](decisions/DR-0034-only-a-run-changes-the-code.md)).
+The intake flow already takes an item from "a person or a program", with a kind, a text and who put it in. An item gets one more field: a reference to where it came from, such as the address of an issue. A proposal can come with a diff, such as a pull request from outside or a maintainer's own correction. Because the runtime does not read a provider while it works, a reference is not enough for a worker to read the diff, so the diff has to be kept with the item. How it is kept is [open](#open). The runtime hands the text and the diff to a worker as material and never as a task ([DR-0034: Only a run changes the code, and everyone else proposes or decides](decisions/DR-0034-only-a-run-changes-the-code.md)).
 
 The one who proposed gets an answer where the proposal came in: taken up, dropped or put off, with the reason. That is a publication, and [A candidate is shown](#a-candidate-is-shown) covers it.
 
@@ -131,8 +131,8 @@ Each line is a change of its own through [the change flow](change-flow.md), and 
 1. An answer records how the person was recognized, and a policy can require that it was verified.
 2. A check gets an environment of its own, and the policy names what it may see.
 3. The log records the model the harness says it used.
-4. The host publishes a question, a candidate, an outcome and the answer to a proposal.
-5. An item has a reference to where it came from.
+4. An item has a reference to where it came from.
+5. The host publishes a question, a candidate, an outcome and the answer to a proposal.
 6. A code owners file, when a project has one, says who may decide on a change.
 7. Automa can be used as a library, with an interface for where a log is kept.
 
@@ -140,6 +140,7 @@ The pack for GitHub follows in a repository of its own, under the milestone `git
 
 ## Open
 
+- Where the diff of a proposal is kept, so that a worker can read it without the provider.
 - An answer that is verified by a signature, for a team with Git and no provider.
 - A worker that runs commands on a computer that is thrown away.
 - How the packs of several providers are put together.

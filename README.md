@@ -35,6 +35,7 @@ npm run check
 | [The harness adapters](docs/adapters.md) | How an agent in Claude Code or OpenCode takes a worker role, and what the runtime does around it |
 | [The integration check](docs/integration-check.md) | The command a project runs before a candidate is integrated, with an example for GitHub Actions |
 | [The change flow](docs/change-flow.md) | The next flow, from a request to an integrated change: the design and how far it is |
+| [The five tasks of a host](docs/host-tasks.md) | The design for what happens around a flow, on the user's computer and with a provider such as GitHub: not built |
 | [The kernel and its first trial](docs/kernel-trial.md) | The plan for the first code and what its trial showed |
 | [Decisions](docs/decisions/README.md) | The choices behind the design, each with its reasons |
 | [Glossary](docs/glossary.md) | The words Automa uses, each defined once |
