@@ -3,7 +3,7 @@ status: proposed
 ---
 # DR-0034: Only a run changes the code, and everyone else proposes or decides
 
-Proposed on January 1, 2027, from a conversation with the owner ("det er kun software fabrikken som nogensinde rører koden"). It stays `proposed` until the trial of [DR-0033: GitHub is the first host that carries a whole flow](DR-0033-github-is-the-first-host-that-carries-a-whole-flow.md) has shown that it holds.
+Proposed on January 1, 2027, from a conversation with the owner ("det er kun software fabrikken som nogensinde rører koden"). It stays `proposed` until the trial of [DR-0033: A project chooses who does each of the five tasks of a host](DR-0033-github-is-the-first-host-that-carries-a-whole-flow.md) has shown that it holds.
 
 ## Context
 

@@ -52,5 +52,5 @@ Records DR-0001 to DR-0006 were agreed when this repository was started. Records
 | [DR-0030: The tests of a changed criterion are followed](DR-0030-the-tests-of-a-changed-criterion-are-followed.md) | accepted |
 | [DR-0031: Everything that waits for a decision is in one inbox](DR-0031-everything-that-waits-for-a-decision-is-in-one-inbox.md) | accepted |
 | [DR-0032: A judge decides the order of the work and the runtime computes what comes next](DR-0032-a-judge-decides-the-order-of-the-work.md) | accepted |
-| [DR-0033: GitHub is the first host that carries a whole flow](DR-0033-github-is-the-first-host-that-carries-a-whole-flow.md) | proposed |
+| [DR-0033: A project chooses who does each of the five tasks of a host](DR-0033-github-is-the-first-host-that-carries-a-whole-flow.md) | proposed |
 | [DR-0034: Only a run changes the code, and everyone else proposes or decides](DR-0034-only-a-run-changes-the-code.md) | proposed |

@@ -1,6 +1,6 @@
 # Milestones
 
-The steps on the way to Automa's goals, in the order they are to be reached. The owner stated them on December 31, 2026, and added `github-host` on January 1, 2027. The order is a plan and no promise: it is changed when the work teaches something. The first two are reached in what they name, and stand here so that what follows has something to come after.
+The steps on the way to Automa's goals, in the order they are to be reached. The owner stated them on December 31, 2026, and added `host-tasks` and `github-host` on January 1, 2027. The order is a plan and no promise: it is changed when the work teaches something. The first two are reached in what they name, and stand here so that what follows has something to come after.
 
 ## evidence-core: Evidence decides a change
 
@@ -14,9 +14,15 @@ Everything that waits for a decision is in one inbox, a judge takes it up, drops
 
 Goal: [Product knowledge outlives the tools](goals/knowledge-outlives-the-tool.md)
 
+## host-tasks: Each of the five tasks can be done by someone else
+
+Where proposals come in, where a decision is given, where the work is run, where a candidate is shown and where integration is enforced are five interfaces. The user's computer does all five with any Git, and a project can hand each one to a provider.
+
+Goal: [Product knowledge outlives the tools](goals/knowledge-outlives-the-tool.md)
+
 ## github-host: A project on GitHub is run by Automa
 
-A proposal comes in as an issue or a pull request, a maintainer decides, the runtime makes the change on a runner and integrates it, and nothing reaches `main` another way.
+A pack in a repository of its own does the five tasks with GitHub, for open source projects and projects of one person.
 
 Goal: [No required step of a flow is skipped](goals/no-required-step-is-skipped.md)
 
