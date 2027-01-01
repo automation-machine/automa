@@ -59,7 +59,15 @@ The result of a task, and a failed task, carry `worker`: who performed it. The r
 |---|---|
 | `name` | The name the configuration gives the worker |
 | `harness` | What runs it, such as `claude-code`, `opencode` or `simulated` |
-| `model` | The model it uses, or `null` when it has none or the harness chooses |
+| `model` | The model the configuration names for it, or `null` when it names none |
+
+## The models a harness reported
+
+The result of a task, and a failed task, carry `reportedModels` beside `worker`: the names of the models the harness reported for that task, as it wrote them, or `null` when the runtime received no report. `worker.model` stays what the configuration names, so a line shows what was asked for and what was reported. The runtime sets the field; a flow cannot define it and a worker cannot state it.
+
+It is a list because one session can use more than one model, such as a small one for side work, and the log does not guess which of them did the work. It is `null` when the harness reports no model, when the task was stopped or ran out of time before a report, and when the worker has no harness. The names are not verified, and [the harness adapters](../adapters.md#the-models-a-harness-reports) says what each harness reports and what a name can show.
+
+Added on January 1, 2027 within format 2. A line without the field stays valid and is replayed as before. It means that nothing was recorded, which is not the same as `null`. An earlier runtime refuses an event with the field, so no reader misreads it.
 
 ## What a task used
 

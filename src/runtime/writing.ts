@@ -14,8 +14,7 @@ import { chmodSync, closeSync, constants, existsSync, fchmodSync, fstatSync, fsy
 import type { Stats } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join } from 'node:path';
-import type { Usage } from '../kernel/flow.ts';
-import type { Worker, WorkerTask } from '../kernel/runner.ts';
+import type { Worker, WorkerContext, WorkerTask } from '../kernel/runner.ts';
 import { execFileSync } from 'node:child_process';
 import { exportCommit, git, resolveCommit } from './git.ts';
 import { matchesPath, RUNS_DIRECTORY } from './runs.ts';
@@ -34,7 +33,7 @@ export const WORK_BRANCHES = 'automa/';
  * without the list `remove`, which the runtime has carried out.
  */
 export function writesChange(repository: string, harness: Harness): Worker {
-  const worker = async (task: WorkerTask, { signal, report }: { signal: AbortSignal; report?: (usage: Usage) => void }): Promise<unknown> => {
+  const worker = async (task: WorkerTask, { signal, report, reportModels }: WorkerContext): Promise<unknown> => {
     const { from, branch, title } = task.inputs;
     const kept = task.inputs.protected ?? [];
     if (typeof from !== 'string' || typeof branch !== 'string' || typeof title !== 'string' || title.trim() === '') {
@@ -73,7 +72,7 @@ export function writesChange(repository: string, harness: Harness): Worker {
       rules.push(...earlier.lines);
       // The runtime states the commit and the files itself, so the worker is not asked for them.
       const asked = { ...task, form: answerForm(task.form) };
-      const answer = await harness.run({ prompt: promptFor(asked, rules), form: asked.form, directory, root, write: true, signal, report });
+      const answer = await harness.run({ prompt: promptFor(asked, rules), form: asked.form, directory, root, write: true, signal, report, reportModels });
       if (signal.aborted) throw new Error('The worker was stopped before it was done');
       if (typeof answer !== 'object' || answer === null || Array.isArray(answer)) throw new Error('The answer is not an object');
       earlier.check(answer);

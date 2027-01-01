@@ -1,18 +1,18 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import { assign, setup } from 'xstate';
 import { z } from 'zod';
-import { defineFlow, effects, eventSchemas } from '../src/kernel/flow.ts';
+import { defineFlow, effects, eventSchemas, ownFields } from '../src/kernel/flow.ts';
 import type { Task } from '../src/kernel/flow.ts';
 import { openLog, readLog } from '../src/kernel/log.ts';
 import { replay } from '../src/kernel/replay.ts';
 import { EventRefused, resumeRun, startRun } from '../src/kernel/run.ts';
 import { RunnerError, runSteps } from '../src/kernel/runner.ts';
-import type { WorkerTask } from '../src/kernel/runner.ts';
+import type { Worker, WorkerTask } from '../src/kernel/runner.ts';
 import { scripted } from '../src/kernel/simulated.ts';
 
 type Input = { candidate: string; attempts: number };
@@ -98,7 +98,7 @@ test('the runner hands the task to the worker and records a valid result', async
   assert.equal(status, 'waiting');
   assert.equal(run.snapshot().value, 'deciding');
   assert.deepEqual(typesIn(file), ['run.started', 'review.returned']);
-  assert.deepEqual(readLog(file).entries[1]?.event, { ...review, type: 'review.returned', worker: simulated });
+  assert.deepEqual(readLog(file).entries[1]?.event, { ...review, type: 'review.returned', worker: simulated, reportedModels: null });
 });
 
 test('a task states its objective, inputs, permissions and the form of its result', async () => {
@@ -131,6 +131,7 @@ test('a worker that returns "done" takes the run nowhere', async () => {
   assert.deepEqual(readLog(file).entries[1]?.event, {
     type: 'task.failed',
     worker: simulated,
+    reportedModels: null,
     role: 'reviewer',
     reason: 'invalid-result',
     issues: ['the result is not an object'],
@@ -165,6 +166,7 @@ test('a worker that fails is recorded and asked again', async () => {
   assert.deepEqual(readLog(file).entries[1]?.event, {
     type: 'task.failed',
     worker: simulated,
+    reportedModels: null,
     role: 'reviewer',
     reason: 'worker-failed',
     issues: ['The model did not answer'],
@@ -195,6 +197,7 @@ test('a result that names another input than the task gave is rejected', async (
   assert.deepEqual(readLog(file).entries[1]?.event, {
     type: 'task.failed',
     worker: simulated,
+    reportedModels: null,
     role: 'reviewer',
     reason: 'other-input',
     issues: ['candidate: the result names "def456", and the task was for "abc123"'],
@@ -208,7 +211,7 @@ test('a result that does not name its input gets it from the runtime', async () 
   await runSteps(run, { workers: { reviewer: scripted({ findings: review.findings }) } });
 
   assert.equal(run.snapshot().value, 'deciding');
-  assert.deepEqual(readLog(file).entries[1]?.event, { ...review, type: 'review.returned', worker: simulated });
+  assert.deepEqual(readLog(file).entries[1]?.event, { ...review, type: 'review.returned', worker: simulated, reportedModels: null });
 });
 
 test('a flow whose event has no place for what the task binds it to is a fault, and nothing is recorded', async () => {
@@ -380,4 +383,43 @@ test('a worker cannot state what its task used: only what the harness reported t
   const failed = readLog(file).entries.at(-1)?.event;
   assert.equal(failed?.type, 'task.failed');
   assert.deepEqual(failed?.issues, ['usage: a worker cannot state this field']);
+});
+
+test('LOG-010: a worker whose answer states the reported models has failed with a result that is not valid, and the models it stated are not recorded', async () => {
+  // A worker that states them without a harness that reported any.
+  const plain = newLog();
+  const stating = scripted({ ...review, reportedModels: ['claimed-model'] });
+  await runSteps(startRun(flow, plain.log, { ...input, attempts: 1 }), { workers: { reviewer: stating } });
+
+  // A worker whose harness reported another name than the answer states.
+  const reporting = newLog();
+  const claiming: Worker = (_task, context) => {
+    context.reportModels?.(['served-model']);
+    return { ...review, reportedModels: ['claimed-model'] };
+  };
+  await runSteps(startRun(flow, reporting.log, { ...input, attempts: 1 }), { workers: { reviewer: claiming } });
+
+  for (const [file, recorded] of [[plain.file, null], [reporting.file, ['served-model']]] as const) {
+    const failed = readLog(file).entries.at(-1)?.event;
+    assert.equal(failed?.type, 'task.failed');
+    assert.equal(failed?.reason, 'invalid-result');
+    assert.deepEqual(failed?.issues, ['reportedModels: a worker cannot state this field']);
+    assert.deepEqual(failed?.reportedModels, recorded);
+    assert.equal(readFileSync(file, 'utf8').includes('claimed-model'), false);
+  }
+});
+
+test('LOG-009: a report without a name is recorded as no report, and a flow cannot define the field of the models', async () => {
+  const { file, log } = newLog();
+  const nameless: Worker = (_task, context) => {
+    context.reportModels?.(['']);
+    return review;
+  };
+  const run = startRun(flow, log, input);
+
+  await runSteps(run, { workers: { reviewer: nameless } });
+
+  assert.equal(readLog(file).entries[1]?.event.reportedModels, null);
+  assert.throws(() => run.record({ type: 'judge.approved', reportedModels: null }), /reportedModels: only the result of a task has this field|reportedModels: an event of a flow cannot define this field/);
+  assert.deepEqual(ownFields({ type: 'review.returned', worker: simulated, reportedModels: ['some-model'], candidate: 'abc123' }), { candidate: 'abc123' });
 });

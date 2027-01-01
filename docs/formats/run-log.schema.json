@@ -36,6 +36,9 @@
         },
         "usage": {
           "$ref": "#/$defs/usage"
+        },
+        "reportedModels": {
+          "$ref": "#/$defs/reportedModels"
         }
       }
     }
@@ -202,6 +205,9 @@
         },
         "usage": {
           "$ref": "#/$defs/usage"
+        },
+        "reportedModels": {
+          "$ref": "#/$defs/reportedModels"
         },
         "role": {
           "description": "The role the task was for.",
@@ -531,6 +537,15 @@
           "type": ["number", "null"],
           "minimum": 0
         }
+      }
+    },
+    "reportedModels": {
+      "description": "The names of the models the harness reported for a task, as it wrote them, or null when none was reported. The runtime records it; it is not verified.",
+      "type": ["array", "null"],
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "minLength": 1
       }
     },
     "worker": {

@@ -135,6 +135,25 @@ test('what a task used is valid by the schema and by the code, and only on the r
   assert.deepEqual(checkEvent(flow, { type: 'task.failed', usage, role: 'reviewer', reason: 'worker-failed', issues: [] }), { ok: false, issues: ['usage: only the result of a task has this field'] });
 });
 
+test('LOG-008: the reported models, or that none was reported, are valid by the schema and by the code, and a log without the field stays valid', () => {
+  const worker = { name: 'reviewer-1', harness: 'claude-code', model: null };
+  const returned = (fields: Record<string, unknown>) => ({ ...next, event: { ...next.event, worker, ...fields } });
+
+  for (const line of [returned({ reportedModels: ['one-model', 'another[1m]'] }), returned({ reportedModels: null }), returned({})]) {
+    assert.equal(valid(line), true, JSON.stringify(valid.errors));
+    assert.deepEqual(checkEvent(flow, line.event), { ok: true, event: line.event });
+    assert.equal(rejectedByCode([start, line]), false);
+  }
+  for (const reportedModels of [[], [''], [1], 'one-model']) {
+    assert.equal(valid(returned({ reportedModels })), false, JSON.stringify(reportedModels));
+    assert.equal(checkEvent(flow, returned({ reportedModels }).event).ok, false, JSON.stringify(reportedModels));
+  }
+  assert.deepEqual(checkEvent(flow, { ...next.event, reportedModels: null }), { ok: false, issues: ['reportedModels: only the result of a task has this field'] });
+  const failed = { ...next, event: { type: 'task.failed', worker, reportedModels: ['one-model'], role: 'reviewer', reason: 'worker-failed', issues: [] } };
+  assert.equal(valid(failed), true, JSON.stringify(valid.errors));
+  assert.equal(rejectedByCode([start, failed]), false);
+});
+
 test('the example in the format document is a valid log', () => {
   const text = readFileSync(new URL('../docs/formats/run-log.md', import.meta.url), 'utf8');
   const example = /```json\n([\s\S]*?)```/.exec(text)?.[1] ?? '';

@@ -36,6 +36,9 @@ afterEach(() => {
   delete process.env.FAKE_HARNESS_RECORD;
 });
 
+/** The models the stand-in for Claude Code says a session used. */
+const USED = ['claude-sonnet-5-6-20261101', 'claude-haiku-5-5[1m]'];
+
 /** Passes when the file holds exactly the bytes that were committed. */
 const passingWhenBroken = { name: 'bytes', run: `node -e "process.exit(require('fs').readFileSync('value.txt','latin1') === 'broken' + String.fromCharCode(10) ? 0 : 1)"`, timeoutMs: 30_000 };
 
@@ -56,7 +59,8 @@ for (const [name, harness, identity] of [
     assert.equal(status, 'waiting');
     assert.equal(run.snapshot().value, 'deciding');
     const { usage, ...returned } = (eventsIn(file)[3] ?? {}) as Record<string, unknown>;
-    assert.deepEqual(returned, { type: 'review.returned', worker: identity, candidate, summary: 'Reviewed by the fake harness.', findings: [], suggestions: [] });
+    const reportedModels = name === 'Claude Code' ? USED : null;
+    assert.deepEqual(returned, { type: 'review.returned', worker: identity, reportedModels, candidate, summary: 'Reviewed by the fake harness.', findings: [], suggestions: [] });
     // What the harness says the task used is recorded with the result.
     assert.deepEqual(usage, name === 'Claude Code' ? { cost: 0.25, input: 1500, output: 300, cached: 20000 } : { cost: 0.003, input: 1000, output: 300, cached: 8000 });
     // Who did the work, and what it used, is in the log and not in what the judge is given.
@@ -96,6 +100,7 @@ for (const [name, harness, identity] of [
       assert.deepEqual(failed, {
         type: 'task.failed',
         worker: identity,
+        reportedModels: name === 'Claude Code' ? USED : null,
         role: 'reviewer',
         reason: 'worker-failed',
         issues: ['The worker changed files in a task that only let it read'],

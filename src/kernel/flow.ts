@@ -108,10 +108,17 @@ export type WorkerIdentity = {
  */
 export type Usage = { cost: number | null; input: number | null; output: number | null; cached: number | null };
 
+/**
+ * The names of the models the harness reported for a task, as it wrote them, or null when it reported none. The
+ * runtime records it with the result, apart from the model the configuration names, and it is not verified.
+ */
+export type ReportedModels = string[] | null;
+
 export type TaskFailed = {
   type: typeof TASK_FAILED;
   worker?: WorkerIdentity;
   usage?: Usage;
+  reportedModels?: ReportedModels;
   role: string;
   reason: 'invalid-result' | 'other-input' | 'worker-failed';
   issues: string[];
@@ -119,7 +126,7 @@ export type TaskFailed = {
 
 /** The events a statechart can receive, as types, from the definitions of a flow. */
 export type EventOf<Events extends Record<string, Schema>> =
-  | { [Type in keyof Events & string]: { type: Type; worker?: WorkerIdentity; usage?: Usage } & Output<Events[Type]> }[keyof Events & string]
+  | { [Type in keyof Events & string]: { type: Type; worker?: WorkerIdentity; usage?: Usage; reportedModels?: ReportedModels } & Output<Events[Type]> }[keyof Events & string]
   | TaskFailed
   | DecisionAnswered;
 
@@ -128,11 +135,13 @@ export type Output<Definition extends Schema> = NonNullable<Definition['~standar
 
 /**
  * The fields of an event that its flow defined: the event without its type and without what the runtime records
- * beside it, who performed the task and what the task used. A flow keeps a result with this, so nothing of the
- * runtime's own reaches a worker or a judge by way of the flow.
+ * beside it, who performed the task, what the task used and which models were reported. A flow keeps a result with
+ * this, so nothing of the runtime's own reaches a worker or a judge by way of the flow.
  */
-export function ownFields<Event extends { type: string; worker?: WorkerIdentity; usage?: Usage }>(event: Event): Omit<Event, 'type' | 'worker' | 'usage'> {
-  const { type: _, worker: __, usage: ___, ...fields } = event;
+export function ownFields<Event extends { type: string; worker?: WorkerIdentity; usage?: Usage; reportedModels?: ReportedModels }>(
+  event: Event,
+): Omit<Event, 'type' | 'worker' | 'usage' | 'reportedModels'> {
+  const { type: _, worker: __, usage: ___, reportedModels: ____, ...fields } = event;
   return fields;
 }
 
@@ -167,17 +176,22 @@ export function defineFlow(flow: Flow): Flow {
 
 /** Checks an event against its definition. A valid event is returned as it will be recorded. */
 export function checkEvent(flow: Flow, event: FlowEvent): Checked {
-  const { worker, usage, ...rest } = event;
-  // `usage` is the runtime's own field too, and only the result of a task has it.
+  const { worker, usage, reportedModels, ...rest } = event;
+  // `usage` and `reportedModels` are the runtime's own fields too, and only the result of a task has them.
   if (usage !== undefined && (worker === undefined || !isUsage(usage))) {
     return { ok: false, issues: [worker === undefined ? 'usage: only the result of a task has this field' : 'usage: expected the cost and the tokens, each a number that is not negative or null'] };
+  }
+  if (reportedModels !== undefined && (worker === undefined || !isReportedModels(reportedModels))) {
+    return { ok: false, issues: [worker === undefined ? 'reportedModels: only the result of a task has this field' : 'reportedModels: expected a list of names that is not empty, or null'] };
   }
   if (worker === undefined) return checkFields(flow, rest);
   // `worker` is the runtime's own field on the result of a task: who performed it.
   if (rest.type === RUN_STARTED || rest.type === DECISION_ANSWERED) return { ok: false, issues: [`worker: not a field of "${rest.type}"`] };
   if (!isWorker(worker)) return { ok: false, issues: ['worker: expected a name, a harness and a model'] };
   const checked = checkFields(flow, rest);
-  return checked.ok ? { ok: true, event: { ...checked.event, worker, ...(usage === undefined ? {} : { usage }) } } : checked;
+  if (!checked.ok) return checked;
+  // A log of an earlier Automa has no `reportedModels`, and it is not given one.
+  return { ok: true, event: { ...checked.event, worker, ...(usage === undefined ? {} : { usage }), ...(reportedModels === undefined ? {} : { reportedModels }) } };
 }
 
 function checkFields(flow: Flow, event: FlowEvent): Checked {
@@ -187,6 +201,7 @@ function checkFields(flow: Flow, event: FlowEvent): Checked {
   if (type === DECISION_ANSWERED) return checkAnswered(fields);
   if (Object.hasOwn(fields, 'worker')) return { ok: false, issues: ['worker: an event of a flow cannot define this field'] };
   if (Object.hasOwn(fields, 'usage')) return { ok: false, issues: ['usage: an event of a flow cannot define this field'] };
+  if (Object.hasOwn(fields, 'reportedModels')) return { ok: false, issues: ['reportedModels: an event of a flow cannot define this field'] };
 
   const schema = Object.hasOwn(flow.events, type) ? flow.events[type] : undefined;
   if (schema === undefined) return { ok: false, issues: [`the flow defines no event "${type}"`] };
@@ -273,6 +288,10 @@ function isWorker(value: unknown): value is WorkerIdentity {
 function isUsage(value: unknown): value is Usage {
   if (!isRecord(value) || Object.keys(value).length !== 4) return false;
   return ['cost', 'input', 'output', 'cached'].every((name) => value[name] === null || (typeof value[name] === 'number' && Number.isFinite(value[name]) && (value[name] as number) >= 0));
+}
+
+function isReportedModels(value: unknown): value is ReportedModels {
+  return value === null || (isTextList(value) && value.length > 0 && value.every((name) => name !== ''));
 }
 
 function describeIssue(issue: Issue): string {

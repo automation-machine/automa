@@ -1005,6 +1005,22 @@ test('CHANGE-022: when one worker implements and reviews, the request says so an
   assert.equal(scene.repository.git('rev-parse', 'main'), scene.base);
 });
 
+test('CHANGE-022: one configured worker reviews its own work whatever models its harness reported for the two tasks', async () => {
+  const scene = changeScene({ oneWorker: true, models: { implementer: ['served-to-implement'], reviewer: ['served-to-review', 'served-on-the-side'] } });
+  await approved(scene);
+
+  assert.equal(await scene.steps({ implementer: [goodWork], reviewer: [fine] }), 'waiting');
+
+  const events = eventsIn(scene.file);
+  assert.deepEqual(events.find((event) => event.type === 'work.returned')?.reportedModels, ['served-to-implement']);
+  assert.deepEqual(events.find((event) => event.type === 'plan-review.returned')?.reportedModels, ['served-to-review', 'served-on-the-side']);
+  const request = pendingDecision(scene.run);
+  assert.deepEqual(request?.risks, ['The plan review was made by the same worker as the implementer, so it is no second pair of eyes.']);
+  assert.equal(JSON.stringify(request).includes('served-'), false);
+  assert.equal(JSON.stringify(scene.tasks.map((task) => task.inputs)).includes('served-'), false);
+  assert.equal(scene.repository.git('rev-parse', 'main'), scene.base);
+});
+
 test('CHANGE-019: a change that altered the policy, accepted by a person, passes the check against the base it was integrated into', async () => {
   const scene = changeScene();
   await scene.steps({ planner: [plan({ setup: true })] });

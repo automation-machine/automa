@@ -97,8 +97,9 @@ export type Workers = { planner?: unknown[]; implementer?: Edit[]; reviewer?: Re
 /**
  * `oneWorker` names the reviewing roles that the implementer's worker also takes; `true` is the role `reviewer`.
  * `reviewing` is a harness that makes every review as a real worker does, in place of the scripted turns.
+ * `models` names what the harnesses of the implementer and the reviewer report; without it they report none.
  */
-export function changeScene(options: { policy?: Record<string, unknown>; bare?: boolean; request?: string; oneWorker?: boolean | string[]; reviewing?: Harness; files?: Record<string, string> } = {}) {
+export function changeScene(options: { policy?: Record<string, unknown>; bare?: boolean; request?: string; oneWorker?: boolean | string[]; reviewing?: Harness; files?: Record<string, string>; models?: { implementer: string[]; reviewer: string[] } } = {}) {
   const repository: Repository = newRepository(null);
   repository.write('.automa/policies/change.json', JSON.stringify({ ...changePolicy, ...options.policy }, null, 2));
   repository.write('.gitignore', '.automa/runs/\n');
@@ -141,10 +142,12 @@ export function changeScene(options: { policy?: Record<string, unknown>; bare?: 
     },
     implementer: (task, context) => {
       current = task;
+      if (options.models !== undefined) context.reportModels?.(options.models.implementer);
       return writes(task, context);
     },
     reviewer: (task, context) => {
       context.report?.({ cost: 0.25, input: 900, output: 100, cached: 5000 });
+      if (options.models !== undefined) context.reportModels?.(options.models.reviewer);
       return next<Review>('reviewer', task)(task);
     },
     'code-reviewer': (task) => next<Review>('code-reviewer', task)(task),

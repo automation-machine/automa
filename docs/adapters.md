@@ -14,7 +14,7 @@ flowchart TB
   C -- "a file was changed, added or removed" --> F["Runtime: records task.failed"]
   C -- "unchanged" --> V["Runtime: validates the answer against the event the task named"]
   V -- "not valid" --> F
-  V -- "valid" --> R["Runtime: records the result with the worker's name, harness and model"]
+  V -- "valid" --> R["Runtime: records the result with the worker's name, harness and model, and the models the harness reported"]
   classDef runtime fill:#bfdbfe,color:#000
   classDef worker fill:#fde68a,color:#000
   class T,P,C,F,V,R runtime
@@ -37,7 +37,18 @@ The same two adapters take a task with the permissions `read` and `write`. The s
 - **The directory.** The agent reads a copy of the committed candidate, and in a review the files with [the output of the checks](#the-output-of-the-checks). It has neither the working tree nor the repository.
 - **The comparison afterwards.** A worker that changed anything in a task that only let it read has failed ([DR-0018: The runtime verifies that a worker only read](decisions/DR-0018-the-runtime-verifies-that-a-worker-only-read.md)).
 - **The time limit.** The policy says how long a review may take. Time the computer spends on standby does not count. When the time is up, the runtime stops the harness and records a failed task.
-- **The record.** The log names the worker with its harness and model on the result of every task. The decision request a judge is given does not.
+- **The record.** The log names the worker with its harness and model on the result of every task, and beside them [the models the harness reported](#the-models-a-harness-reports). The decision request a judge is given holds none of it.
+
+## The models a harness reports
+
+A vendor can change the model behind a name. The log therefore holds, beside the model the file of the workers names, the names the harness reported for each task, in [`reportedModels`](formats/run-log.md#the-models-a-harness-reported). An adapter records only what its harness says. It never copies the model it asked for, which would look like a report.
+
+| Harness | What is recorded |
+|---|---|
+| Claude Code | The keys of `modelUsage` in the JSON result, one for each model the session used, also when no model is configured and when the session ends with an error |
+| OpenCode | `null`. The events the adapter reads name no model, as far as is known |
+
+**What is not verified.** Both forms of output are known from what is known of the programs and from the stand-in in the tests. No recorded output of a real harness is in the repository, and no model was called to find out. It is also not known whether a key of `modelUsage` is the model the vendor's service answered with, or the name Claude Code resolved and asked for. In the second case the log shows which model an alias or Claude Code's own choice led to, but not a silent change behind a full name.
 
 ## Claude Code
 
@@ -50,7 +61,7 @@ The same two adapters take a task with the permissions `read` and `write`. The s
 | `--setting-sources ""` and `--strict-mcp-config` | Neither the user's nor the candidate's own configuration is loaded |
 | `--no-session-persistence` | The session is not kept |
 | `--json-schema` | The answer comes back as data in the form the task asks for |
-| `--model`, when one is configured | Otherwise Claude Code chooses, and the log records no model |
+| `--model`, when one is configured | Otherwise Claude Code chooses, and the log names no configured model. What the session then used is among [the reported models](#the-models-a-harness-reports) |
 | `--effort`, when one is configured | How much the model reasons, such as `medium`. Otherwise Claude Code chooses. The log records it after the model, as in `claude-opus-5-6#medium`, and not at all when no model is configured. The same model at another effort is the same worker when the change flow asks whether a reviewer reviewed its own work |
 
 ## OpenCode

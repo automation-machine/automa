@@ -22,7 +22,7 @@ export function claudeCode(options: ClaudeCodeOptions = {}): Harness {
     // The effort is recorded with the model, as OpenCode has it in the name of the model, so two reviews can be told
     // apart. Without a model Claude Code chooses, and the log says that no model is known.
     identity: { name: options.name ?? 'claude-code', harness: 'claude-code', model: options.model === undefined ? null : options.effort === undefined ? options.model : `${options.model}#${options.effort}` },
-    async run({ prompt, form, directory, write, signal, report }) {
+    async run({ prompt, form, directory, write, signal, report, reportModels }) {
       const args = [
         '--print',
         '--output-format', 'json',
@@ -48,6 +48,9 @@ export function claudeCode(options: ClaudeCodeOptions = {}): Harness {
       }
       const usage = usageOf(output);
       if (Object.values(usage).some((value) => value !== null)) report?.(usage);
+      // One key for each model the session used. The model that was asked for is never given as one of them.
+      const models = modelsOf(output);
+      if (models.length > 0) reportModels?.(models);
       if (code !== 0 || output.is_error === true || output.subtype !== 'success') {
         throw new Error(`Claude Code did not finish the task (${String(output.subtype ?? `exit code ${code}`)}). ${tail(String(output.result ?? stderr))}`);
       }
@@ -68,6 +71,12 @@ function usageOf(output: Record<string, unknown>): Usage {
     output: number(tokens.output_tokens),
     cached: number(tokens.cache_read_input_tokens),
   };
+}
+
+/** The names of the models Claude Code says the session used. */
+function modelsOf(output: Record<string, unknown>): string[] {
+  const used = output.modelUsage;
+  return typeof used === 'object' && used !== null && !Array.isArray(used) ? Object.keys(used) : [];
 }
 
 /** Claude Code refuses a schema that names its dialect, so the name is left out. */

@@ -35,13 +35,15 @@ const review = {
   findings: [],
   suggestions: behavior === 'repeats-unknown' ? [{ title: 'Again', text: 'The same as before.', repeats: ['abcdef12:3.1'] }] : [],
 };
+// The models Claude Code says a session used, one key for each. A session that answers in text names none.
+const modelUsage = { 'claude-sonnet-5-6-20261101': { outputTokens: 280 }, 'claude-haiku-5-5[1m]': { outputTokens: 20 } };
 if (kind === 'claude') {
   if (behavior === 'refuses') {
-    console.log(JSON.stringify({ type: 'result', subtype: 'error_max_turns', is_error: true, result: 'Ran out of turns' }));
+    console.log(JSON.stringify({ type: 'result', subtype: 'error_max_turns', is_error: true, result: 'Ran out of turns', modelUsage }));
   } else if (behavior === 'text') {
     console.log(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: `Here it is:\n${JSON.stringify(review)}` }));
   } else {
-    console.log(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: '', structured_output: review, total_cost_usd: 0.25, usage: { input_tokens: 1000, cache_creation_input_tokens: 500, cache_read_input_tokens: 20000, output_tokens: 300 } }));
+    console.log(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: '', structured_output: review, total_cost_usd: 0.25, usage: { input_tokens: 1000, cache_creation_input_tokens: 500, cache_read_input_tokens: 20000, output_tokens: 300 }, modelUsage }));
   }
 } else {
   const text = (value) => console.log(JSON.stringify({ type: 'text', part: { type: 'text', text: value } }));

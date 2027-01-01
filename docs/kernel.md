@@ -73,7 +73,7 @@ A state that asks for nothing waits for an event from outside.
 | `result` | The event that a valid result becomes |
 | `runtimeFields` | Fields of the result that the runtime states itself, from what it gave the worker |
 
-With the result, the runtime records who performed the task and, when the worker's harness reported it, what the task used: the cost and the tokens.
+With the result, the runtime records who performed the task, which models the worker's harness reported for it, or that it reported none, and, when the harness reported it, what the task used: the cost and the tokens.
 
 The worker also receives `form`: the JSON Schema its result must have. It is the definition of that event without the fields of `binding` and of `runtimeFields`, which the runtime fills in. A worker gets a copy of the task, so it cannot change what the runtime holds.
 
@@ -86,7 +86,7 @@ A result is data. The runner makes it an event only when it is valid:
 - The runtime writes the task's `binding` on the result, so a worker does not repeat it. A result that states another value was produced from something else. It is recorded as `task.failed` with reason `other-input`, and a review of another revision is rejected this way, however well formed it is.
 - An answer that the runtime's own checks refuse, such as one that names an item the task did not list, is `invalid-result` too. A result that states a field of `runtimeFields` is not valid.
 - A worker that fails, or does not answer in time, is recorded as `task.failed` with reason `worker-failed`.
-- The runtime names the worker on the result: its name, its harness and its model. A worker cannot name another.
+- The runtime names the worker on the result: its name, its harness and its model. A worker cannot name another. It also records the models the harness reported, as [`reportedModels`](formats/run-log.md#the-models-a-harness-reported), and an answer that states them is not valid.
 
 The flow decides what a failure leads to. It counts failures in its own state and moves to a final state when the attempts the policy allows are used up, so the limit is visible in the statechart and in the log.
 

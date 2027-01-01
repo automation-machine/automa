@@ -3,7 +3,7 @@
 // the event the task named only when it is valid by that event's definition.
 import { DECISION } from './decision.ts';
 import { checkEvent, eventSchemas, readTask, TASK, TASK_FAILED } from './flow.ts';
-import type { Task, TaskFailed, Usage, WorkerIdentity } from './flow.ts';
+import type { ReportedModels, Task, TaskFailed, Usage, WorkerIdentity } from './flow.ts';
 import { limitAwake } from './limit.ts';
 import type { FlowEvent } from './log.ts';
 import { answerDecision, EventRefused, pendingDecision } from './run.ts';
@@ -17,12 +17,19 @@ export type WorkerTask = Task & { form: Record<string, unknown> | null; run?: st
  * `signal` is aborted when the task has run out of time. `identity` says who
  * the worker is, for the record. With `report` a worker says what the task
  * used, and the runtime records it with the result, also when the task failed.
+ * With `reportModels` it says which models its harness reported, and the
+ * runtime records them in the same way, or that none was reported.
  * With `state` the code of the runtime around a harness states the fields the
  * task names under `runtimeFields`; nothing of the answer itself gets there.
  */
 export type Worker = ((task: WorkerTask, context: WorkerContext) => unknown) & { identity?: WorkerIdentity };
 
-export type WorkerContext = { signal: AbortSignal; report?: (usage: Usage) => void; state?: (fields: Record<string, unknown>) => void };
+export type WorkerContext = {
+  signal: AbortSignal;
+  report?: (usage: Usage) => void;
+  reportModels?: (models: string[]) => void;
+  state?: (fields: Record<string, unknown>) => void;
+};
 
 /**
  * An answer that the runtime's own checks found not to be valid, such as one
@@ -108,9 +115,11 @@ export async function runSteps(run: Run, options: RunnerOptions): Promise<'done'
 async function performTask(run: Run, task: Task, worker: Worker): Promise<void> {
   const identity: WorkerIdentity = worker.identity ?? { name: task.role, harness: 'function', model: null };
   let usage: Usage | undefined;
-  const used = () => (usage === undefined ? {} : { usage });
+  // Every result says which models were reported, also when none was.
+  let reportedModels: ReportedModels = null;
+  const reported = () => ({ ...(usage === undefined ? {} : { usage }), reportedModels });
   const failed = (reason: TaskFailed['reason'], issues: string[]) =>
-    run.record({ type: TASK_FAILED, worker: identity, ...used(), role: task.role, reason, issues });
+    run.record({ type: TASK_FAILED, worker: identity, ...reported(), role: task.role, reason, issues });
 
   let result: unknown;
   // What the code of the runtime around a harness says of the fields that are the runtime's to state.
@@ -125,7 +134,16 @@ async function performTask(run: Run, task: Task, worker: Worker): Promise<void> 
       });
     });
     const given = { ...structuredClone(task), form: formOf(eventSchemas(run.flow)[task.result] ?? null, [...Object.keys(task.binding), ...(task.runtimeFields ?? [])]), run: run.id };
-    const context: WorkerContext = { signal: limit.signal, report: (reported) => (usage = reported), state: (fields) => (byRuntime = fields) };
+    const context: WorkerContext = {
+      signal: limit.signal,
+      report: (used) => (usage = used),
+      // A report without a name is no report.
+      reportModels: (models) => {
+        const names = models.filter((name) => name !== '');
+        reportedModels = names.length === 0 ? null : names;
+      },
+      state: (fields) => (byRuntime = fields),
+    };
     result = await Promise.race([Promise.resolve().then(() => worker(given, context)), outOfTime]);
   } catch (error) {
     failed(error instanceof InvalidAnswer ? 'invalid-result' : 'worker-failed', [error instanceof Error ? error.message : String(error)]);
@@ -148,9 +166,11 @@ async function performTask(run: Run, task: Task, worker: Worker): Promise<void> 
     failed('other-input', other);
     return;
   }
-  // What a task used is what the harness reported to the runtime. A worker cannot state it in its answer.
-  if (Object.hasOwn(stated, 'usage')) {
-    failed('invalid-result', ['usage: a worker cannot state this field']);
+  // What a task used, and with which models, is what the harness reported to the runtime. A worker cannot state it in
+  // its answer.
+  const harnesses = ['usage', 'reportedModels'].filter((field) => Object.hasOwn(stated, field));
+  if (harnesses.length > 0) {
+    failed('invalid-result', harnesses.map((field) => `${field}: a worker cannot state this field`));
     return;
   }
   const runtimes = task.runtimeFields ?? [];
@@ -161,7 +181,7 @@ async function performTask(run: Run, task: Task, worker: Worker): Promise<void> 
   }
   const added = Object.fromEntries(Object.entries(byRuntime).filter(([field]) => runtimes.includes(field)));
   // The task names the event, and the runtime names the worker. A worker cannot choose either.
-  const checked = checkEvent(run.flow, { ...stated, ...added, ...task.binding, type: task.result, worker: identity, ...used() });
+  const checked = checkEvent(run.flow, { ...stated, ...added, ...task.binding, type: task.result, worker: identity, ...reported() });
   if (!checked.ok) {
     failed('invalid-result', checked.issues);
     return;

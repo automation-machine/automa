@@ -32,6 +32,8 @@ export type HarnessRequest = {
   signal: AbortSignal;
   /** Says what the harness reported that the task used. */
   report?: ((usage: Usage) => void) | undefined;
+  /** Says which models the harness reported for the task, as it wrote their names. */
+  reportModels?: ((models: string[]) => void) | undefined;
 };
 
 /** An agent harness as the runtime uses it. An adapter makes one. */
@@ -43,7 +45,7 @@ export type Harness = {
 
 /** Makes a worker that performs a read-only task on the candidate the task names in its inputs. */
 export function readsCandidate(repository: string, harness: Harness): Worker {
-  const worker = async (task: WorkerTask, { signal, report, state }: WorkerContext): Promise<unknown> => {
+  const worker = async (task: WorkerTask, { signal, report, reportModels, state }: WorkerContext): Promise<unknown> => {
     const { candidate, base } = task.inputs;
     // A review of a correction is given only what differs from the candidate that was reviewed before.
     const since = typeof task.inputs.since === 'string' ? task.inputs.since : undefined;
@@ -74,7 +76,7 @@ export function readsCandidate(repository: string, harness: Harness): Worker {
         ...items.lines,
         ...earlier.lines,
       ]);
-      const result = await harness.run({ prompt, form: task.form, directory, root, write: false, signal, report });
+      const result = await harness.run({ prompt, form: task.form, directory, root, write: false, signal, report, reportModels });
       // The runtime's own files are verified and taken out first, so the rest is compared with the commit.
       if (!outputs.takeOut() || !holdsCommit(repository, candidate, root, directory)) {
         throw new Error('The worker changed files in a task that only let it read');

@@ -1,6 +1,6 @@
 # The five tasks of a host
 
-**Status: a design, of which steps 1 and 2 of [the order of the work](#order-of-the-work) are built.** An Automa maintainer agreed to it on January 1, 2027. [DR-0033: A project chooses who does each of the five tasks of a host](decisions/DR-0033-github-is-the-first-host-that-carries-a-whole-flow.md) gives the choice and its reasons. [Order of the work](#order-of-the-work) says what is built first.
+**Status: a design, of which steps 1 to 3 of [the order of the work](#order-of-the-work) are built.** An Automa maintainer agreed to it on January 1, 2027. [DR-0033: A project chooses who does each of the five tasks of a host](decisions/DR-0033-github-is-the-first-host-that-carries-a-whole-flow.md) gives the choice and its reasons. [Order of the work](#order-of-the-work) says what is built first.
 
 Automa runs today on the computer of the person who starts a run, and everything around a flow happens there: an item is put in with a command, a decision is typed into a terminal, and the result is integrated into a local branch. A project that keeps its tickets in Jira, its repository at GitLab and its builds at CircleCI cannot use that, and neither can a company that wants the work to run while nobody's computer is on.
 
@@ -93,7 +93,7 @@ This task has two parts that a project replaces one at a time: where the work ru
 
 **The environment of the checks.** Built. With the whole environment of the runtime, the tests of a candidate could read the key of the model and the token of the provider. A check therefore gets an environment of its own. The policy names what a check may see beside the few variables every program needs, such as `PATH`. What is not named is not there ([DR-0035: A policy names what a check may see](decisions/DR-0035-a-policy-names-what-a-check-may-see.md)). This does not isolate a check, which runs as the same user as the runtime and can reach a key in other ways. Where a stranger's code is checked beside a key, a pack also needs another user, a container, or a job without the keys.
 
-**Who.** A harness and a model are replaced without touching a flow ([DR-0010: Agents are replaceable workers](decisions/DR-0010-agents-are-replaceable-workers.md)), and `.automa/workers.json` names them for each role. A vendor also changes the model behind a name, also for a person who keeps the same subscription. The log records today the model the file names. It also has to record the model the harness says it used, so that a change at the vendor can be seen in the logs.
+**Who.** A harness and a model are replaced without touching a flow ([DR-0010: Agents are replaceable workers](decisions/DR-0010-agents-are-replaceable-workers.md)), and `.automa/workers.json` names them for each role. A vendor also changes the model behind a name, also for a person who keeps the same subscription. The log records the model the file names and, beside it, [the models the harness reported](adapters.md#the-models-a-harness-reports) for each task, or that it reported none, so that a change at the vendor can be seen in the logs as far as a harness's report shows it.
 
 **A worker that runs commands.** A worker that writes has files and no commands today ([DR-0024: A worker that writes has files and no repository](decisions/DR-0024-a-worker-that-writes-has-files-and-no-repository.md)). On a computer that is thrown away after a job it can be allowed to build and to test. That is decided again when a pack runs the work, and it is not part of this design.
 
@@ -130,7 +130,7 @@ Each line is a change of its own through [the change flow](change-flow.md), and 
 
 1. **Built.** An answer records how the person was recognized, and a policy can require that it was verified. Nothing verifies a person yet.
 2. **Built.** A check gets an environment of its own, and the policy names what it may see.
-3. The log records the model the harness says it used.
+3. **Built.** The log records the models the harness says it used. Claude Code reports them and OpenCode does not.
 4. An item has a reference to where it came from.
 5. The host publishes a question, a candidate, an outcome and the answer to a proposal.
 6. A code owners file, when a project has one, says who may decide on a change.
