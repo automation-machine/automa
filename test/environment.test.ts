@@ -121,10 +121,16 @@ test('ENVIRONMENT-001: the checks of the change flow and the commands of the con
   assert.equal(made.run.snapshot().value, 'integrated');
   const seen = dump.seen();
   assert.deepEqual([...new Set(seen.map(({ label }) => label))], ['check', 'prepare', 'run']);
+  // The runtime asks for coverage of the run without a fault, which comes first, and of no other.
+  const [alone, ...faulted] = seen.filter(({ label }) => label === 'run');
+  assert.match(basename(alone!.env.NODE_V8_COVERAGE ?? ''), /^coverage-/);
+  assert.ok(faulted.length > 0);
+  for (const { env } of faulted) assert.equal(env.NODE_V8_COVERAGE, undefined);
   for (const given of seen) {
     const temporary = given.label === 'check' ? [] : ['TMPDIR', 'TEMP', 'TMP'];
     const ofTest = given.label === 'run' ? ['AUTOMA_TEST_FILE', 'AUTOMA_TEST_NAME'] : [];
-    assertGiven(given, named, [...temporary, ...ofTest]);
+    const coverage = given === alone ? ['NODE_V8_COVERAGE'] : [];
+    assertGiven(given, named, [...temporary, ...ofTest, ...coverage]);
     assert.equal(given.env.AUTOMA_CHECK_SECRET, undefined);
     for (const name of temporary) assert.equal(basename(given.env[name]!), 'tmp', `${given.label}: ${name}`);
     if (given.label === 'run') {
