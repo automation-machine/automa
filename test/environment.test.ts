@@ -174,13 +174,19 @@ test('ENVIRONMENT-003: a policy of either flow names variables or leaves the set
 
 test('ENVIRONMENT-004: a named variable that the runtime does not have is left out, and the check ends as its command does', async () => {
   delete process.env.AUTOMA_CHECK_ABSENT;
-  const named = ['AUTOMA_CHECK_ABSENT'];
+  process.env.AUTOMA_CHECK_PRESENT = 'here';
+  const named = ['AUTOMA_CHECK_ABSENT', 'AUTOMA_CHECK_PRESENT'];
   const dump = dumping();
   const without = scene((repository) => repository.write('dump.mjs', dump.script), { checks: [check('node dump.mjs check')], environment: named });
 
   await without.steps();
 
-  assert.equal(Object.hasOwn(dump.seen()[0]!.env, 'AUTOMA_CHECK_ABSENT'), false);
+  const { env } = dump.seen()[0]!;
+  assert.equal(Object.hasOwn(env, 'AUTOMA_CHECK_ABSENT'), false);
+  // Only the one the runtime does not have is left out: a named one it has and the common ones are still there.
+  assert.equal(env.AUTOMA_CHECK_PRESENT, 'here');
+  assert.ok(Object.keys(env).some((name) => name.toUpperCase() === 'PATH'), 'the common variables are given');
+  delete process.env.AUTOMA_CHECK_PRESENT;
   assert.equal(without.run.snapshot().value, 'deciding');
   assert.deepEqual(pendingDecision(without.run)?.risks, []);
 
