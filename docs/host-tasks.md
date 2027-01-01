@@ -4,7 +4,7 @@
 
 Automa runs today on the computer of the person who starts a run, and everything around a flow happens there: an item is put in with a command, a decision is typed into a terminal, and the result is integrated into a local branch. A project that keeps its tickets in Jira, its repository at GitLab and its builds at CircleCI cannot use that, and neither can a company that wants the work to run while nobody's computer is on.
 
-This design names the five things that happen around a flow and says how each can be done by somebody else. The user's computer keeps doing all five, with any Git, and a project hands a task to a provider when it wants to. Two of the five, proposals and enforcement, need almost nothing new in Automa.
+This design names the five things that happen around a flow and says how each can be done by somebody else. The user's computer keeps doing all five, with any Git, and a project hands a task to a provider when it wants to. Enforcement needs nothing new in Automa, and proposals need little.
 
 ## The tasks
 
@@ -49,7 +49,7 @@ The same flow, the same policy and the same events give the same next step, whoe
 
 | Task | What a provider needs that Automa does not have |
 |---|---|
-| proposals | Only a reference on an item to where it came from. A pack calls the intake flow for each ticket |
+| proposals | A reference on an item to where it came from, and a place for the diff of a proposal, which is not designed yet. A pack calls the intake flow for each ticket |
 | decisions | An answer has to say how the person was recognized, and the policy has to be able to require it |
 | work | A place to keep the log between two steps, and an environment for the checks without the keys of the runtime |
 | shown | Publishing of a question, a candidate and an outcome, with the key the approval has today |
@@ -135,6 +135,8 @@ Each line is a change of its own through [the change flow](change-flow.md), and 
 5. The host publishes a question, a candidate, an outcome and the answer to a proposal.
 6. A code owners file, when a project has one, says who may decide on a change.
 7. Automa can be used as a library, with an interface for where a log is kept.
+
+Keeping the diff of a proposal has no step yet, because where it is kept is open. It has to be settled before a pack takes a pull request from outside as a proposal.
 
 The pack for GitHub follows in a repository of its own, under the milestone `github-host` ([the milestones](milestones.md)).
 
