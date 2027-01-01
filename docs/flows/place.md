@@ -3,13 +3,13 @@
 
 Lets a judge decide where an item that was taken up stands in the order of the work. Flow `place`, version 1.
 
-Each line of a diagram has a number and a few words, and the table under the diagram says in full when a run takes it.
+A diagram holds little text. A step has its name and a few words, and a line has a number and a few words. The tables under a diagram say in full what each step does and when a run takes each line.
 
 ```mermaid
 flowchart TB
-  recording["Runtime: reads the policy of the place flow from the base"]
-  reading["Runtime: reads the milestones from the base and the item from the logs, and finds out whether the place can be given"]
-  deciding{{"Judge: places the item or leaves it as it is, from a decision request"}}
+  recording["recording<br>Runtime: reads the policy from the base"]
+  reading["reading<br>Runtime: reads the milestones and the item"]
+  deciding{{"deciding<br>Judge: places the item or leaves it"}}
   placed(["placed"])
   left(["left"])
   stopped(["stopped"])
@@ -24,6 +24,12 @@ flowchart TB
   class recording,reading runtime
   class deciding judge
 ```
+
+| Step | Who | What it does |
+|---|---|---|
+| recording | Runtime | reads the policy of the place flow from the base |
+| reading | Runtime | reads the milestones from the base and the item from the logs, and finds out whether the place can be given |
+| deciding | Judge | places the item or leaves it as it is, from a decision request |
 
 | | From | When | To |
 |---|---|---|---|

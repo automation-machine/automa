@@ -3,16 +3,16 @@
 
 Reviews a candidate against its base without changing it. Flow `pr-review`, version 11.
 
-Each line of a diagram has a number and a few words, and the table under the diagram says in full when a run takes it.
+A diagram holds little text. A step has its name and a few words, and a line has a number and a few words. The tables under a diagram say in full what each step does and when a run takes each line.
 
 ```mermaid
 flowchart TB
-  recording["Runtime: records the commits of the candidate and the base, and reads the policy from the base"]
-  testing["Runtime: runs the required checks on the candidate and records the evidence"]
-  reviewing["Worker: reviews the changes of the candidate, read-only"]
-  deciding{{"Judge: approves or rejects from a decision request"}}
-  confirming["Runtime: confirms that the content of the candidate and the policy are what was approved"]
-  publishing["Runtime: publishes the approval to the host, once"]
+  recording["recording<br>Runtime: records the candidate and the base"]
+  testing["testing<br>Runtime: runs the required checks"]
+  reviewing["reviewing<br>Worker: reviews the changes, read-only"]
+  deciding{{"deciding<br>Judge: approves or rejects"}}
+  confirming["confirming<br>Runtime: confirms what was approved"]
+  publishing["publishing<br>Runtime: publishes the approval to the host, once"]
   approved(["approved"])
   rejected(["rejected"])
   stopped(["stopped"])
@@ -34,6 +34,15 @@ flowchart TB
   class reviewing worker
   class deciding judge
 ```
+
+| Step | Who | What it does |
+|---|---|---|
+| recording | Runtime | records the commits of the candidate and the base, and reads the policy from the base |
+| testing | Runtime | runs the required checks on the candidate and records the evidence |
+| reviewing | Worker | reviews the changes of the candidate, read-only |
+| deciding | Judge | approves or rejects from a decision request |
+| confirming | Runtime | confirms that the content of the candidate and the policy are what was approved |
+| publishing | Runtime | publishes the approval to the host, once |
 
 | | From | When | To |
 |---|---|---|---|

@@ -943,6 +943,7 @@ const machine = setup({
   states: {
     recording: {
       description: 'records the base, the policy of the base, the goals, the vision and the strategy the project has, and a list of its specs',
+      meta: { label: 'records the base and the project' },
       entry: { type: 'base', params: ({ context }) => ({ base: context.input.base, policy: POLICY_PATH }) },
       on: {
         'base.recorded': [
@@ -953,6 +954,7 @@ const machine = setup({
     },
     taking: {
       description: 'reads the item the change is for and those that say the same from the logs, and finds out whether they were taken up',
+      meta: { label: 'reads the item the change is for' },
       entry: { type: 'taken', params: ({ context }) => ({ item: context.input.item ?? '' }) },
       on: {
         'items.read': {
@@ -969,6 +971,7 @@ const machine = setup({
     },
     staffing: {
       description: 'checks that the planner, the implementer and each review have a worker',
+      meta: { label: 'checks that every role has a worker' },
       entry: { type: 'roles', params: ({ context }) => ({ roles: [...new Set(['planner', 'implementer', ...context.policy.reviews.map(({ role }) => role)])] }) },
       on: {
         'workers.found': { target: 'planning', description: 'every role has a worker', meta: { label: 'workers found' } },
@@ -976,6 +979,7 @@ const machine = setup({
     },
     planning: {
       description: 'reads the request and the documentation, and proposes a plan with acceptance criteria',
+      meta: { label: 'proposes a plan with acceptance criteria' },
       entry: {
         type: 'task',
         params: ({ context }): Task => ({
@@ -1032,6 +1036,7 @@ const machine = setup({
     },
     checkingPlan: {
       description: 'checks the goal, the criteria and what the plan refers to against the project, and writes out what a judge needs',
+      meta: { label: 'checks the plan against the project' },
       entry: {
         type: 'plan',
         params: ({ context }) => ({
@@ -1064,6 +1069,7 @@ const machine = setup({
     },
     approving: {
       description: 'approves the plan, asks for another, or rejects the change',
+      meta: { label: 'approves the plan' },
       entry: { type: 'decision', params: ({ context }) => planRequest(context) },
       on: {
         'decision.answered': [
@@ -1081,6 +1087,7 @@ const machine = setup({
     },
     specifying: {
       description: 'writes the approved new, reworded and retired criteria into the specs, on the branch of the change',
+      meta: { label: 'writes the criteria into the specs' },
       entry: {
         type: 'spec',
         params: ({ context }) => ({
@@ -1098,6 +1105,7 @@ const machine = setup({
     },
     implementing: {
       description: 'implements the plan with its tests, in a directory of its own',
+      meta: { label: 'implements the plan with its tests' },
       entry: {
         type: 'task',
         params: ({ context }): Task => ({
@@ -1146,6 +1154,7 @@ const machine = setup({
     },
     verifying: {
       description: 'verifies the specs of the candidate, that every new and reworded criterion has a test that names it, that changed behavior has a test the base did not have, and that no test names a retired one, records what became of the tests of the reworded and retired ones, and finds what a correction changed',
+      meta: { label: 'verifies the specs and the tests' },
       entry: {
         type: 'verify',
         params: ({ context }) => ({
@@ -1189,6 +1198,7 @@ const machine = setup({
     },
     testing: {
       description: 'runs the required checks on the candidate and records the evidence',
+      meta: { label: 'runs the required checks' },
       entry: { type: 'checks', params: ({ context }) => ({ candidate: context.verified?.candidate ?? '', checks: context.policy.checks, criteria: promisedBy(context.plan) }) },
       on: {
         'checks.finished': [
@@ -1226,6 +1236,7 @@ const machine = setup({
     },
     probing: {
       description: 'tries small faults in the changed code on each test the change creates or alters, and records which of them can fail',
+      meta: { label: 'tries small faults on the new tests' },
       entry: {
         type: 'faults',
         params: ({ context }) => ({
@@ -1260,6 +1271,7 @@ const machine = setup({
     },
     carrying: {
       description: 'carries the earlier reviews and acceptance over to the updated candidate, and records why',
+      meta: { label: 'carries the reviews over' },
       entry: {
         type: 'carry',
         params: ({ context }) => ({
@@ -1275,6 +1287,7 @@ const machine = setup({
     },
     reviewing: {
       description: 'makes the reviews the policy names of the result or of its correction, one after the other, read-only',
+      meta: { label: 'makes the reviews the policy names' },
       entry: { type: 'task', params: ({ context }) => reviewTask(context) },
       on: {
         'plan-review.returned': afterReview('the plan review'),
@@ -1304,6 +1317,7 @@ const machine = setup({
     },
     accepting: {
       description: 'accepts the result, asks for a change, or rejects it',
+      meta: { label: 'accepts the result' },
       entry: { type: 'decision', params: ({ context }) => acceptanceRequest(context) },
       on: {
         'decision.answered': [
@@ -1330,6 +1344,7 @@ const machine = setup({
     },
     integrating: {
       description: 'integrates the candidate that was accepted into the base, and removes the branch of the change',
+      meta: { label: 'integrates the accepted candidate' },
       entry: {
         type: 'integrate',
         params: ({ context }) => ({

@@ -3,13 +3,13 @@
 
 Lets a judge decide whether an item of the inbox becomes work. Flow `inbox`, version 1.
 
-Each line of a diagram has a number and a few words, and the table under the diagram says in full when a run takes it.
+A diagram holds little text. A step has its name and a few words, and a line has a number and a few words. The tables under a diagram say in full what each step does and when a run takes each line.
 
 ```mermaid
 flowchart TB
-  recording["Runtime: reads the policy of the inbox from the base"]
-  reading["Runtime: reads the item and those that say the same from the logs, and finds out whether they can be decided"]
-  deciding{{"Judge: takes up, drops or puts off from a decision request"}}
+  recording["recording<br>Runtime: reads the policy from the base"]
+  reading["reading<br>Runtime: reads the item from the logs"]
+  deciding{{"deciding<br>Judge: takes up, drops or puts off"}}
   taken-up(["taken-up"])
   dropped(["dropped"])
   put-off(["put-off"])
@@ -26,6 +26,12 @@ flowchart TB
   class recording,reading runtime
   class deciding judge
 ```
+
+| Step | Who | What it does |
+|---|---|---|
+| recording | Runtime | reads the policy of the inbox from the base |
+| reading | Runtime | reads the item and those that say the same from the logs, and finds out whether they can be decided |
+| deciding | Judge | takes up, drops or puts off from a decision request |
 
 | | From | When | To |
 |---|---|---|---|

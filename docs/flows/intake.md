@@ -3,11 +3,11 @@
 
 Puts one item into the inbox. Flow `intake`, version 1.
 
-Each line of a diagram has a number and a few words, and the table under the diagram says in full when a run takes it.
+A diagram holds little text. A step has its name and a few words, and a line has a number and a few words. The tables under a diagram say in full what each step does and when a run takes each line.
 
 ```mermaid
 flowchart TB
-  recording["Runtime: records the item, unless it says it repeats something that no log holds"]
+  recording["recording<br>Runtime: records the item"]
   recorded(["recorded"])
   refused(["refused"])
   recording -- "1: in order" --> recorded
@@ -17,6 +17,10 @@ flowchart TB
   classDef judge fill:#fecaca,color:#000
   class recording runtime
 ```
+
+| Step | Who | What it does |
+|---|---|---|
+| recording | Runtime | records the item, unless it says it repeats something that no log holds |
 
 | | From | When | To |
 |---|---|---|---|

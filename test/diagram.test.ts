@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createMachine } from 'xstate';
 import { z } from 'zod';
-import { diagram, drawn, overview, partDiagram, LABELS_ON_A_LINE, STEPS_IN_A_DIAGRAM, TEXT_ON_A_LINE } from '../src/kernel/diagram.ts';
+import { diagram, drawn, overview, partDiagram, LABELS_ON_A_LINE, STEPS_IN_A_DIAGRAM, TEXT_IN_A_BOX, TEXT_ON_A_LINE } from '../src/kernel/diagram.ts';
 import { defineFlow } from '../src/kernel/flow.ts';
 import type { Flow, Part } from '../src/kernel/flow.ts';
 import { change } from '../src/flows/change.ts';
@@ -79,6 +79,24 @@ test('a line that stands for many transitions shows a few labels and says how ma
   assert.ok(few.chart.includes('  only -- "1: case 0<br>case 1<br>case 2" --> done'));
 });
 
+test('a step has its name and a few words in its box, and the table of the steps has its description in full', () => {
+  const long = 'does ' + 'x'.repeat(TEXT_IN_A_BOX);
+  const flow = (step: object): Flow => ({ ...flowWith(), machine: createMachine({ id: 'one', initial: 'only', states: { only: { ...step, on: { went: 'done' } }, done: { type: 'final' } } }) });
+  assert.throws(() => diagram(flow({ description: long })), /"only" has a description of \d+ characters and no label/);
+  assert.throws(() => diagram(flow({ description: long, meta: { label: long } })), /"only" has the label/);
+  const { chart, steps } = diagram(flow({ description: long, meta: { label: 'does it' } }));
+  assert.ok(chart.includes('  only["only<br>Runtime: does it"]'));
+  assert.deepEqual(steps, ['| Step | Who | What it does |', '|---|---|---|', `| only | Runtime | ${long} |`]);
+  assert.ok(!chart.includes(long));
+});
+
+test('the diagram of a part describes its own steps only, and the diagram of the parts none', () => {
+  const flow = flowWith([early, late]);
+  assert.deepEqual(partDiagram(flow, early).steps.slice(2), ['| first | Runtime | does the first thing |', '| second | Runtime | does the second thing |']);
+  assert.deepEqual(overview(flow).steps, []);
+  assert.equal(drawn(flow).filter((line) => line === '| Step | Who | What it does |').length, 2);
+});
+
 test('the same label of several transitions is drawn once on their line', () => {
   const { chart } = diagram(oneStep([{ description: 'the first review found nothing at all', meta: { label: 'no faults' } }, { description: 'the second review found nothing at all', meta: { label: 'no faults' } }]));
   assert.ok(chart.includes('  only -- "1: no faults" --> done'));
@@ -116,7 +134,7 @@ test('the diagram of the parts has one line between two parts, with the conditio
 
 test('the diagram of a part draws its own steps and names the part of a step outside it', () => {
   const { chart, table } = partDiagram(flowWith([early, late]), early);
-  assert.ok(chart.includes('first["Runtime: does the first thing"]'));
+  assert.ok(chart.includes('first["first<br>Runtime: does the first thing"]'));
   assert.ok(chart.includes('third[["Late: third"]]'), 'a step of another part carries the title of its part');
   assert.ok(chart.includes('stopped(["stopped"])'));
   assert.ok(table.includes('| 3 | second | fine<br>good | Late: third |'));

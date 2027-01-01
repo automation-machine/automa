@@ -140,6 +140,7 @@ const machine = setup({
   states: {
     recording: {
       description: 'reads the policy of the place flow from the base',
+      meta: { label: 'reads the policy from the base' },
       entry: { type: 'policy', params: ({ context }) => ({ base: context.input.base, policy: POLICY_PATH }) },
       on: {
         'policy.recorded': {
@@ -151,6 +152,7 @@ const machine = setup({
     },
     reading: {
       description: 'reads the milestones from the base and the item from the logs, and finds out whether the place can be given',
+      meta: { label: 'reads the milestones and the item' },
       entry: { type: 'place', params: ({ context }) => ({ item: context.input.item, milestone: context.input.milestone ?? null, before: context.input.before ?? null, base: context.base }) },
       on: {
         'place.read': {
@@ -163,6 +165,7 @@ const machine = setup({
     },
     deciding: {
       description: 'places the item or leaves it as it is, from a decision request',
+      meta: { label: 'places the item or leaves it' },
       entry: { type: 'decision', params: ({ context }) => request(context) },
       on: {
         'decision.answered': [

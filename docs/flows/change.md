@@ -3,7 +3,7 @@
 
 Takes a change from a request to an integrated result. Flow `change`, version 20.
 
-Each line of a diagram has a number and a few words, and the table under the diagram says in full when a run takes it.
+A diagram holds little text. A step has its name and a few words, and a line has a number and a few words. The tables under a diagram say in full what each step does and when a run takes each line.
 
 The flow has 5 parts. The first diagram shows how a run moves between them and where it ends. Each part then has a diagram of its steps, in which a gray box is a step of another part.
 
@@ -54,9 +54,9 @@ The runtime finds out what the change is about and who does the work.
 
 ```mermaid
 flowchart TB
-  recording["Runtime: records the base, the policy of the base, the goals, the vision and the strategy the project has, and a list of its specs"]
-  taking["Runtime: reads the item the change is for and those that say the same from the logs, and finds out whether they were taken up"]
-  staffing["Runtime: checks that the planner, the implementer and each review have a worker"]
+  recording["recording<br>Runtime: records the base and the project"]
+  taking["taking<br>Runtime: reads the item the change is for"]
+  staffing["staffing<br>Runtime: checks that every role has a worker"]
   stopped(["stopped"])
   planning[["Plan: planning"]]
   recording -- "1: for an item" --> taking
@@ -72,6 +72,12 @@ flowchart TB
   class planning elsewhere
 ```
 
+| Step | Who | What it does |
+|---|---|---|
+| recording | Runtime | records the base, the policy of the base, the goals, the vision and the strategy the project has, and a list of its specs |
+| taking | Runtime | reads the item the change is for and those that say the same from the logs, and finds out whether they were taken up |
+| staffing | Runtime | checks that the planner, the implementer and each review have a worker |
+
 | | From | When | To |
 |---|---|---|---|
 | 1 | recording | recorded, and the change is for an item | taking |
@@ -86,9 +92,9 @@ A worker proposes a plan, the runtime checks it against the project, and a judge
 
 ```mermaid
 flowchart TB
-  planning["Worker: reads the request and the documentation, and proposes a plan with acceptance criteria"]
-  checkingPlan["Runtime: checks the goal, the criteria and what the plan refers to against the project, and writes out what a judge needs"]
-  approving{{"Judge: approves the plan, asks for another, or rejects the change"}}
+  planning["planning<br>Worker: proposes a plan with acceptance criteria"]
+  checkingPlan["checkingPlan<br>Runtime: checks the plan against the project"]
+  approving{{"approving<br>Judge: approves the plan"}}
   discarding[["Integrate: discarding"]]
   specifying[["Build: specifying"]]
   planning -- "1: a plan" --> checkingPlan
@@ -110,6 +116,12 @@ flowchart TB
   class discarding,specifying elsewhere
 ```
 
+| Step | Who | What it does |
+|---|---|---|
+| planning | Worker | reads the request and the documentation, and proposes a plan with acceptance criteria |
+| checkingPlan | Runtime | checks the goal, the criteria and what the plan refers to against the project, and writes out what a judge needs |
+| approving | Judge | approves the plan, asks for another, or rejects the change |
+
 | | From | When | To |
 |---|---|---|---|
 | 1 | planning | a plan in the form that was asked for | checkingPlan |
@@ -128,11 +140,11 @@ The runtime writes the plan into the specs, a worker implements it, and the runt
 
 ```mermaid
 flowchart TB
-  specifying["Runtime: writes the approved new, reworded and retired criteria into the specs, on the branch of the change"]
-  implementing["Worker: implements the plan with its tests, in a directory of its own"]
-  verifying["Runtime: verifies the specs of the candidate, that every new and reworded criterion has a test that names it, that changed behavior has a test the base did not have, and that no test names a retired one, records what became of the tests of the reworded and retired ones, and finds what a correction changed"]
-  testing["Runtime: runs the required checks on the candidate and records the evidence"]
-  probing["Runtime: tries small faults in the changed code on each test the change creates or alters, and records which of them can fail"]
+  specifying["specifying<br>Runtime: writes the criteria into the specs"]
+  implementing["implementing<br>Worker: implements the plan with its tests"]
+  verifying["verifying<br>Runtime: verifies the specs and the tests"]
+  testing["testing<br>Runtime: runs the required checks"]
+  probing["probing<br>Runtime: tries small faults on the new tests"]
   discarding[["Integrate: discarding"]]
   carrying[["Integrate: carrying"]]
   reviewing[["Review: reviewing"]]
@@ -159,6 +171,14 @@ flowchart TB
   class discarding,carrying,reviewing elsewhere
 ```
 
+| Step | Who | What it does |
+|---|---|---|
+| specifying | Runtime | writes the approved new, reworded and retired criteria into the specs, on the branch of the change |
+| implementing | Worker | implements the plan with its tests, in a directory of its own |
+| verifying | Runtime | verifies the specs of the candidate, that every new and reworded criterion has a test that names it, that changed behavior has a test the base did not have, and that no test names a retired one, records what became of the tests of the reworded and retired ones, and finds what a correction changed |
+| testing | Runtime | runs the required checks on the candidate and records the evidence |
+| probing | Runtime | tries small faults in the changed code on each test the change creates or alters, and records which of them can fail |
+
 | | From | When | To |
 |---|---|---|---|
 | 1 | specifying | written | implementing |
@@ -182,8 +202,8 @@ Workers review the result, and a judge accepts it.
 
 ```mermaid
 flowchart TB
-  reviewing["Worker: makes the reviews the policy names of the result or of its correction, one after the other, read-only"]
-  accepting{{"Judge: accepts the result, asks for a change, or rejects it"}}
+  reviewing["reviewing<br>Worker: makes the reviews the policy names"]
+  accepting{{"accepting<br>Judge: accepts the result"}}
   implementing[["Build: implementing"]]
   discarding[["Integrate: discarding"]]
   integrating[["Integrate: integrating"]]
@@ -203,6 +223,11 @@ flowchart TB
   class implementing,discarding,integrating elsewhere
 ```
 
+| Step | Who | What it does |
+|---|---|---|
+| reviewing | Worker | makes the reviews the policy names of the result or of its correction, one after the other, read-only |
+| accepting | Judge | accepts the result, asks for a change, or rejects it |
+
 | | From | When | To |
 |---|---|---|---|
 | 1 | reviewing | the plan review: another review follows<br>the code review: another review follows<br>no valid review, failed rounds left: it is asked for again | reviewing |
@@ -219,9 +244,9 @@ The runtime integrates the accepted result into the base, or removes the branch 
 
 ```mermaid
 flowchart TB
-  carrying["Runtime: carries the earlier reviews and acceptance over to the updated candidate, and records why"]
-  integrating["Runtime: integrates the candidate that was accepted into the base, and removes the branch of the change"]
-  discarding["Runtime: removes the branch of the change"]
+  carrying["carrying<br>Runtime: carries the reviews over"]
+  integrating["integrating<br>Runtime: integrates the accepted candidate"]
+  discarding["discarding<br>Runtime: removes the branch of the change"]
   integrated(["integrated"])
   verifying[["Build: verifying"]]
   rejected(["rejected"])
@@ -239,6 +264,12 @@ flowchart TB
   classDef elsewhere fill:#e5e7eb,color:#000
   class verifying elsewhere
 ```
+
+| Step | Who | What it does |
+|---|---|---|
+| carrying | Runtime | carries the earlier reviews and acceptance over to the updated candidate, and records why |
+| integrating | Runtime | integrates the candidate that was accepted into the base, and removes the branch of the change |
+| discarding | Runtime | removes the branch of the change |
 
 | | From | When | To |
 |---|---|---|---|

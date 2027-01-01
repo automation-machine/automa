@@ -2,9 +2,10 @@
 // The diagrams are generated and never written by hand, so they cannot say
 // something else than the flow does. A flow may be large, and a diagram may
 // not: a flow with more steps than one diagram can show is drawn in parts,
-// with one diagram of how a run moves between the parts before them. A line
-// carries a number and a few words, and a table under the diagram says in
-// full when a run takes it.
+// with one diagram of how a run moves between the parts before them. A
+// diagram holds little text: a step has its name and a few words, a line has
+// a number and a few words, and the tables under the diagram say in full what
+// a step does and when a run takes a line.
 import { DECISION } from './decision.ts';
 import { TASK } from './flow.ts';
 import type { Flow, Part } from './flow.ts';
@@ -18,11 +19,19 @@ export const STEPS_IN_A_DIAGRAM = 9;
  * label for the line, and the table has the condition in full.
  */
 export const TEXT_ON_A_LINE = 20;
+/**
+ * The longest text a step may have in its box, beside its name and who performs it. A step whose description is
+ * longer gives a shorter label for the box, and the table of the steps has the description in full.
+ */
+export const TEXT_IN_A_BOX = 40;
 /** How many labels one line shows when it stands for several transitions. The table has them all. */
 export const LABELS_ON_A_LINE = 3;
 
-/** A diagram and the lines of the table that explains its numbered lines. */
-export type Drawing = { chart: string; table: string[] };
+/**
+ * A diagram with the lines of two tables: `steps` says in full what each step in it does, and `table` when a run
+ * takes each of its numbered lines. The diagram of the parts has no steps.
+ */
+export type Drawing = { chart: string; steps: string[]; table: string[] };
 
 const names: Record<Role, string> = { runtime: 'Runtime', worker: 'Worker', judge: 'Judge' };
 const colors = ['  classDef runtime fill:#bfdbfe,color:#000', '  classDef worker fill:#fde68a,color:#000', '  classDef judge fill:#fecaca,color:#000'];
@@ -41,7 +50,7 @@ function nameOf(action: unknown): string {
   return typeof type === 'string' ? type : '';
 }
 
-type Step = { key: string; final: boolean; role: Role; label: string; transitions: { target: string; label: string; short: string }[] };
+type Step = { key: string; final: boolean; role: Role; label: string; description: string; transitions: { target: string; label: string; short: string }[] };
 
 function stepsOf(flow: Flow): Step[] {
   return Object.entries(flow.machine.states).map(([key, state]) => {
@@ -62,13 +71,20 @@ function stepsOf(flow: Flow): Step[] {
         transitions.push({ target: target.key, label, short });
       }
     }
-    return { key, final: state.type === 'final', role, label: `${names[role]}: ${state.description ?? key}`, transitions };
+    const description = state.description ?? key;
+    const given: unknown = (state.meta as { label?: unknown } | undefined)?.label;
+    const short = typeof given === 'string' ? given : description;
+    if (state.type !== 'final' && short.length > TEXT_IN_A_BOX) {
+      const what = typeof given === 'string' ? `the label "${short}"` : `a description of ${short.length} characters and no label`;
+      throw new Error(`The step "${key}" has ${what}, and a box holds at most ${TEXT_IN_A_BOX}. Give it a shorter label in \`meta\``);
+    }
+    return { key, final: state.type === 'final', role, label: `${key}<br>${names[role]}: ${text(short)}`, description, transitions };
   });
 }
 
 function node(step: Step): string {
   if (step.final) return `  ${step.key}(["${step.key}"])`;
-  return step.role === 'judge' ? `  ${step.key}{{"${text(step.label)}"}}` : `  ${step.key}["${text(step.label)}"]`;
+  return step.role === 'judge' ? `  ${step.key}{{"${step.label}"}}` : `  ${step.key}["${step.label}"]`;
 }
 
 function classes(steps: Step[]): string[] {
@@ -82,6 +98,12 @@ function classes(steps: Step[]): string[] {
 
 function tooLarge(count: number, what: string): Error {
   return new Error(`${what} has ${count} steps, and one diagram holds at most ${STEPS_IN_A_DIAGRAM}. Give the flow parts, or smaller ones`);
+}
+
+/** The table that says in full what each step of a diagram does. */
+function described(steps: Step[]): string[] {
+  const rows = steps.filter((step) => !step.final).map((step) => `| ${step.key} | ${names[step.role]} | ${cell(step.description)} |`);
+  return ['| Step | Who | What it does |', '|---|---|---|', ...rows];
 }
 
 /** The transitions between the same two ends, as one line of a diagram. */
@@ -98,7 +120,7 @@ function join(lines: Line[], from: string, to: string, transition: { label: stri
  * Numbers the lines. Each is drawn with its number and the labels of its transitions, each label on a line of
  * its own. The table has every line with every condition in full.
  */
-function numbered(lines: Line[], shown: (node: string) => string): Drawing {
+function numbered(lines: Line[], shown: (node: string) => string): { chart: string; table: string[] } {
   const chart: string[] = [];
   const table = ['| | From | When | To |', '|---|---|---|---|'];
   lines.forEach((line, index) => {
@@ -120,7 +142,7 @@ export function diagram(flow: Flow): Drawing {
     for (const transition of step.transitions) join(lines, step.key, transition.target, transition);
   }
   const { chart, table } = numbered(lines, (key) => key);
-  return { chart: ['flowchart TB', ...steps.map(node), chart, ...classes(steps)].join('\n'), table };
+  return { chart: ['flowchart TB', ...steps.map(node), chart, ...classes(steps)].join('\n'), steps: described(steps), table };
 }
 
 /** How a run moves between the parts of a flow and where it ends. A line stands for every transition between its two ends. */
@@ -149,7 +171,7 @@ export function overview(flow: Flow): Drawing {
   const lines = ['flowchart TB', ...parts.map((part, index) => `  part${index + 1}["${text(`${part.title}: ${part.description}`)}"]`)];
   lines.push(...steps.filter((step) => step.final).map(node), chart);
   if (parts.length > 0) lines.push(ELSEWHERE, `  class ${parts.map((_, index) => `part${index + 1}`).join(',')} elsewhere`);
-  return { chart: lines.join('\n'), table };
+  return { chart: lines.join('\n'), steps: [], table };
 }
 
 /** The steps of one part. A step of another part that a transition leads to is drawn gray, with the title of its part. */
@@ -180,7 +202,7 @@ export function partDiagram(flow: Flow, part: Part): Drawing {
   const drawn = ['flowchart TB', ...nodes, chart, ...classes(steps)];
   const gray = [...outside.keys()].filter((key) => !find(key).final);
   if (gray.length > 0) drawn.push(ELSEWHERE, `  class ${gray.join(',')} elsewhere`);
-  return { chart: drawn.join('\n'), table };
+  return { chart: drawn.join('\n'), steps: described(steps), table };
 }
 
 /**
@@ -188,8 +210,8 @@ export function partDiagram(flow: Flow, part: Part): Drawing {
  * parts and then a section with a diagram for each part.
  */
 export function drawn(flow: Flow): string[] {
-  const block = (drawing: Drawing): string[] => ['```mermaid', drawing.chart, '```', '', ...drawing.table];
-  const lines = ['Each line of a diagram has a number and a few words, and the table under the diagram says in full when a run takes it.', ''];
+  const block = (drawing: Drawing): string[] => ['```mermaid', drawing.chart, '```', '', ...(drawing.steps.length > 0 ? [...drawing.steps, ''] : []), ...drawing.table];
+  const lines = ['A diagram holds little text. A step has its name and a few words, and a line has a number and a few words. The tables under a diagram say in full what each step does and when a run takes each line.', ''];
   if (flow.parts === undefined) return [...lines, ...block(diagram(flow))];
   lines.push(
     `The flow has ${flow.parts.length} parts. The first diagram shows how a run moves between them and where it ends. Each part then has a diagram of its steps, in which a gray box is a step of another part.`,

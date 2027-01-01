@@ -35,6 +35,7 @@ const machine = setup({
   states: {
     recording: {
       description: 'records the item, unless it says it repeats something that no log holds',
+      meta: { label: 'records the item' },
       entry: { type: 'intake', params: ({ context }) => context.input },
       on: {
         'item.recorded': { target: 'recorded', description: 'in order' },

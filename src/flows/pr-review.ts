@@ -208,6 +208,7 @@ const machine = setup({
   states: {
     recording: {
       description: 'records the commits of the candidate and the base, and reads the policy from the base',
+      meta: { label: 'records the candidate and the base' },
       entry: recordCandidate,
       on: {
         'candidate.recorded': { target: 'testing', description: 'recorded', actions: assign(({ event }) => takeCandidate(event)) },
@@ -215,6 +216,7 @@ const machine = setup({
     },
     testing: {
       description: 'runs the required checks on the candidate and records the evidence',
+      meta: { label: 'runs the required checks' },
       entry: {
         type: 'checks',
         params: ({ context }) => ({ candidate: context.candidate, checks: context.policy.checks }),
@@ -235,6 +237,7 @@ const machine = setup({
     },
     reviewing: {
       description: 'reviews the changes of the candidate, read-only',
+      meta: { label: 'reviews the changes, read-only' },
       entry: {
         type: 'task',
         params: ({ context }): Task => ({
@@ -271,6 +274,7 @@ const machine = setup({
     },
     deciding: {
       description: 'approves or rejects from a decision request',
+      meta: { label: 'approves or rejects' },
       entry: { type: 'decision', params: ({ context }) => approvalRequest(context) },
       on: {
         'decision.answered': [
@@ -288,6 +292,7 @@ const machine = setup({
     },
     confirming: {
       description: 'confirms that the content of the candidate and the policy are what was approved',
+      meta: { label: 'confirms what was approved' },
       entry: recordCandidate,
       on: {
         'candidate.recorded': [

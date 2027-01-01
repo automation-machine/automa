@@ -140,6 +140,7 @@ const machine = setup({
   states: {
     recording: {
       description: 'reads the policy of the inbox from the base',
+      meta: { label: 'reads the policy from the base' },
       entry: { type: 'policy', params: ({ context }) => ({ base: context.input.base, policy: POLICY_PATH }) },
       on: {
         'policy.recorded': {
@@ -151,6 +152,7 @@ const machine = setup({
     },
     reading: {
       description: 'reads the item and those that say the same from the logs, and finds out whether they can be decided',
+      meta: { label: 'reads the item from the logs' },
       entry: { type: 'item', params: ({ context }) => ({ item: context.input.item }) },
       on: {
         'item.read': {
@@ -163,6 +165,7 @@ const machine = setup({
     },
     deciding: {
       description: 'takes up, drops or puts off from a decision request',
+      meta: { label: 'takes up, drops or puts off' },
       entry: { type: 'decision', params: ({ context }) => request(context) },
       on: {
         'decision.answered': [
