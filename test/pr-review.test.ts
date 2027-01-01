@@ -454,9 +454,12 @@ test('a log whose answer was edited afterwards does not replay', async () => {
 });
 
 test('an approval is published to the host once, with what was approved and by whom', async () => {
-  const { host, candidate, base, file, run, steps } = scene(feature);
+  const { repository, host, candidate, base, file, run, steps } = scene(feature);
   // The runtime can perform everything the flow asks for up to the judge.
   await assert.doesNotReject(steps);
+  // Also for what this flow does not ask for, every performer the runtime is made with is one it can call.
+  const made = Object.entries(performers(repository.directory, { local: host }));
+  assert.deepEqual(made.filter(([, perform]) => typeof perform !== 'function'), []);
   answerDecision(run, person);
 
   assert.equal(await steps(), 'done');
