@@ -10,6 +10,7 @@ import { DECISION_ANSWERED } from '../kernel/decision.ts';
 import { readLog } from '../kernel/log.ts';
 import { pendingDecision, resumeRun } from '../kernel/run.ts';
 import { RUNS_DIRECTORY } from './runs.ts';
+import { inOrder } from './order.ts';
 
 /** What a review asked its judge about, from the evidence of the request. */
 const evidence = z.object({ candidate: z.string(), commits: z.array(z.object({ commit: z.string() })) });
@@ -36,7 +37,7 @@ export function supersededRuns(repository: string): Map<string, string> {
   const reviews = files.flatMap((file) => reviewIn(directory, file.slice(0, -'.jsonl'.length)) ?? []);
   const decided = reviews
     .flatMap(({ name, started, decided }) => (decided === null ? [] : [{ name, started, ...decided }]))
-    .sort((one, other) => one.at.localeCompare(other.at) || one.name.localeCompare(other.name));
+    .sort((one, other) => inOrder(one.at, other.at) || inOrder(one.name, other.name));
   return new Map(
     reviews.flatMap(({ name, started, waits }): [string, string][] => {
       if (waits === null) return [];

@@ -13,6 +13,7 @@ import type { Performer } from '../kernel/runner.ts';
 import { oneLine } from '../render.ts';
 import { RUNS_DIRECTORY } from './runs.ts';
 import { suggestionsOf } from './suggestions.ts';
+import { inOrder } from './order.ts';
 
 /** The kinds of item a person or a program can put in. */
 export const PUT_IN_KINDS = ['idea', 'task', 'issue', 'learning'] as const;
@@ -313,7 +314,7 @@ function ordered<Each>(sorted: readonly Each[], earlier: (each: Each) => readonl
 }
 
 /** The order of two items by what their logs give: the time, the name of the run, then the place in the log. */
-const byTime = (one: Item, other: Item) => one.at.localeCompare(other.at) || one.run.localeCompare(other.run) || placeOf(one) - placeOf(other);
+const byTime = (one: Item, other: Item) => inOrder(one.at, other.at) || inOrder(one.run, other.run) || placeOf(one) - placeOf(other);
 
 /** Every item, each after every item it repeats, and otherwise in the order of the times. */
 function itemsInOrder(items: Item[]): Item[] {
@@ -325,7 +326,7 @@ function itemsInOrder(items: Item[]): Item[] {
 /** Every run that asked, each after those whose answers its judge was shown, and otherwise in the order of the times. */
 function askedInOrder(asked: Asked[]): Asked[] {
   const runs = new Map(asked.map((each) => [each.run, each]));
-  const sorted = [...asked].sort((one, other) => one.at.localeCompare(other.at) || one.run.localeCompare(other.run));
+  const sorted = [...asked].sort((one, other) => inOrder(one.at, other.at) || inOrder(one.run, other.run));
   return ordered(sorted, ({ shown }) => shown.flatMap((run) => runs.get(run) ?? []));
 }
 
@@ -424,7 +425,7 @@ export function groupsFrom({ logs }: Logs): Group[] {
     asked.push(...askedBy(read));
   }
   const answering = askedInOrder(asked);
-  started.sort((one, other) => one.at.localeCompare(other.at) || one.run.localeCompare(other.run));
+  started.sort((one, other) => inOrder(one.at, other.at) || inOrder(one.run, other.run));
   return joined(itemsInOrder(items))
     .sort(([one], [other]) => byTime(one, other))
     .map((members) => standing(members, answering, started));

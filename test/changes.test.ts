@@ -2,6 +2,7 @@
 // whatever the candidate or the setup of the computer would like to show.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import './helpers/clock.ts';
 import { changedFiles, commitsOf, diffOf } from '../src/runtime/runs.ts';
 import { newRepository } from './helpers/repository.ts';
 

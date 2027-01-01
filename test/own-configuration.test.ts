@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import './helpers/clock.ts';
 import { POLICY_PATH as CHANGE_POLICY_PATH, policy as changePolicy } from '../src/flows/change.ts';
 import { POLICY_PATH as INBOX_POLICY_PATH, policy as inboxPolicy } from '../src/flows/inbox.ts';
 import { POLICY_PATH as PLACE_POLICY_PATH, policy as placePolicy } from '../src/flows/place.ts';

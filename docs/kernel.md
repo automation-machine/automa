@@ -224,6 +224,7 @@ A simulated worker returns what a script says, turn by turn. The tests use it to
 | `src/kernel/diagram.ts` | Drawing a flow as a diagram, or as a diagram of its parts and one of each part |
 | `src/kernel/simulated.ts` | The simulated worker |
 | `src/runtime/candidate.ts` | Recording the candidate |
+| `src/runtime/order.ts` | Ordering names and times the same way on every computer |
 | `src/runtime/checks.ts` | Running the checks |
 | `src/runtime/host.ts` | Publishing a decision to the host |
 | `src/runtime/workspace.ts` | A worker that reads a candidate through an agent harness |

@@ -11,7 +11,9 @@ import { place as placeFlow } from '../src/flows/place.ts';
 import { openLog } from '../src/kernel/log.ts';
 import { answerDecision, pendingDecision, resumeRun } from '../src/kernel/run.ts';
 import { milestonesSourceAt } from '../src/runtime/change.ts';
-import { planOf, statedIn } from '../src/runtime/milestones.ts';
+import type { Group } from '../src/runtime/inbox.ts';
+import { orderOf, planOf, statedIn } from '../src/runtime/milestones.ts';
+import type { Asked } from '../src/runtime/milestones.ts';
 import { ada, changeScene, fine, goodWork, plan } from './helpers/change-scene.ts';
 import { BOTH_ORDERS, HIGH, LOW, renamed, timed } from './helpers/logs.ts';
 import { eventsIn } from './helpers/scene.ts';
@@ -570,6 +572,47 @@ test('MILESTONE-006: of two answers at the same time, that of the run whose name
     timed(directory, HIGH, '2999-01-01T00:00:00.000Z');
 
     assert.deepEqual(orderIn(directory).first, one === LOW ? [a, b] : [b, a]);
+  }
+});
+
+test('MILESTONE-007: of two groups placed at the same time that become one, the place of the run whose name comes last counts', async () => {
+  for (const [one, other] of BOTH_ORDERS) {
+    const { directory } = project();
+    const a = await taken(directory, 'A.');
+    const b = await taken(directory, 'B.');
+    const placingA = await placed(directory, a, 'first');
+    const placingB = await placed(directory, b, 'second');
+    const at = new Date().toISOString();
+    renamed(directory, placingA.run, one);
+    renamed(directory, placingB.run, other);
+    timed(directory, LOW, at);
+    timed(directory, HIGH, at);
+    await makeOne(directory, a, b);
+
+    assert.deepEqual(orderIn(directory), one === HIGH ? { first: [a], second: [] } : { first: [], second: [a] });
+  }
+});
+
+test('MILESTONE-006, MILESTONE-007: answers at the same time are ordered by the name of their run, in whatever order the logs are read', () => {
+  // The logs of a directory are read in the order the file system gives them, which on some follows the names and
+  // on others does not. The rule is therefore given the answers in both orders here.
+  const group = (id: string, ...others: string[]) => ({ id, members: [id, ...others].map((each) => ({ id: each })) }) as unknown as Group;
+  const placing = (run: string, item: string, milestone: string): Asked => ({ run, at: '2027-01-01T00:00:00.000Z', given: [item], milestone, before: [], rejections: [], choice: 'place', waits: false });
+  const bothWays = (one: Asked, other: Asked) => [[one, other], [other, one]];
+
+  for (const asked of bothWays(placing(LOW, 'a', 'first'), placing(HIGH, 'b', 'first'))) {
+    assert.deepEqual(orderOf([group('a'), group('b')], asked).lists.get('first'), ['a', 'b']);
+  }
+  for (const asked of bothWays(placing(HIGH, 'a', 'first'), placing(LOW, 'b', 'first'))) {
+    assert.deepEqual(orderOf([group('a'), group('b')], asked).lists.get('first'), ['b', 'a']);
+  }
+  for (const asked of bothWays(placing(LOW, 'a', 'first'), placing(HIGH, 'b', 'second'))) {
+    const { lists } = orderOf([group('a', 'b')], asked);
+    assert.deepEqual([lists.get('first'), lists.get('second')], [[], ['a']]);
+  }
+  for (const asked of bothWays(placing(HIGH, 'a', 'first'), placing(LOW, 'b', 'second'))) {
+    const { lists } = orderOf([group('a', 'b')], asked);
+    assert.deepEqual([lists.get('first'), lists.get('second')], [['a'], []]);
   }
 });
 

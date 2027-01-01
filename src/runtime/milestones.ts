@@ -8,6 +8,7 @@ import type { Performer } from '../kernel/runner.ts';
 import { oneLine } from '../render.ts';
 import { described, groupsFrom, itemRead, logsIn, notTakenUp } from './inbox.ts';
 import type { Group, Logs, StartedChange } from './inbox.ts';
+import { inOrder } from './order.ts';
 
 /** The document in which the owner states the milestones. */
 export const MILESTONES_PATH = 'docs/milestones.md';
@@ -108,7 +109,7 @@ const readPlaceRun = z.object({
  * A run that asked a judge about a place. `choice` is null while nobody answered. `rejections` names the changes the
  * judge was shown as rejected.
  */
-type Asked = { run: string; at: string; given: string[]; milestone: string | null; before: string[]; rejections: string[]; choice: string | null; waits: boolean };
+export type Asked = { run: string; at: string; given: string[]; milestone: string | null; before: string[]; rejections: string[]; choice: string | null; waits: boolean };
 
 function askedIn({ logs }: Logs): Asked[] {
   return logs.flatMap(({ run, entries }) => {
@@ -146,13 +147,13 @@ function holder(groups: Group[]): (item: string) => string | undefined {
 type Placed = { given: string[]; milestone: string; at: string; run: string; rejections: string[] };
 
 /** The order of two answers: by their time, and by the name of the run when the time is the same. */
-const earlier = (one: { at: string; run: string }, other: { at: string; run: string }) => one.at.localeCompare(other.at) || one.run.localeCompare(other.run);
+const earlier = (one: { at: string; run: string }, other: { at: string; run: string }) => inOrder(one.at, other.at) || inOrder(one.run, other.run);
 
 /**
  * Applies the recorded answers from the earliest to the latest, each to the groups as the judge was given them, also
  * when one has joined another since. A group that was joined from several that were placed has the place decided last.
  */
-function orderOf(groups: Group[], asked: Asked[]): Order {
+export function orderOf(groups: Group[], asked: Asked[]): Order {
   const places = new Map<string, Placed[]>();
   const answered = asked.filter(({ choice }) => choice === 'place').sort(earlier);
   for (const { at, run, given, milestone, before, rejections } of answered) {

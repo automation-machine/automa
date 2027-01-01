@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { renameSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import './helpers/clock.ts';
 import { pendingDecision } from '../src/kernel/run.ts';
 import type { WorkerTask } from '../src/kernel/runner.ts';
 import { groupsIn } from '../src/runtime/inbox.ts';

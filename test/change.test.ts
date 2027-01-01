@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
+import './helpers/clock.ts';
 import { answerDecision, EventRefused, pendingDecision } from '../src/kernel/run.ts';
 import { resume, start } from '../src/commands.ts';
 import { change } from '../src/flows/change.ts';
