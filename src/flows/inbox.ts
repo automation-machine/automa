@@ -56,11 +56,12 @@ function fromOf({ kind, run, by, flow, role, review, file, line }: Member): stri
  * is marked as quoted, so none of it can pass for a line of the runtime.
  */
 export function shown(member: Member): string {
-  const { item, kind, title, at, text, notCorrected } = member;
+  const { item, kind, title, at, text, reference, notCorrected } = member;
   return [
     `${item}  ${kind}, ${fromOf(member)}, ${at.slice(0, 10)}${title === undefined ? '' : `: ${title}`}`,
     ...quoted(text),
     ...(notCorrected === undefined ? [] : ['Answered as not corrected, with the reason:', ...quoted(notCorrected)]),
+    ...(reference === undefined ? [] : ['The reference to where it came from:', ...quoted(reference)]),
   ].join('\n');
 }
 
@@ -107,11 +108,12 @@ function request(context: Context): DecisionRequest {
         against: ['It stays in the list and has to be read again.'],
       },
     ],
-    // The texts and the reasons are in the question, marked line by line, and are not repeated here without the marks.
+    // The texts, the references and the reasons are in the question, marked line by line, and are not repeated here
+    // without the marks.
     evidence: {
       item: name,
       made: members.length,
-      members: members.map(({ text: _, notCorrected: __, ...rest }) => rest),
+      members: members.map(({ text: _, reference: __, notCorrected: ___, ...rest }) => rest),
       answers: answers.map(({ reason: _, ...rest }) => rest),
     },
     risks:

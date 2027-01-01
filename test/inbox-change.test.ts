@@ -63,13 +63,13 @@ async function carriedOut(scene: Scene) {
   await scene.steps({ implementer: [goodWork], reviewer: [fine] });
 }
 
-/** An inbox with a group of two items that was taken up. */
-async function takenUp() {
+/** An inbox with a group of two items that was taken up. `reference` is where the second came from. */
+async function takenUp(reference?: string) {
   const scene = changeScene({ policy: { acceptance: { mode: 'ask', judges: ['person'] } } });
   const directory = scene.repository.directory;
   allowDeciding(scene);
   const one = await put(directory, { kind: 'idea', text: 'Export an empty month.' });
-  const two = await put(directory, { kind: 'task', text: 'An empty month needs a file.\nWith a second line.', repeats: one });
+  const two = await put(directory, { kind: 'task', text: 'An empty month needs a file.\nWith a second line.', repeats: one, ...(reference === undefined ? {} : { reference }) });
   await decide(directory, one, 'take-up', 'Only the empty file, nothing more.');
   return { scene, directory, one, two };
 }
@@ -148,19 +148,34 @@ test('CHANGE-080: a suggestion is recorded with its title and without the worker
   assert.doesNotMatch(JSON.stringify(read), /secret/);
 });
 
-test('CHANGE-081: the planner and both judges are given the items and the reason, and a change without an item gives no list', async () => {
-  const { scene, one } = await takenUp();
+test('CHANGE-081: the planner, also when asked again, and both judges are given the items with their references and the reason, no objective or request holds a reference, and a change without an item gives no list', async () => {
+  const { scene, directory, one, two } = await takenUp('https://example.org/issues/12');
+  // A log written by hand can hold a reference of several lines, which is given on one.
+  const log = join(directory, '.automa', 'runs', readdirSync(join(directory, '.automa', 'runs')).find((file) => file.startsWith(two.slice(0, 8)))!);
+  writeFileSync(log, readFileSync(log, 'utf8').replace('/issues/12"', '/issues/12\\nand 13"'));
+  const reference = 'https://example.org/issues/12 and 13';
   // A change without an item gives no list.
   await scene.steps({ planner: [plan()] });
   assert.equal('items' in (scene.tasks[0]?.inputs ?? {}), false);
   assert.equal('items' in (pendingDecision(scene.run)?.evidence ?? {}), false);
 
-  scene.startFor({ item: one });
+  // Started with the item that has the reference, whose text is then the request.
+  scene.startFor({ item: two });
   await scene.steps({ planner: [plan()] });
-  const given = scene.tasks[0]?.inputs.items as { reason: string; members: { kind: string; text: string }[] };
+  const given = scene.tasks[0]?.inputs.items as { reason: string; members: { item: string; kind: string; text: string; reference?: string }[] };
   assert.equal(given.reason, 'Only the empty file, nothing more.');
-  assert.deepEqual(given.members.map(({ kind }) => kind), ['idea', 'task']);
+  assert.deepEqual(given.members.map(({ item, kind, reference }) => [item, kind, reference]), [[one, 'idea', undefined], [two, 'task', reference]]);
+  assert.equal('reference' in given.members[0]!, false);
   assert.deepEqual(pendingDecision(scene.run)?.evidence.items, given);
+  assert.equal(pendingDecision(scene.run)?.evidence.request, 'An empty month needs a file.\nWith a second line.');
+
+  answerDecision(scene.run, ada('revise', 'Shorter.'));
+  await scene.steps({ planner: [plan()] });
+  assert.deepEqual(scene.tasks[1]?.inputs.items, given);
+  for (const task of scene.tasks) {
+    assert.equal(task.objective.includes('example.org'), false);
+    assert.equal(String(task.inputs.request).includes('example.org'), false);
+  }
 
   answerDecision(scene.run, ada('approve'));
   await scene.steps({ implementer: [goodWork], reviewer: [fine] });
@@ -168,7 +183,8 @@ test('CHANGE-081: the planner and both judges are given the items and the reason
   assert.equal(scene.run.snapshot().value, 'accepting');
   assert.deepEqual(pendingDecision(scene.run)?.evidence.items, given);
   // The implementer and the reviewer work from the approved plan.
-  assert.deepEqual(scene.tasks.map((task) => [task.role, 'items' in task.inputs]), [['planner', true], ['implementer', false], ['reviewer', false]]);
+  assert.deepEqual(scene.tasks.map((task) => [task.role, 'items' in task.inputs]), [['planner', true], ['planner', true], ['implementer', false], ['reviewer', false]]);
+  for (const task of scene.tasks.slice(2)) assert.equal(JSON.stringify(task).includes('example.org'), false);
 });
 
 test('CHANGE-082: a change for an item that is not taken up ends as stopped, says why, and hands out no task and makes no branch', async () => {

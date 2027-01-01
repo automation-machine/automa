@@ -1,6 +1,6 @@
 # The five tasks of a host
 
-**Status: a design, of which steps 1 to 3 of [the order of the work](#order-of-the-work) are built.** An Automa maintainer agreed to it on January 1, 2027. [DR-0033: A project chooses who does each of the five tasks of a host](decisions/DR-0033-github-is-the-first-host-that-carries-a-whole-flow.md) gives the choice and its reasons. [Order of the work](#order-of-the-work) says what is built first.
+**Status: a design, of which steps 1 to 4 of [the order of the work](#order-of-the-work) are built.** An Automa maintainer agreed to it on January 1, 2027. [DR-0033: A project chooses who does each of the five tasks of a host](decisions/DR-0033-github-is-the-first-host-that-carries-a-whole-flow.md) gives the choice and its reasons. [Order of the work](#order-of-the-work) says what is built first.
 
 Automa runs today on the computer of the person who starts a run, and everything around a flow happens there: an item is put in with a command, a decision is typed into a terminal, and the result is integrated into a local branch. A project that keeps its tickets in Jira, its repository at GitLab and its builds at CircleCI cannot use that, and neither can a company that wants the work to run while nobody's computer is on.
 
@@ -28,7 +28,7 @@ flowchart TB
 
 | Task | What it is | On the user's computer today |
 |---|---|---|
-| proposals | Somebody says what they want changed | `automa start intake` writes an item into a log |
+| proposals | Somebody says what they want changed | `automa start intake` writes an item into a log, with a reference to where it came from when one is given |
 | decisions | A maintainer answers a question of a run, and it is known who answered | `automa answer` records the answer with a name that is declared and not verified, and says where the name came from |
 | work | The runtime and the workers take the steps of a run | In the process that ran the command. The log is a file in the working tree |
 | shown | A person sees what is asked, what was made and how it ended | The question is printed in the terminal. One adapter can publish an approval |
@@ -49,7 +49,7 @@ The same flow, the same policy and the same events give the same next step, whoe
 
 | Task | What a provider needs that Automa does not have |
 |---|---|
-| proposals | A reference on an item to where it came from, and a place for the diff of a proposal, which is not designed yet. A pack calls the intake flow for each ticket |
+| proposals | A place for the diff of a proposal, which is not designed yet. A pack calls the intake flow for each ticket, with its reference |
 | decisions | A way to verify a person and look up their right. The answer already says how the person was recognized, and the policy can require that it was verified |
 | work | A place to keep the log between two steps, and an environment for the checks without the keys of the runtime |
 | shown | Publishing of a question, a candidate and an outcome, with the key the approval has today |
@@ -59,7 +59,7 @@ The same flow, the same policy and the same events give the same next step, whoe
 
 **A pack puts each proposal into the log, through the intake flow.** The runtime does not read a ticket system while it works. The logs stay the one record of what came in ([DR-0031: Everything that waits for a decision is in one inbox](decisions/DR-0031-everything-that-waits-for-a-decision-is-in-one-inbox.md)), and the inbox can be listed and a run replayed when the ticket system cannot be reached.
 
-The intake flow already takes an item from "a person or a program", with a kind, a text and who put it in. An item gets one more field: a reference to where it came from, such as the address of an issue. A proposal can come with a diff, such as a pull request from outside or a maintainer's own correction. Because the runtime does not read a provider while it works, a reference is not enough for a worker to read the diff, so the diff has to be kept with the item. How it is kept is [open](#open). The runtime hands the text and the diff to a worker as material and never as a task ([DR-0034: Only a run changes the code, and everyone else proposes or decides](decisions/DR-0034-only-a-run-changes-the-code.md)).
+The intake flow already takes an item from "a person or a program", with a kind, a text and who put it in. An item can also hold a reference to where it came from, such as the address of an issue. It is a text on one line that the runtime shows with the item and does not look up ([the inbox](commands.md#the-inbox)). A proposal can come with a diff, such as a pull request from outside or a maintainer's own correction. Because the runtime does not read a provider while it works, a reference is not enough for a worker to read the diff, so the diff has to be kept with the item. How it is kept is [open](#open). The runtime hands the text and the diff to a worker as material and never as a task ([DR-0034: Only a run changes the code, and everyone else proposes or decides](decisions/DR-0034-only-a-run-changes-the-code.md)).
 
 The one who proposed gets an answer where the proposal came in: taken up, dropped or put off, with the reason. That is a publication, and [A candidate is shown](#a-candidate-is-shown) covers it.
 
@@ -131,7 +131,7 @@ Each line is a change of its own through [the change flow](change-flow.md), and 
 1. **Built.** An answer records how the person was recognized, and a policy can require that it was verified. Nothing verifies a person yet.
 2. **Built.** A check gets an environment of its own, and the policy names what it may see.
 3. **Built.** The log records the models the harness says it used. Claude Code reports them, which was tried with a real call. For OpenCode the log records that none was reported, and whether it reports one was not tried ([the harness adapters](adapters.md) say what is known).
-4. An item has a reference to where it came from.
+4. **Built.** An item has a reference to where it came from. Nothing publishes an answer there yet.
 5. The host publishes a question, a candidate, an outcome and the answer to a proposal.
 6. A code owners file, when a project has one, says who may decide on a change.
 7. Automa can be used as a library, with an interface for where a log is kept.

@@ -56,6 +56,8 @@ export type Item = {
   /** When it came in. */
   at: string;
   text: string;
+  /** Where an item that was put in came from, on one line, when whoever put it in said so. */
+  reference?: string;
   /** The title of a suggestion. */
   title?: string;
   /** Who put it in, as declared. Only an item that was put in has it. */
@@ -129,7 +131,7 @@ type Read = { run: string; entries: readonly LogEntry[] };
  */
 type Asked = { run: string; at: string; given: string[]; shown: string[]; answer: Answer | null };
 
-const putIn = z.object({ kind: z.enum(PUT_IN_KINDS), text: z.string().min(1), by: z.string(), repeats: z.array(z.string()).optional() });
+const putIn = z.object({ kind: z.enum(PUT_IN_KINDS), text: z.string().min(1), reference: z.string().optional(), by: z.string(), repeats: z.array(z.string()).optional() });
 
 const finding = z.object({
   severity: z.string(),
@@ -162,7 +164,9 @@ function putInBy({ run, entries }: Read): Item[] {
     const parsed = putIn.safeParse(entry.event);
     if (!parsed.success) return [];
     const { kind, text, by, repeats } = parsed.data;
-    return [{ id: `${run.slice(0, 8)}:${entry.seq}.1`, run, kind, at: entry.at, text, by, repeats: repeats ?? [] }];
+    // A log written by hand can hold several lines, and a reference names one place.
+    const reference = oneLine(parsed.data.reference ?? '');
+    return [{ id: `${run.slice(0, 8)}:${entry.seq}.1`, run, kind, at: entry.at, text, ...(reference === '' ? {} : { reference }), by, repeats: repeats ?? [] }];
   });
 }
 
@@ -481,6 +485,8 @@ export function knownSuggestions(repository: string, without?: string): { ids: S
 export const itemRecorded = z.strictObject({
   kind: z.enum(PUT_IN_KINDS),
   text: z.string().min(1),
+  /** Where it came from, as it was given. Left out when nothing was given. */
+  reference: z.string().min(1).optional(),
   /** Who put it in, as declared. */
   by: z.string(),
   repeats: z.array(z.string()),
@@ -489,7 +495,7 @@ export const itemRecorded = z.strictObject({
 /** The fields of the event that says why an item does not enter the inbox. */
 export const itemRefused = z.strictObject({ reason: z.string() });
 
-const Params = z.strictObject({ kind: z.enum(PUT_IN_KINDS), text: z.string(), repeats: z.string().optional(), by: z.string().optional() });
+const Params = z.strictObject({ kind: z.enum(PUT_IN_KINDS), text: z.string(), reference: z.string().optional(), repeats: z.string().optional(), by: z.string().optional() });
 
 /** The effect by which a state asks for an item to be recorded. */
 export const intakeEffect = {
@@ -502,7 +508,7 @@ export const intakeEffect = {
  */
 export function takeIn(repository: string, userName: () => string): Performer {
   return (params) => {
-    const { kind, text, repeats = '', by } = Params.parse(params);
+    const { kind, text, reference, repeats = '', by } = Params.parse(params);
     const named = [...new Set(repeats.split(/[\s,]+/).filter(Boolean))];
     if (named.length > 0) {
       const held = new Set(groupsIn(repository).groups.flatMap(({ members }) => members.map(({ id }) => id)));
@@ -511,7 +517,7 @@ export function takeIn(repository: string, userName: () => string): Performer {
         return { type: 'item.refused', reason: unknown.map((name) => `No log in ${RUNS_DIRECTORY}/ holds an item named "${name}".`).join('\n') };
       }
     }
-    return { type: 'item.recorded', kind, text, by: by ?? (userName() || 'unknown'), repeats: named };
+    return { type: 'item.recorded', kind, text, ...(reference === undefined ? {} : { reference }), by: by ?? (userName() || 'unknown'), repeats: named };
   };
 }
 
@@ -526,6 +532,7 @@ export const itemRead = z.strictObject({
       kind: z.enum(ITEM_KINDS),
       title: z.string().optional(),
       text: z.string(),
+      reference: z.string().optional(),
       run: z.string(),
       at: z.string(),
       by: z.string().optional(),

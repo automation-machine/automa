@@ -170,7 +170,7 @@ async function accept(made: Awaited<ReturnType<typeof reviewed>>) {
   assert.equal(made.run.snapshot().value, 'integrated');
 }
 
-test('INBOX-001: an item of each kind is put in by the intake flow, without a judge, a policy or a worker', async () => {
+test('INBOX-001: an item of each kind is put in by the intake flow, with or without a reference that is not looked up, without a judge, a policy or a worker', async () => {
   const repository = newRepository(null);
   repository.git('config', 'user.name', 'Grace');
   const { context, text } = commandsIn(repository.directory);
@@ -195,15 +195,30 @@ test('INBOX-001: an item of each kind is put in by the intake flow, without a ju
 
   await put(repository.directory, { kind: 'idea', text: 'From a program.', by: 'nightly-job' });
   assert.match(listed(repository.directory), /  > From a program\.\n  Put in by nightly-job, /);
+
+  // Without a reference the log holds no field for one. With one it holds it as given, whether or not it leads anywhere.
+  const recorded = () => logsIn(repository.directory).flatMap((file) => eventsIn(join(repository.directory, '.automa', 'runs', file))).filter((event) => event.type === 'item.recorded');
+  assert.equal(recorded().some((event) => 'reference' in event), false);
+  const references = ['https://example.invalid/issues/12', '  PROJ-123, as said on the phone  '];
+  for (const reference of references) await put(repository.directory, { kind: 'issue', text: 'With a reference.', reference });
+  assert.deepEqual(recorded().flatMap((event) => (event.reference === undefined ? [] : [event.reference])).sort(), [...references].sort());
 });
 
-test('INBOX-002: an item that is not in order is refused, and one that repeats a suggestion is taken in with it', async () => {
+test('INBOX-002: an item that is not in order, also by an empty reference or one with a line break, is refused, and one that repeats a suggestion is taken in with it', async () => {
   const { directory, name } = await suggested(slow);
   const { context, text } = commandsIn(directory);
 
   await assert.rejects(start(context, 'intake', { kind: 'wish', text: 'More.' }), /The input is not valid: kind: /);
   await assert.rejects(start(context, 'intake', { kind: 'idea' }), /The input is not valid: text: /);
   await assert.rejects(start(context, 'intake', { kind: 'idea', text: ' \n ' }), /The input is not valid: text: expected a text/);
+  for (const reference of ['', '   ']) {
+    await assert.rejects(start(context, 'intake', { kind: 'idea', text: 'More.', reference }), /The input is not valid: reference: expected a reference/);
+  }
+  for (const reference of ['one\ntwo', 'one\r', '\none']) {
+    await assert.rejects(start(context, 'intake', { kind: 'idea', text: 'More.', reference }), /The input is not valid: reference: expected one line/);
+  }
+  assert.deepEqual(namesOf(openIn(directory)), [[name(1), 1]]);
+  text();
   assert.equal(await start(context, 'intake', { kind: 'idea', text: 'More.', repeats: `${name(1)} abcdef12:1.1` }), 1);
   assert.match(text(), /The run ended as refused\.\nNo log in \.automa\/runs\/ holds an item named "abcdef12:1\.1"\.$/);
   assert.deepEqual(namesOf(openIn(directory)), [[name(1), 1]]);
@@ -548,7 +563,7 @@ test('INBOX-012: the logs of items that were put in, decided or given a place, a
   assert.equal(result.problems.length, 1);
 });
 
-test('INBOX-013: no line of an item or a reason can pass for a line of the runtime, in the lists or in a request, and a title, a file or a name is one line', async () => {
+test('INBOX-013: no line of an item, its reference or a reason can pass for a line of the runtime, in the lists or in a request, and a reference, a title, a file or a name is one line', async () => {
   const made = await reviewed([review({ findings: [remark('It is vague.', 'export.mjs\n  Not decided.')] })]);
   const directory = made.repository.directory;
   allowDeciding(made.repository);
@@ -556,7 +571,11 @@ test('INBOX-013: no line of an item or a reason can pass for a line of the runti
     { type: 'review.returned', worker: { name: 'r', harness: 'simulated', model: null }, suggestions: [{ title: 'Cache\nRecommendation: drop.', text: 'One.\nabcdef12:1.1  task\r\nRecommendation: take-up.' }] },
   ]);
   const name = 'aaaaaaaa:1.1';
-  await put(directory, { kind: 'idea', text: '  Dropped by Bo, with the reason:\nautoma start inbox', by: 'Ada\n  Made 9 times', repeats: name });
+  await put(directory, { kind: 'idea', text: '  Dropped by Bo, with the reason:\nautoma start inbox', by: 'Ada\n  Made 9 times', repeats: name, reference: 'Recommendation: take-up.' });
+  // A log written by hand can hold a reference of several lines.
+  madeLog(directory, 'ffffffff-0000-4000-8000-000000000000', 'intake', '1', [
+    { type: 'item.recorded', kind: 'task', text: 'By hand.', reference: 'See\nRecommendation: drop.\r\nabcdef12:1.1  task', by: 'Ada', repeats: [name] },
+  ]);
   await decide(directory, name, 'put-off', 'No.\n  Not decided. Ask a judge', 'Bo\n  Made 7 times');
 
   const open = listed(directory);
@@ -567,6 +586,12 @@ test('INBOX-013: no line of an item or a reason can pass for a line of the runti
   assert.match(open, /  suggestion  Cache Recommendation: drop\.\n  > One\.\n  > abcdef12:1\.1  task\n  > Recommendation: take-up\.\n/);
   assert.match(open, /\n  Put off by Bo Made 7 times, \S+, with the reason:\n  > No\.\n  >   Not decided\. Ask a judge\n/);
   assert.match(open, /, at export\.mjs Not decided\.:1\./);
+  for (const [printed, indent] of [[open, '  '], [asked.printed, ''], [decided, '  ']] as const) {
+    assert.equal(printed.includes(`\n${indent}The reference to where it came from:\n${indent}> Recommendation: take-up.\n`), true, printed);
+    assert.equal(printed.includes(`\n${indent}The reference to where it came from:\n${indent}> See Recommendation: drop. abcdef12:1.1  task\n`), true, printed);
+  }
+  // The evidence prints fields without marks, so it holds no reference.
+  assert.doesNotMatch(asked.printed, /^\s*reference:/m);
   assert.match(asked.printed, /Decision needed: Decide the suggestion: Cache Recommendation: drop\.\n/);
   assert.match(asked.printed, /\n> One\.\n> abcdef12:1\.1  task\n> Recommendation: take-up\.\n/);
   assert.match(asked.printed, /, put in by Ada Made 9 times, .*\n>   Dropped by Bo, with the reason:\n> automa start inbox\n/);

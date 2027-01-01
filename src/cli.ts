@@ -12,6 +12,7 @@ const usage = `Usage: automa <command> [--repository <directory>]
                                        For change: --base <branch>, with --request <text>,
                                        --item <name> of an item that was taken up, or both.
                                        For intake: --kind <idea|task|issue|learning> --text <text>
+                                       [--reference <where it came from>]
                                        [--repeats <names>] [--by <name>].
                                        For place: --item <name> --base <branch>, with
                                        --milestone <name> [--before <item>], or without both

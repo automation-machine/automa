@@ -177,6 +177,14 @@ It is in the inbox as 7d0e41b2:1.1.
 Commit .automa/runs/7d0e41b2-....jsonl so the item is kept with the repository.
 ```
 
+`--reference` says where the item came from, such as the address of an issue or the key of a ticket:
+
+```text
+$ automa start intake --kind issue --text "The export of a year fails." --reference https://example.org/issues/12
+```
+
+It is a text on one line, and the log holds it as it was given. An empty one, or one with a line break, is refused. The runtime does not look it up, does not check that it is an address and asks no provider, so one that leads nowhere is accepted. Two items with the same reference are not one group: only `--repeats` makes them one. The lists and the request about the item or its place show it with its item, on a line of its own after a line that says what it is.
+
 `--by` says who puts it in, and is the `user.name` of Git when it is left out. `--repeats` names one or more earlier items that say the same, with spaces or commas between them. An item that names items of two groups joins the two. An item of any kind can be named, a suggestion too.
 
 Other items come in by themselves:
@@ -241,7 +249,7 @@ Commit .automa/runs/4c1f0a52-....jsonl so the decision is kept with the reposito
   { "format": 1, "judges": ["person"] }
   ```
 
-- **The request holds every item of the group in full**, however long, each with where it came from, and every earlier answer about one of them. It does not name the workers. A judge can so see when two items were put together that do not say the same.
+- **The request holds every item of the group in full**, however long, each with where it came from and its reference when it has one, and every earlier answer about one of them. It does not name the workers. A judge can so see when two items were put together that do not say the same.
 - **The runtime recommends nothing**, because it cannot tell what is worth doing.
 - **The answer is recorded with what the judge saw and the reason**, as every decision is. A project can later try a judge agent against these answers before it lets one decide ([the goal of a judge agent taking over a control point](goals/a-judge-agent-can-take-over-a-control-point.md)).
 - **A group that was put off stays open** and a judge can be asked again. A group that was taken up or dropped, or that a run waits to decide, is not asked about: a second run ends as stopped and says which run holds the decision.
@@ -261,7 +269,7 @@ automa start change --item de891fd8:3.1 --base main
 automa start change --item de891fd8:3.1 --base main --request "<how much of it is wanted>"
 ```
 
-Without `--request`, the text of the named item is the request. The run records every item of the group, with why the judge took it up, and gives them to the planner and to the judges of the plan and of the result. When no log holds the name, or the group was dropped or is open, the run ends as stopped and says why, before any task and without a branch. Several changes can be started for one group, because a change can be stopped, rejected or cover only a part.
+Without `--request`, the text of the named item is the request. The run records every item of the group, with why the judge took it up, and gives them to the planner and to the judges of the plan and of the result. The [reference](#the-inbox) of an item is recorded with it and given to them as a field of that item under `items`; the runtime puts it neither in the objective of a task nor in the request. When no log holds the name, or the group was dropped or is open, the run ends as stopped and says why, before any task and without a branch. Several changes can be started for one group, because a change can be stopped, rejected or cover only a part.
 
 **Not built:**
 

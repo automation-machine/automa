@@ -159,6 +159,10 @@ function printItem(context: Context, item: Item): void {
     context.print('  Answered as not corrected, with the reason:');
     printQuoted(context, item.notCorrected);
   }
+  if (item.reference !== undefined) {
+    context.print('  The reference to where it came from:');
+    printQuoted(context, item.reference);
+  }
   context.print(`  ${originOf(item)}`);
 }
 

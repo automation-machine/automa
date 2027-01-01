@@ -10,6 +10,8 @@ import { intakeEffect, itemRecorded, itemRefused, PUT_IN_KINDS } from '../runtim
 const input = z.strictObject({
   kind: z.enum(PUT_IN_KINDS),
   text: z.string().regex(/\S/, 'expected a text'),
+  /** Where the item came from, such as the address of an issue. It is recorded as given and not looked up. */
+  reference: z.string().regex(/\S/, 'expected a reference').regex(/^[^\r\n]*$/, 'expected one line').optional(),
   /** The names of the earlier items this one repeats, with spaces or commas between them. */
   repeats: z.string().optional(),
   /** Who puts it in. The name Git has for the user when none is given. */

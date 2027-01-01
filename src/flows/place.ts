@@ -108,12 +108,13 @@ function request(context: Context): DecisionRequest {
         against: ['What was proposed is not done.'],
       },
     ],
-    // The texts and the reasons are in the question, marked line by line, and are not repeated here without the marks.
+    // The texts, the references and the reasons are in the question, marked line by line, and are not repeated here
+    // without the marks.
     evidence: {
       item: name,
       milestone: milestone?.name ?? 'none',
       order: read.order.map(({ item }) => item),
-      members: members.map(({ text: _, notCorrected: __, ...rest }) => rest),
+      members: members.map(({ text: _, reference: __, notCorrected: ___, ...rest }) => rest),
     },
     risks:
       unread.length === 0

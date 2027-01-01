@@ -37,7 +37,7 @@ The first line starts the run, and no later line does.
 
 The events of a flow are defined in its code. Two things are worth knowing when a log of the change flow is read:
 
-- A run that was started for an item has `item` in the input of `run.started`, and `items.read` or `items.unavailable` after `base.recorded`. `items.read` holds the group and every item of it, and the reason it was taken up.
+- A run that was started for an item has `item` in the input of `run.started`, and `items.read` or `items.unavailable` after `base.recorded`. `items.read` holds the group and every item of it, and the reason it was taken up. An item that was put in with a reference to where it came from has it as `reference`, on one line, as `item.read` of the inbox flow and `place.read` of the place flow do. The field is left out otherwise, and logs of earlier runs have none.
 - The result of a review may have `repeated`: the name, kind and text of each item its findings name under `repeats`. The runtime writes it. It is left out when they name none, and logs of earlier versions have none.
 
 ## A failed task
