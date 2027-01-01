@@ -4,13 +4,13 @@ People and agents see things that should perhaps lead to work: an idea, a task, 
 
 ## Acceptance criteria
 
-### INBOX-001: An item is put in with its kind and its text
+### INBOX-001: An item is put in with its kind and its text, and can say where it came from
 
-Given a person or a program that gives a kind, which is idea, task, issue or learning, and a text, when the intake flow is started with them, then the log of that run holds the kind, the whole text, who put it in as declared, and the time. The run ends without asking a judge, and the item is open in the inbox. This needs neither a policy nor a worker.
+Given a person or a program that gives a kind, which is idea, task, issue or learning, and a text, with or without a reference to where the item came from, when the intake flow is started with them, then the log of that run holds the kind, the whole text, the reference as it was given when there is one, who put it in as declared, and the time. The run ends without asking a judge, and the item is open in the inbox. This needs neither a policy nor a worker. The reference is not looked up, so one that leads nowhere or is no address is recorded as well.
 
 ### INBOX-002: An item that is not in order does not enter the inbox
 
-Given an item with another kind than the four, without a text, or that says it repeats an item no log holds, when it is put in, then the command says what is wrong and does not end with 0, and the inbox lists no such item. A suggestion can be named as what an item repeats.
+Given an item with another kind than the four, without a text, with a reference that is empty or has a line break, or that says it repeats an item no log holds, when it is put in, then the command says what is wrong and does not end with 0, and the inbox lists no such item. A suggestion can be named as what an item repeats.
 
 ### INBOX-003: The remarks of an integrated change come in by themselves
 
@@ -54,7 +54,7 @@ Given a candidate whose only logs are of items that were put in, decided or give
 
 ### INBOX-013: What another wrote cannot pass for a line of the runtime
 
-Given an item, a reason or the outcome of a milestone whose text has lines that look like those the runtime writes, such as the name of another item, a command, a recommendation or a decision, when the inbox, the milestones, the next work or a request about an item or its place is printed, then every line of that text has a mark in front that no line of the runtime has. A title, a file or a name is printed on one line, also when a log or a document holds it on several.
+Given an item, its reference, a reason or the outcome of a milestone whose text has lines that look like those the runtime writes, such as the name of another item, a command, a recommendation or a decision, when the inbox, the milestones, the next work or a request about an item or its place is printed, then every line of that text has a mark in front that no line of the runtime has. A reference, a title, a file or a name is printed on one line, also when a log or a document holds it on several.
 
 ### INBOX-014: A judge is given every item of the group in full
 
@@ -99,3 +99,11 @@ Given a group that was taken up and one or more runs of the change flow that wer
 ### INBOX-024: An item without a change is shown with the command that starts one
 
 Given a group that was taken up and for none of whose items a run of the change flow was started, when the list is asked for what was decided, then it says that there is none and shows the command that starts a change for the group. A group that was dropped is shown with neither.
+
+### INBOX-025: The reference of an item is shown with it
+
+Given a group in which an item was put in with a reference, when the inbox, what was decided, the milestones or the next work is listed, or a judge is asked about the item or its place, then the reference is shown with that item and with no other item of the group. For an item without one, nothing is said about a reference.
+
+### INBOX-026: Runs from before the reference still hold
+
+Given logs of the intake, inbox, place and change flows that were recorded before an item could have a reference, when they are read, then their items, decisions, places and started changes are listed as before. A run among them that waits for a judge can still be answered.

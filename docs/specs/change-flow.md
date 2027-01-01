@@ -326,7 +326,7 @@ Given a change started for an item that was taken up, when the first task is giv
 
 ### CHANGE-081: The planner and the judges are given the items a change is started for
 
-Given a change started for an item that was taken up, when the planner is given its task, also when it is asked again, or a judge is asked to approve the plan or to accept the result, then the inputs or the request hold every recorded item of the group with its kind and its text, and the reason the group was taken up. A change that was started without an item gives no such list.
+Given a change started for an item that was taken up, when the planner is given its task, also when it is asked again, or a judge is asked to approve the plan or to accept the result, then the inputs or the request hold every recorded item of the group with its kind, its text and, where it has one, its reference on one line, and the reason the group was taken up. The runtime puts a reference only in that list, and neither in the objective of the task nor in the request for the change. A change that was started without an item gives no such list.
 
 ### CHANGE-082: A change for an item that is not taken up does not start
 
