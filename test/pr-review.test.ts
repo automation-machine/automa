@@ -455,7 +455,8 @@ test('a log whose answer was edited afterwards does not replay', async () => {
 
 test('an approval is published to the host once, with what was approved and by whom', async () => {
   const { host, candidate, base, file, run, steps } = scene(feature);
-  await steps();
+  // The runtime can perform everything the flow asks for up to the judge.
+  await assert.doesNotReject(steps);
   answerDecision(run, person);
 
   assert.equal(await steps(), 'done');
