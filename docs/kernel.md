@@ -249,7 +249,7 @@ A simulated worker returns what a script says, turn by turn. The tests use it to
 | `src/runtime/order.ts` | Ordering names and times the same way on every computer |
 | `src/runtime/checks.ts` | Running the checks |
 | `src/runtime/environment.ts` | The environment a command on a candidate is given |
-| `src/runtime/host.ts` | Publishing a decision to the host |
+| `src/runtime/host.ts` | Publishing to the host, once for a key: an approval, the question of a run and the answer to a proposal |
 | `src/runtime/workspace.ts` | A worker that reads a candidate through an agent harness |
 | `src/runtime/suggestions.ts` | The suggestions a worker gives with a result, and finding them in a log |
 | `src/runtime/inbox.ts` | The items of the inbox and what was decided about them, computed from the logs, recording one that is put in, reading one for a judge, and reading the items a change is started for |
