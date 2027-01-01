@@ -134,7 +134,7 @@ node src/cli.ts start change --request "<what is wanted>" --base main
 | `inbox` | Lists [what waits for a decision](#the-inbox) on whether it becomes work, oldest first. With `--decided`, lists what was taken up or dropped, by whom and why, and the changes started for what was taken up |
 | `milestones` | Shows [the milestones](#the-order-of-the-work) of the branch `--base` names, with their items and state, then what is taken up without a milestone |
 | `next` | Names [the item that comes next](#what-comes-next) by the milestones of `--base`, with the command that starts its change |
-| `check` | Runs [the integration check](integration-check.md) |
+| `check` | Runs [the integration check](integration-check.md). Run it with [the Automa of the base](integration-check.md#which-automa-runs-the-check) |
 
 A fault, such as a role without a worker or a workers file that is not valid, stops the command and leaves the run in its state. Nothing is recorded for that step, and `resume` takes the run up when the fault is gone. A harness that is not installed or a model that cannot be reached is not such a fault: the task has failed, which is recorded and counts against the attempts or rounds the policy allows.
 

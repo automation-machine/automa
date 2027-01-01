@@ -26,6 +26,41 @@ The candidate may be integrated.
 
 Automa is not published yet. In a clone of Automa, the command is `node src/cli.ts check`.
 
+## Which Automa runs the check
+
+**Run the check with the Automa of the base.** That is the Automa whose flows the run followed and that the candidate has not touched. The check replays a log with the flows of the Automa that runs it. It reads no flow from the candidate, and it does not fall back to another version. The policy is read from the base for the same reason: a candidate must not choose the rules it is judged by ([DR-0009: A refusal is enforced where work is integrated](decisions/DR-0009-a-refusal-is-enforced-where-work-is-integrated.md)). A candidate that alters Automa can change a flow without giving it a new version, and can change the code of the check, so the candidate's Automa must not be the one that judges it.
+
+The check cannot tell whether the Automa that runs it is the one of the base. Whoever sets up the command or the job has to ensure it.
+
+**In a project that uses Automa**, it is the version of Automa that the base names, such as in its lock file, and not the newest one.
+
+**In Automa's own repository**, it is a checkout of the base with its own dependencies installed, pointed at the repository with `--repository`. Before a push, from the root of the repository:
+
+```sh
+git worktree add --detach ../automa-base origin/main
+(cd ../automa-base && npm ci)
+node ../automa-base/src/cli.ts check --repository . --base origin/main --candidate main
+git worktree remove --force ../automa-base
+```
+
+In a job that runs on a push, the base is the commit the push started from. Here `BEFORE` and `AFTER` are the commits before and after the push:
+
+```sh
+git worktree add --detach "$RUNNER_TEMP/automa-base" "$BEFORE"
+(cd "$RUNNER_TEMP/automa-base" && npm ci)
+node "$RUNNER_TEMP/automa-base/src/cli.ts" check --repository . --base "$BEFORE" --candidate "$AFTER"
+```
+
+Such a job reports after the fact. It refuses nothing, and the pushed commits decide what the job itself does.
+
+### A log of another version
+
+A log that follows another version of its flow than this Automa has does not let the candidate be integrated. That holds for the version of the candidate, and for a version that neither the base nor the candidate has. When no run was accepted for the candidate, and the base does not hold the log as it is, the check also says which version the run followed, which version this Automa has, and that the check has to be run with the Automa of the base. It says nothing of this for a log the base already holds, because a project keeps the logs of earlier versions.
+
+A change that gives a flow a new version passes the check of the Automa of the base, because its own run followed the version of the base. If the base got a new version of the flow after the run, the candidate needs a new run.
+
+When one push holds several integrated changes, each is checked against the base it had: with the commit before the change as `--base`, the Automa of that commit, and as `--candidate` the commit that holds the log of its run and no later change.
+
 ### Checking a change the change flow integrated
 
 The change flow integrates as its last step, so the base branch already holds the change when the check runs. Name what the change was integrated into, which is the base as it was before, and commit the log of the run on the base branch first:
@@ -34,7 +69,7 @@ The change flow integrates as its last step, so the base branch already holds th
 automa check --base origin/main --candidate main
 ```
 
-Before a push, `origin/main` is that earlier base. In a job that runs on a push, it is the commit the push started from. Naming the branch itself, as in `--base main`, compares the change with itself: the check then reads the policy from the result, and a change that altered the policy is refused although a person accepted it.
+Before a push, `origin/main` is that earlier base. In a job that runs on a push, it is the commit the push started from. Where the change alters Automa itself, run the command with [the Automa of that base](#which-automa-runs-the-check). Naming the branch itself, as in `--base main`, compares the change with itself: the check then reads the policy from the result, and a change that altered the policy is refused although a person accepted it.
 
 ### A change whose base moved
 
@@ -65,7 +100,7 @@ A log comes with the candidate, so the check trusts nothing it says. Before the 
 
 ## An example for GitHub Actions
 
-The example has not been run, because it needs a published Automa.
+The example has not been run, because it needs a published Automa. It assumes that the project's `package.json` and lock file name the version of Automa it uses.
 
 ```yaml
 name: Integration check
@@ -82,20 +117,30 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
+          ref: ${{ github.base_ref }}
           fetch-depth: 0
           persist-credentials: false
+      - name: Fetch the candidate without checking it out
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.pull_request.number }}
+        run: git -c credential.helper= -c credential.helper='!gh auth git-credential' fetch --no-tags origin "pull/$NUMBER/head"
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-      - run: npx @automation-machine/automa check --base "origin/${{ github.base_ref }}"
+      - run: npm ci --ignore-scripts
+      - env:
+          BASE: ${{ github.base_ref }}
+          CANDIDATE: ${{ github.event.pull_request.head.sha }}
+        run: npx --no @automation-machine/automa check --base "origin/$BASE" --candidate "$CANDIDATE"
 ```
 
-Three choices in it matter:
+Four choices in it matter:
 
-- **`pull_request_target` takes the workflow from the base.** With `pull_request`, the workflow file comes from the pull request, and a candidate could change the check that judges it.
-- **The head commit is checked out, with the full history.** The merge commit that GitHub builds has other content.
-- **Nothing from the candidate is run.** The check reads files and Git objects. It does not install the project or run its tests, which is what makes it safe to run on a workflow that comes from the base.
+- **`pull_request_target` does not take the workflow from the pull request.** With `pull_request`, the workflow file comes from the pull request, and a candidate could change the check that judges it. With `pull_request_target`, GitHub takes it from a branch of the repository: from the default branch, also for a pull request into another branch.
+- **The base branch is checked out, by name.** The Automa that is installed, and every file and setting that `npm` reads in the directory, are those of the base. The version of Automa is the one the base uses, and `npx --no` does not fetch another.
+- **The head commit of the candidate is fetched and not checked out, with the full history.** The check reads the logs and the content from Git objects. The merge commit that GitHub builds has other content.
+- **Nothing from the candidate is run.** The job installs what the base names, and neither installs nor tests the candidate.
 
 A project then makes the job `check` a required status check for its integration branch.
 

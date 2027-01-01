@@ -260,7 +260,7 @@ automa check --base origin/main --candidate main
 git push
 ```
 
-The log is the record of the run: the plan, who decided what and from which evidence, the reviews and the results of the checks. [The integration check](../docs/integration-check.md) reads it from the branch the change was integrated into, so commit it there. The command above runs that check before the push.
+The log is the record of the run: the plan, who decided what and from which evidence, the reviews and the results of the checks. [The integration check](../docs/integration-check.md) reads it from the branch the change was integrated into, so commit it there. The command above runs that check before the push. Run it with [the Automa of the base](../docs/integration-check.md#which-automa-runs-the-check): the version your project used before the change, which matters when the change updates Automa.
 
 ## What a change leaves in your repository
 

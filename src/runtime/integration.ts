@@ -54,6 +54,8 @@ export function checkIntegration(options: IntegrationOptions): IntegrationCheck 
   const problems: string[] = [];
   const logs: IntegrationCheck['logs'] = [];
   let accepted: IntegrationCheck['accepted'] = null;
+  // The logs that follow another version of their flow than this Automa has, with what to say about each.
+  const otherVersions: { log: IntegrationCheck['logs'][number]; advice: string }[] = [];
   for (const { path, text } of files) {
     // The directory is not part of the candidate, so nothing but logs may be kept there.
     if (!/^[^/]+\.jsonl$/.test(path.slice(RUNS_DIRECTORY.length + 1))) {
@@ -70,15 +72,44 @@ export function checkIntegration(options: IntegrationOptions): IntegrationCheck 
     const check = checkLog(repository, flows, entries, { content, base });
     // The run of a flow that accepts no candidate, such as a decision about an item, says nothing about this one.
     if (check === null) continue;
-    logs.push({ path, problems: check.problems });
+    const log = { path, problems: check.problems };
+    logs.push(log);
+    const advice = versionAdvice(flows, entries);
+    if (advice !== null) otherVersions.push({ log, advice });
     if (check.problems.length === 0 && accepted === null && check.binding !== null) {
       accepted = { log: path, run: String(entries[0]?.event.run), binding: check.binding };
     }
   }
   if (accepted === null) {
+    // A project keeps the logs of earlier versions, so only a log that the candidate brings is worth the advice.
+    const brought = broughtLogs(repository, base, candidate);
+    for (const { log, advice } of otherVersions) if (brought.has(log.path)) log.problems.push(advice);
     problems.push(`No run in ${RUNS_DIRECTORY}/ of ${candidate} was accepted for this candidate`);
   }
   return { problems, accepted, logs };
+}
+
+/**
+ * What to say about a log that follows another version of its flow than this Automa has, or null when it follows the
+ * same one. The check reads no flow from a commit, so only the Automa of the base can tell what such a run was worth.
+ */
+function versionAdvice(flows: IntegrationOptions['flows'], entries: LogEntry[]): string | null {
+  const start = entries[0]?.event;
+  const id = String(start?.flow);
+  const known = Object.hasOwn(flows, id) ? flows[id] : undefined;
+  const version = known?.flow.machine.version ?? null;
+  if (known === undefined || start?.version === version) return null;
+  // The version of the run comes from its log, which can say anything, so it is written as JSON.
+  const named = (value: unknown) => (value == null ? '(none)' : JSON.stringify(value));
+  return `The run followed version ${named(start?.version)} of the flow "${id}", and this Automa has version ${named(version)}. Run the check with the Automa of the base`;
+}
+
+/** The logs of a candidate that its base does not hold as they are. */
+function broughtLogs(repository: string, base: string, candidate: string): Set<string> {
+  const listed = (commit: string) => git(repository, ['ls-tree', '-r', '-z', commit, '--', `${RUNS_DIRECTORY}/`]).split('\0').filter(Boolean);
+  const held = new Set(listed(base));
+  // A line holds the identifier of the content and, after a tab, the path.
+  return new Set(listed(candidate).filter((line) => !held.has(line)).map((line) => line.slice(line.indexOf('\t') + 1)));
 }
 
 function checkLog(

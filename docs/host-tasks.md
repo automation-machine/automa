@@ -112,7 +112,7 @@ The question of a run is the decision request, unchanged. A pack shows it and br
 
 ## Integration is enforced
 
-`automa check` answers one question: was exactly this candidate accepted by a run, under the policy the base holds? [The integration check](integration-check.md) describes it. A provider runs the command as a job that has to pass before anything reaches the base, and that is the whole of the task ([DR-0009: A refusal is enforced where work is integrated](decisions/DR-0009-a-refusal-is-enforced-where-work-is-integrated.md)).
+`automa check` answers one question: was exactly this candidate accepted by a run, under the policy the base holds? [The integration check](integration-check.md) describes it. A provider runs the command, with [the Automa of the base](integration-check.md#which-automa-runs-the-check), as a job that has to pass before anything reaches the base, and that is the whole of the task ([DR-0009: A refusal is enforced where work is integrated](decisions/DR-0009-a-refusal-is-enforced-where-work-is-integrated.md)).
 
 **On the user's computer integration is not enforced.** A person can always commit to the base directly. The check can be run by hand or from a hook, and Automa cannot promise more there, because nothing may depend on setup in each clone. Enforcement is what a provider adds.
 

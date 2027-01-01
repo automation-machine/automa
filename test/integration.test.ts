@@ -6,11 +6,21 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
+import { createMachine } from 'xstate';
 import { flows } from '../src/flows/index.ts';
-import { answerDecision } from '../src/kernel/run.ts';
+import { prReview } from '../src/flows/pr-review.ts';
+import type { Flow } from '../src/kernel/flow.ts';
+import { openLog, readLog } from '../src/kernel/log.ts';
+import { replay } from '../src/kernel/replay.ts';
+import { answerDecision, startRun } from '../src/kernel/run.ts';
+import { runSteps } from '../src/kernel/runner.ts';
 import { checkIntegration } from '../src/runtime/integration.ts';
-import { defaultPolicy, POLICY_FILE } from './helpers/repository.ts';
-import { broken, eventsIn, feature, person, scene } from './helpers/scene.ts';
+import { performers } from '../src/runtime/performers.ts';
+import { newRunLog } from '../src/runtime/runs.ts';
+import { simulatedHost } from '../src/runtime/simulated-host.ts';
+import { defaultPolicy, newRepository, POLICY_FILE } from './helpers/repository.ts';
+import type { Repository } from './helpers/repository.ts';
+import { broken, eventsIn, feature, honest, person, scene } from './helpers/scene.ts';
 import type { Scene } from './helpers/scene.ts';
 
 type Names = { candidate: string; base: string };
@@ -245,6 +255,123 @@ test('an unknown name or a base without a policy is a problem, not a pass', asyn
   const result = check(made, { candidate: 'change', base: 'empty' });
   assert.match(result.logs[0]?.problems[0] ?? '', /holds no policy at \.automa\/policies\/pr-review\.json/);
   assert.equal(result.accepted, null);
+});
+
+// The flows of this process stand for the Automa of the base. The repository of a test holds the definition of a
+// flow as a file, which a candidate changes, and the check reads no flow from it.
+const FLOW_FILE = 'src/flows/pr-review.ts';
+const definition = readFileSync(new URL('../src/flows/pr-review.ts', import.meta.url), 'utf8');
+const version = String(prReview.machine.version);
+const nextVersion = String(Number(version) + 1);
+
+/** Puts the definition of the flow on the base and gives the candidate another one. */
+function changeFlow(repository: Repository, altered: string): void {
+  assert.notEqual(altered, definition);
+  repository.git('switch', '--quiet', 'main');
+  repository.write(FLOW_FILE, definition);
+  repository.commit('The flow of the base');
+  repository.git('switch', '--quiet', 'change');
+  repository.git('reset', '--quiet', '--hard', 'main');
+  repository.write(FLOW_FILE, altered);
+}
+
+/** The flow as another Automa has it, under another version. */
+function flowOfVersion(other: string): Flow {
+  return { ...prReview, machine: createMachine({ ...prReview.machine.config, version: other } as any, prReview.machine.implementations as any) };
+}
+
+const doesNotReplay = (followed: string, has: string) =>
+  `The log does not replay. Entry 0: the run follows flow "pr-review" version ${followed}, not flow "pr-review" version ${has}`;
+const runWithTheBase = (followed: string, has: string) =>
+  `The run followed version "${followed}" of the flow "pr-review", and this Automa has version "${has}". Run the check with the Automa of the base`;
+
+test('INTEGRATION-001: a change that gives its flow a new version passes the check of the Automa of the base', async () => {
+  const made = await recorded((repository) => changeFlow(repository, definition.replace(`version: '${version}'`, `version: '${nextVersion}'`)));
+  assert.equal(eventsIn(made.file)[0]?.version, version);
+
+  const result = check(made);
+  const command = spawnSync(process.execPath, [fileURLToPath(new URL('../src/cli.ts', import.meta.url)), 'check', '--base', 'main', '--candidate', 'change'], {
+    cwd: made.repository.directory,
+    encoding: 'utf8',
+  });
+
+  assert.deepEqual(result.problems, []);
+  assert.equal(result.accepted?.run, made.run.id);
+  assert.equal(command.status, 0, command.stdout + command.stderr);
+  assert.match(command.stdout, /The candidate may be integrated\./);
+});
+
+test('INTEGRATION-002: a flow that the candidate changed without a new version does not count', async () => {
+  // The flow of the candidate goes on to the review also when a check failed.
+  const changed: Flow = { ...prReview, machine: prReview.machine.provide({ guards: { checksPassed: () => true } }) };
+  const repository = newRepository();
+  repository.git('switch', '--quiet', '--create', 'change');
+  changeFlow(repository, definition.replace("guard: 'checksPassed',", ''));
+  broken(repository);
+  repository.commit('Change');
+  const { id, file } = newRunLog(repository.directory);
+  const run = startRun(changed, openLog(file), names, id);
+  const steps = () => runSteps(run, { workers: { reviewer: honest }, performers: performers(repository.directory, { local: simulatedHost() }) });
+  await steps();
+  answerDecision(run, person);
+  await steps();
+  repository.commit('Record the run');
+  assert.equal(replay(changed, readLog(file).entries).snapshot.value, 'approved');
+
+  const result = checkIntegration({ repository: repository.directory, flows, ...names });
+
+  assert.equal(eventsIn(file)[3]?.type, 'review.returned');
+  assert.deepEqual(result.logs[0]?.problems, ['The log does not replay. Entry 3: the flow does not allow "review.returned" in state "rejected"']);
+  assert.equal(result.accepted, null);
+  assert.equal(result.problems.length, 1);
+});
+
+test('INTEGRATION-003: a log of another version that the candidate brings is refused, and the check says which Automa has to run it', async () => {
+  // A log of the version of the base, and a check that the Automa of the candidate runs.
+  const ofBase = await recorded();
+  const byCandidate = checkIntegration({ repository: ofBase.repository.directory, flows: { 'pr-review': { ...flows['pr-review']!, flow: flowOfVersion(nextVersion) } }, ...names });
+  assert.deepEqual(byCandidate.logs[0]?.problems, [doesNotReplay(version, nextVersion), runWithTheBase(version, nextVersion)]);
+  assert.equal(byCandidate.accepted, null);
+
+  // A log of the version of the candidate, and of a version that neither has.
+  for (const other of [nextVersion, '999']) {
+    const made = await recorded();
+    rewrite(made, 0, (event) => (event.version = other));
+    const result = check(made);
+    assert.deepEqual(result.logs[0]?.problems, [doesNotReplay(other, version), runWithTheBase(other, version)]);
+    assert.equal(result.accepted, null);
+    assert.equal(result.problems.length, 1);
+  }
+});
+
+test('INTEGRATION-003: the check gives no advice for a log of another version that the base already holds', async () => {
+  const made = await recorded();
+  rewrite(made, 0, (event) => (event.version = '0'));
+  made.repository.git('switch', '--quiet', 'main');
+  made.repository.git('checkout', '--quiet', 'change', '--', logPath(made));
+  made.repository.commit('Keep the log on the base');
+  made.repository.git('switch', '--quiet', 'change');
+
+  const held = check(made);
+
+  assert.deepEqual(held.logs[0]?.problems, [doesNotReplay('0', version)]);
+  assert.equal(held.accepted, null);
+
+  // The candidate holds another log under the same name, which the base does not hold.
+  rewrite(made, 0, (event) => (event.version = '999'));
+  assert.deepEqual(check(made).logs[0]?.problems, [doesNotReplay('999', version), runWithTheBase('999', version)]);
+});
+
+test('INTEGRATION-003: the check gives no advice when another run was accepted for the candidate', async () => {
+  const made = await recorded();
+  const other = '.automa/runs/00000000-0000-4000-8000-000000000000.jsonl';
+  made.repository.write(other, readFileSync(made.file, 'utf8').replace(`"version":"${version}"`, '"version":"0"'));
+  made.repository.commit('Keep the log of an earlier version');
+
+  const result = check(made);
+
+  assert.deepEqual(result.problems, []);
+  assert.deepEqual(result.logs.find((log) => log.path === other)?.problems, [doesNotReplay('0', version)]);
 });
 
 test('the command exits with 0 for a candidate that may be integrated and with 1 for one that may not', async () => {

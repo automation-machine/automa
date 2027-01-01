@@ -202,12 +202,14 @@ The check is given the names of the candidate and the base. It reads every log t
 
 | What is checked | What it catches |
 |---|---|
-| The log replays against the flow | A step that was removed or reordered, an event that is not valid, an answer that was changed, a judge the policy does not name |
+| The log replays against the flow | A step that was removed or reordered, an event that is not valid, an answer that was changed, a judge the policy does not name, a log of another version of the flow |
 | The run ended in the flow's accepted state | A run that still waits, or that ended as rejected or stopped |
 | The run was accepted for the content that is integrated | A candidate that changed after the approval |
 | The run followed the policy that the base holds now | A run that a worker made against a base of its own with a looser policy, and a policy that changed on the base since the run |
 | What the log says about the repository is what the repository says | A log in which the policy or the changed files were rewritten |
 | Where the policy of a change names a test report, the recorded evidence agrees with the plan, the policy and the candidate | A log that lacks the evidence, or shows a criterion without a test that passed or that no test file names |
+
+The flow, with its version, is the one of the Automa that runs the check, and no flow is read from the candidate. The check is therefore run with [the Automa of the base](integration-check.md#which-automa-runs-the-check).
 
 A flow names its accepted state and what an accepted run is bound to. For the PR review flow that is `approved`, the content of the candidate and the version of the policy.
 
