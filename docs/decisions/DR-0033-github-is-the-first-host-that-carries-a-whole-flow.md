@@ -47,7 +47,7 @@ A flow knows the tasks and not who does them. The same flow, the same policy and
 
 **A project's build, deployment and environments stay its own.** Automa starts nothing there and reads what the project's checks report.
 
-[DR-0034: Only a run changes the code, and everyone else proposes or decides](DR-0034-only-a-run-changes-the-code.md) says what a proposal is and who decides. The design of the five interfaces is written when the milestone `host-tasks` is taken up ([the milestones](../milestones.md)).
+[DR-0034: Only a run changes the code, and everyone else proposes or decides](DR-0034-only-a-run-changes-the-code.md) says what a proposal is and who decides. [The five tasks of a host](../host-tasks.md) gives the design of the five interfaces, which is the first work of the milestone `host-tasks` ([the milestones](../milestones.md)).
 
 ## Consequences
 
