@@ -30,7 +30,7 @@ Given a run in which a worker made suggestions, when the inbox is listed, then e
 
 ### INBOX-007: One command lists what is open, oldest first
 
-Given open items of several kinds, when the inbox is listed, then all of them are in one list, ordered by when they came in, each with a name that no other item has, its kind, where it came from and its text. A group is listed once with every item of it in this way, oldest first, and not only its earliest. A group that waits for a judge is shown as waiting, with the run, and any other with the command that asks a judge about it. A remark or a fault came in when its change was integrated, a suggestion when the result that holds it was recorded, and a group when its earliest item did.
+Given open items of several kinds, when the inbox is listed, then all of them are in one list, ordered by when they came in, each with a name that no other item has, its kind, where it came from and its text. A group is listed once with every item of it in this way, oldest first, and not only its earliest. A group that waits for a judge is shown as waiting, with the run. A group whose run stopped before its question was published is shown with that run and the command that takes it up, and not with a command that answers. Any other group is shown with the command that asks a judge about it. A remark or a fault came in when its change was integrated, a suggestion when the result that holds it was recorded, and a group when its earliest item did.
 
 ### INBOX-008: The list is computed from the logs and records nothing
 
@@ -72,9 +72,9 @@ Given a base whose commit has no policy of the inbox, or one that names no judge
 
 Given a judge who is asked about a group, when the answer is recorded, then the log holds the request the judge saw, the choice, who decided and the reason, and an answer without a reason is refused. A group that was taken up or dropped is no longer listed as open. A group that was put off is still listed as open, with who put it off last and why. An answer that the judge of another answer was shown is the earlier of the two, also when the logs give it the same time or a later one.
 
-### INBOX-018: Only an open group that waits for no judge can be decided
+### INBOX-018: Only an open group that no other run is deciding can be decided
 
-Given an item whose group was taken up or dropped, or that another run waits to decide, when a decision of it is started, then the new run ends as stopped and says which run holds the decision, and no judge is asked. A run for a name that no log holds ends as stopped as well. For a group that was put off, a judge is asked again.
+Given an item whose group was taken up or dropped, that another run waits to decide, or whose question another run has still to publish, when a decision of it is started, then the new run ends as stopped and says which run holds the decision, and no judge is asked. A run for a name that no log holds ends as stopped as well. For a group that was put off, a judge is asked again.
 
 ### INBOX-019: Of several answers about a group, the earliest that takes it up or drops it counts
 
