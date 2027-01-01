@@ -3,7 +3,7 @@
 
 Reviews a candidate against its base without changing it. Flow `pr-review`, version 11.
 
-Each line of a diagram has a number, and the table under the diagram says when a run takes it.
+Each line of a diagram has a number and a few words, and the table under the diagram says in full when a run takes it.
 
 ```mermaid
 flowchart TB
@@ -18,14 +18,14 @@ flowchart TB
   stopped(["stopped"])
   recording -- "1: recorded" --> testing
   testing -- "2: every check passed" --> reviewing
-  testing -- "3" --> rejected
-  reviewing -- "4" --> deciding
-  reviewing -- "5" --> reviewing
-  reviewing -- "6" --> stopped
+  testing -- "3: check failed" --> rejected
+  reviewing -- "4: a valid review" --> deciding
+  reviewing -- "5: no review, again" --> reviewing
+  reviewing -- "6: no review, limit" --> stopped
   deciding -- "7: approve" --> confirming
   deciding -- "8: reject" --> rejected
   confirming -- "9: unchanged" --> publishing
-  confirming -- "10" --> testing
+  confirming -- "10: changed" --> testing
   publishing -- "11: published" --> approved
   classDef runtime fill:#bfdbfe,color:#000
   classDef worker fill:#fde68a,color:#000

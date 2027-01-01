@@ -3,7 +3,8 @@
 // something else than the flow does. A flow may be large, and a diagram may
 // not: a flow with more steps than one diagram can show is drawn in parts,
 // with one diagram of how a run moves between the parts before them. A line
-// carries a number, and a table under the diagram says when a run takes it.
+// carries a number and a few words, and a table under the diagram says in
+// full when a run takes it.
 import { DECISION } from './decision.ts';
 import { TASK } from './flow.ts';
 import type { Flow, Part } from './flow.ts';
@@ -12,8 +13,13 @@ type Role = 'runtime' | 'worker' | 'judge';
 
 /** How many steps one diagram may hold. A reader loses the thread in a larger one. */
 export const STEPS_IN_A_DIAGRAM = 9;
-/** The longest condition that is written on its line beside the number. A longer one is in the table only. */
+/**
+ * The longest text a transition may have on its line. A transition whose condition is longer gives a shorter
+ * label for the line, and the table has the condition in full.
+ */
 export const TEXT_ON_A_LINE = 20;
+/** How many labels one line shows when it stands for several transitions. The table has them all. */
+export const LABELS_ON_A_LINE = 3;
 
 /** A diagram and the lines of the table that explains its numbered lines. */
 export type Drawing = { chart: string; table: string[] };
@@ -35,7 +41,7 @@ function nameOf(action: unknown): string {
   return typeof type === 'string' ? type : '';
 }
 
-type Step = { key: string; final: boolean; role: Role; label: string; transitions: { target: string; label: string }[] };
+type Step = { key: string; final: boolean; role: Role; label: string; transitions: { target: string; label: string; short: string }[] };
 
 function stepsOf(flow: Flow): Step[] {
   return Object.entries(flow.machine.states).map(([key, state]) => {
@@ -45,7 +51,15 @@ function stepsOf(flow: Flow): Step[] {
     for (const [event, list] of state.transitions) {
       for (const transition of list) {
         const [target] = transition.target ?? [];
-        if (target !== undefined) transitions.push({ target: target.key, label: transition.description ?? event });
+        if (target === undefined) continue;
+        const label = transition.description ?? event;
+        const given: unknown = (transition.meta as { label?: unknown } | undefined)?.label;
+        const short = typeof given === 'string' ? given : label;
+        if (short.length > TEXT_ON_A_LINE) {
+          const what = typeof given === 'string' ? `the label "${short}"` : `the condition "${short}" and no label`;
+          throw new Error(`A transition from "${key}" to "${target.key}" has ${what}, and a line holds at most ${TEXT_ON_A_LINE} characters. Give it a shorter label in \`meta\``);
+        }
+        transitions.push({ target: target.key, label, short });
       }
     }
     return { key, final: state.type === 'final', role, label: `${names[role]}: ${state.description ?? key}`, transitions };
@@ -71,25 +85,26 @@ function tooLarge(count: number, what: string): Error {
 }
 
 /** The transitions between the same two ends, as one line of a diagram. */
-type Line = { from: string; to: string; conditions: string[] };
+type Line = { from: string; to: string; conditions: string[]; labels: string[] };
 
-function join(lines: Line[], from: string, to: string, condition: string): void {
+function join(lines: Line[], from: string, to: string, transition: { label: string; short: string }): void {
   let line = lines.find((candidate) => candidate.from === from && candidate.to === to);
-  if (line === undefined) lines.push((line = { from, to, conditions: [] }));
-  if (!line.conditions.includes(condition)) line.conditions.push(condition);
+  if (line === undefined) lines.push((line = { from, to, conditions: [], labels: [] }));
+  if (!line.conditions.includes(transition.label)) line.conditions.push(transition.label);
+  if (!line.labels.includes(transition.short)) line.labels.push(transition.short);
 }
 
 /**
- * Numbers the lines. Each is drawn with its number, and with its condition too when it has one short condition.
- * The table has every line with every condition, so nothing is only in a place where it cannot be read.
+ * Numbers the lines. Each is drawn with its number and the labels of its transitions, each label on a line of
+ * its own. The table has every line with every condition in full.
  */
 function numbered(lines: Line[], shown: (node: string) => string): Drawing {
   const chart: string[] = [];
   const table = ['| | From | When | To |', '|---|---|---|---|'];
   lines.forEach((line, index) => {
-    const [only] = line.conditions;
-    const short = line.conditions.length === 1 && only !== undefined && only.length <= TEXT_ON_A_LINE;
-    chart.push(`  ${line.from} -- "${index + 1}${short ? `: ${text(only)}` : ''}" --> ${line.to}`);
+    const more = line.labels.length - LABELS_ON_A_LINE;
+    const labels = more > 0 ? [...line.labels.slice(0, LABELS_ON_A_LINE - 1), `and ${more + 1} more`] : line.labels;
+    chart.push(`  ${line.from} -- "${index + 1}: ${labels.map(text).join('<br>')}" --> ${line.to}`);
     table.push(`| ${index + 1} | ${shown(line.from)} | ${line.conditions.map(cell).join('<br>')} | ${shown(line.to)} |`);
   });
   return { chart: chart.join('\n'), table };
@@ -102,7 +117,7 @@ export function diagram(flow: Flow): Drawing {
   if (count > STEPS_IN_A_DIAGRAM) throw tooLarge(count, `The flow "${flow.machine.id}"`);
   const lines: Line[] = [];
   for (const step of steps) {
-    for (const transition of step.transitions) join(lines, step.key, transition.target, transition.label);
+    for (const transition of step.transitions) join(lines, step.key, transition.target, transition);
   }
   const { chart, table } = numbered(lines, (key) => key);
   return { chart: ['flowchart TB', ...steps.map(node), chart, ...classes(steps)].join('\n'), table };
@@ -122,7 +137,7 @@ export function overview(flow: Flow): Drawing {
     for (const transition of step.transitions) {
       const from = place(step.key);
       const to = place(transition.target);
-      if (from !== to) join(to === transition.target ? ending : between, from, to, transition.label);
+      if (from !== to) join(to === transition.target ? ending : between, from, to, transition);
     }
   }
   // The lines that lead on through the parts come first, so that the parts are drawn in their order.
@@ -158,7 +173,7 @@ export function partDiagram(flow: Flow, part: Part): Drawing {
         outside.set(target.key, target.final ? target.key : `${title}: ${target.key}`);
         nodes.push(target.final ? node(target) : `  ${target.key}[["${text(`${title}: ${target.key}`)}"]]`);
       }
-      join(lines, step.key, target.key, transition.label);
+      join(lines, step.key, target.key, transition);
     }
   }
   const { chart, table } = numbered(lines, (key) => outside.get(key) ?? key);
@@ -174,7 +189,7 @@ export function partDiagram(flow: Flow, part: Part): Drawing {
  */
 export function drawn(flow: Flow): string[] {
   const block = (drawing: Drawing): string[] => ['```mermaid', drawing.chart, '```', '', ...drawing.table];
-  const lines = ['Each line of a diagram has a number, and the table under the diagram says when a run takes it.', ''];
+  const lines = ['Each line of a diagram has a number and a few words, and the table under the diagram says in full when a run takes it.', ''];
   if (flow.parts === undefined) return [...lines, ...block(diagram(flow))];
   lines.push(
     `The flow has ${flow.parts.length} parts. The first diagram shows how a run moves between them and where it ends. Each part then has a diagram of its steps, in which a gray box is a step of another part.`,

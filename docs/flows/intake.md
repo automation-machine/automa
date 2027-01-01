@@ -3,7 +3,7 @@
 
 Puts one item into the inbox. Flow `intake`, version 1.
 
-Each line of a diagram has a number, and the table under the diagram says when a run takes it.
+Each line of a diagram has a number and a few words, and the table under the diagram says in full when a run takes it.
 
 ```mermaid
 flowchart TB

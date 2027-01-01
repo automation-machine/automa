@@ -3,7 +3,7 @@
 
 Lets a judge decide whether an item of the inbox becomes work. Flow `inbox`, version 1.
 
-Each line of a diagram has a number, and the table under the diagram says when a run takes it.
+Each line of a diagram has a number and a few words, and the table under the diagram says in full when a run takes it.
 
 ```mermaid
 flowchart TB
@@ -15,8 +15,8 @@ flowchart TB
   put-off(["put-off"])
   stopped(["stopped"])
   recording -- "1: recorded" --> reading
-  reading -- "2" --> deciding
-  reading -- "3" --> stopped
+  reading -- "2: open" --> deciding
+  reading -- "3: not open" --> stopped
   deciding -- "4: take up" --> taken-up
   deciding -- "5: drop" --> dropped
   deciding -- "6: put off" --> put-off

@@ -3,7 +3,7 @@
 
 Lets a judge decide where an item that was taken up stands in the order of the work. Flow `place`, version 1.
 
-Each line of a diagram has a number, and the table under the diagram says when a run takes it.
+Each line of a diagram has a number and a few words, and the table under the diagram says in full when a run takes it.
 
 ```mermaid
 flowchart TB

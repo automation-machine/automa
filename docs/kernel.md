@@ -23,7 +23,7 @@ flowchart TB
   class W worker
 ```
 
-The loop ends when the flow reaches a final state. The diagram of a flow, such as [the PR review flow](flows/pr-review.md), is generated from its statechart, so the two always agree. One diagram holds at most nine steps. A flow with more names its parts, and its page shows how a run moves between the parts and then each part by itself, as [the change flow](flows/change.md) does. A flow with more than nine steps and no parts cannot be drawn, so `npm run docs` and the tests fail until it has them.
+The loop ends when the flow reaches a final state. The diagram of a flow, such as [the PR review flow](flows/pr-review.md), is generated from its statechart, so the two always agree. One diagram holds at most nine steps. A flow with more names its parts, and its page shows how a run moves between the parts and then each part by itself, as [the change flow](flows/change.md) does. A flow with more than nine steps and no parts cannot be drawn, so `npm run docs` and the tests fail until it has them. Each line of a diagram has a number and a label of at most 20 characters, and a table under the diagram gives the condition in full. A transition whose condition is longer names a shorter label in its `meta`, and cannot be drawn without one.
 
 ## A flow
 

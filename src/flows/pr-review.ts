@@ -229,7 +229,7 @@ const machine = setup({
               return { checks: ownFields(event) };
             }),
           },
-          { target: 'rejected', description: 'a required check failed' },
+          { target: 'rejected', description: 'a required check failed', meta: { label: 'check failed' } },
         ],
       },
     },
@@ -252,7 +252,7 @@ const machine = setup({
       on: {
         'review.returned': {
           target: 'deciding',
-          description: 'a valid review of the candidate',
+          description: 'a valid review of the candidate', meta: { label: 'a valid review' },
           actions: assign(({ event }) => {
             return { review: ownFields(event) };
           }),
@@ -262,10 +262,10 @@ const machine = setup({
             guard: 'attemptsLeft',
             target: 'reviewing',
             reenter: true,
-            description: 'no valid review, attempts left',
+            description: 'no valid review, attempts left', meta: { label: 'no review, again' },
             actions: assign({ failed: ({ context }) => context.failed + 1 }),
           },
-          { target: 'stopped', description: 'no valid review, attempt limit reached' },
+          { target: 'stopped', description: 'no valid review, attempt limit reached', meta: { label: 'no review, limit' } },
         ],
       },
     },
@@ -294,7 +294,7 @@ const machine = setup({
           { guard: 'unchanged', target: 'publishing', description: 'unchanged' },
           {
             target: 'testing',
-            description: 'changed: the approval does not apply',
+            description: 'changed: the approval does not apply', meta: { label: 'changed' },
             actions: assign(({ event }) => takeCandidate(event)),
           },
         ],

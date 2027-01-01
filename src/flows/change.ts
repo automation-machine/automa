@@ -854,12 +854,12 @@ function afterMove(context: Context, event: Event): Partial<Context> {
 
 /** What follows when a review is returned. Every review is made before anything goes back. */
 const afterReview = (name: string) => [
-  { guard: 'moreReviews', target: 'reviewing', reenter: true, description: `${name}: another review follows`, actions: ['keepNamed', 'keepReview'] } as const,
-  { guard: 'noFaults', target: 'accepting', description: `${name}, the last: no faults`, actions: ['keepNamed', 'keepReview', 'judgeReviews'] } as const,
-  { guard: 'allRepeated', target: 'accepting', description: `${name}, the last: only repeated faults`, actions: ['keepNamed', 'keepReview', 'judgeReviews'] } as const,
-  { guard: 'faultRoundsLeft', target: 'implementing', description: `${name}, the last: new faults, rounds with faults left`, actions: ['keepNamed', 'sendFaults'] } as const,
+  { guard: 'moreReviews', target: 'reviewing', reenter: true, description: `${name}: another review follows`, meta: { label: 'next review' }, actions: ['keepNamed', 'keepReview'] } as const,
+  { guard: 'noFaults', target: 'accepting', description: `${name}, the last: no faults`, meta: { label: 'no faults' }, actions: ['keepNamed', 'keepReview', 'judgeReviews'] } as const,
+  { guard: 'allRepeated', target: 'accepting', description: `${name}, the last: only repeated faults`, meta: { label: 'repeated faults' }, actions: ['keepNamed', 'keepReview', 'judgeReviews'] } as const,
+  { guard: 'faultRoundsLeft', target: 'implementing', description: `${name}, the last: new faults, rounds with faults left`, meta: { label: 'new faults, again' }, actions: ['keepNamed', 'sendFaults'] } as const,
   // The workers did not agree within the limit, so a judge sees the result with its faults.
-  { target: 'accepting', description: `${name}, the last: new faults, limit of rounds with faults reached`, actions: ['keepNamed', 'keepReview', 'judgeReviews'] } as const,
+  { target: 'accepting', description: `${name}, the last: new faults, limit of rounds with faults reached`, meta: { label: 'new faults, limit' }, actions: ['keepNamed', 'keepReview', 'judgeReviews'] } as const,
 ];
 
 const machine = setup({
@@ -946,7 +946,7 @@ const machine = setup({
       entry: { type: 'base', params: ({ context }) => ({ base: context.input.base, policy: POLICY_PATH }) },
       on: {
         'base.recorded': [
-          { guard: 'forItem', target: 'taking', description: 'recorded, and the change is for an item', actions: 'keepBase' },
+          { guard: 'forItem', target: 'taking', description: 'recorded, and the change is for an item', meta: { label: 'for an item' }, actions: 'keepBase' },
           { target: 'staffing', description: 'recorded', actions: 'keepBase' },
         ],
       },
@@ -964,14 +964,14 @@ const machine = setup({
             return { items: { reason, members }, request: context.input.request ?? members.find(({ item }) => item === named)?.text ?? '' };
           }),
         },
-        'items.unavailable': { target: 'stopped', description: 'not found, or not taken up' },
+        'items.unavailable': { target: 'stopped', description: 'not found, or not taken up', meta: { label: 'not taken up' } },
       },
     },
     staffing: {
       description: 'checks that the planner, the implementer and each review have a worker',
       entry: { type: 'roles', params: ({ context }) => ({ roles: [...new Set(['planner', 'implementer', ...context.policy.reviews.map(({ role }) => role)])] }) },
       on: {
-        'workers.found': { target: 'planning', description: 'every role has a worker' },
+        'workers.found': { target: 'planning', description: 'every role has a worker', meta: { label: 'workers found' } },
       },
     },
     planning: {
@@ -1010,7 +1010,7 @@ const machine = setup({
       on: {
         'plan.proposed': {
           target: 'checkingPlan',
-          description: 'a plan in the form that was asked for',
+          description: 'a plan in the form that was asked for', meta: { label: 'a plan' },
           actions: assign(({ event }) => {
             if (event.type !== 'plan.proposed') return {};
             const { suggestions: _, ...proposed } = ownFields(event);
@@ -1022,11 +1022,11 @@ const machine = setup({
             guard: 'plansLeft',
             target: 'planning',
             reenter: true,
-            description: 'no valid plan, attempts left',
+            description: 'no valid plan, attempts left', meta: { label: 'no plan, again' },
             // The planner is told why the attempt failed, with what it was already asked to correct.
             actions: assign(({ context, event }) => ({ plans: context.plans + 1, feedback: [...context.feedback, ...(event.type === 'task.failed' ? event.issues : [])] })),
           },
-          { ...stop('The planner gave no valid plan within the attempts the policy allows.'), description: 'no valid plan, attempt limit reached' },
+          { ...stop('The planner gave no valid plan within the attempts the policy allows.'), description: 'no valid plan, attempt limit reached', meta: { label: 'no plan, limit' } },
         ],
       },
     },
@@ -1055,10 +1055,10 @@ const machine = setup({
           {
             guard: 'plansLeft',
             target: 'planning',
-            description: 'not in order, attempts left',
+            description: 'not in order, attempts left', meta: { label: 'not in order, again' },
             actions: assign(({ context, event }) => ({ plans: context.plans + 1, feedback: event.type === 'plan.checked' ? event.problems : [] })),
           },
-          { ...stop('The plan did not hold against the project within the attempts the policy allows.'), description: 'not in order, attempt limit reached' },
+          { ...stop('The plan did not hold against the project within the attempts the policy allows.'), description: 'not in order, attempt limit reached', meta: { label: 'not in order, limit' } },
         ],
       },
     },
@@ -1132,15 +1132,15 @@ const machine = setup({
       on: {
         'work.returned': {
           target: 'verifying',
-          description: 'the runtime committed the changes',
+          description: 'the runtime committed the changes', meta: { label: 'committed' },
           // A new candidate of a worker was neither reviewed nor accepted, whatever was carried over before it.
           actions: assign(({ context, event }) =>
             event.type === 'work.returned' ? { from: event.commit, implementedBy: event.worker ?? null, carry: null, changed: [...context.changed, ...event.files] } : {},
           ),
         },
         'task.failed': [
-          { ...again, description: 'no valid result, failed rounds left' },
-          { ...stop('The implementer gave no valid result within the rounds the policy allows.'), description: 'no valid result, limit of failed rounds reached' },
+          { ...again, description: 'no valid result, failed rounds left', meta: { label: 'no result, again' } },
+          { ...stop('The implementer gave no valid result within the rounds the policy allows.'), description: 'no valid result, limit of failed rounds reached', meta: { label: 'no result, limit' } },
         ],
       },
     },
@@ -1176,14 +1176,14 @@ const machine = setup({
               return { verified: ownFields(event), record: event.tests, checks: null, reviews: {}, reviewFeedback: [] };
             }),
           },
-          { guard: 'specsBroken', ...stop('The specs of the candidate do not hold, and a worker may not change a spec.'), description: 'the specs do not hold' },
+          { guard: 'specsBroken', ...stop('The specs of the candidate do not hold, and a worker may not change a spec.'), description: 'the specs do not hold', meta: { label: 'specs do not hold' } },
           {
             guard: 'failedRoundsLeft',
             target: 'implementing',
             actions: ['nextFailedRound', 'keepRecord'],
-            description: 'a criterion without a test, failed rounds left',
+            description: 'a criterion without a test, failed rounds left', meta: { label: 'no test, again' },
           },
-          { target: 'discarding', actions: { type: 'stopWith', params: ({ context, event }) => linkStop(context, event) }, description: 'a criterion without a test, limit of failed rounds reached' },
+          { target: 'discarding', actions: { type: 'stopWith', params: ({ context, event }) => linkStop(context, event) }, description: 'a criterion without a test, limit of failed rounds reached', meta: { label: 'no test, limit' } },
         ],
       },
     },
@@ -1195,7 +1195,7 @@ const machine = setup({
           {
             guard: 'carries',
             target: 'carrying',
-            description: 'every check passed, and the reviews are carried over',
+            description: 'every check passed, and the reviews are carried over', meta: { label: 'passed, carried over' },
             actions: assign(({ event }) => {
               if (event.type !== 'checks.finished') return {};
               return { checks: ownFields(event) };
@@ -1204,7 +1204,7 @@ const machine = setup({
           {
             guard: 'checksPassedWithFaults',
             target: 'probing',
-            description: 'every check passed, and controlled faults are on',
+            description: 'every check passed, and controlled faults are on', meta: { label: 'passed, faults on' },
             actions: assign(({ event }) => {
               if (event.type !== 'checks.finished') return {};
               return { checks: ownFields(event) };
@@ -1219,8 +1219,8 @@ const machine = setup({
               return { checks: ownFields(event) };
             }),
           },
-          { ...again, description: 'a check failed, failed rounds left' },
-          { target: 'discarding', actions: { type: 'stopWith', params: ({ event }) => checkStop(event) }, description: 'a check failed, limit of failed rounds reached' },
+          { ...again, description: 'a check failed, failed rounds left', meta: { label: 'failed, again' } },
+          { target: 'discarding', actions: { type: 'stopWith', params: ({ event }) => checkStop(event) }, description: 'a check failed, limit of failed rounds reached', meta: { label: 'failed, limit' } },
         ],
       },
     },
@@ -1247,13 +1247,13 @@ const machine = setup({
             actions: assign(({ event }) => (event.type === 'faults.finished' ? { tried: ownFields(event) } : {})),
           },
           // A test that survived a fault in the code it is about sends the work back, while a failed round is left.
-          { guard: 'survivedOnCandidate', target: 'implementing', actions: 'nextFailedRound', description: 'a test survived a fault in the code it is about, failed rounds left' },
+          { guard: 'survivedOnCandidate', target: 'implementing', actions: 'nextFailedRound', description: 'a test survived a fault in the code it is about, failed rounds left', meta: { label: 'survived, again' } },
           // At the limit it is a doubt about a test and no broken build: the reviews follow, and a judge is asked.
           {
             guard: 'survivedAtLimit',
             target: 'reviewing',
             actions: assign(({ event }) => (event.type === 'faults.finished' ? { tried: ownFields(event) } : {})),
-            description: 'a test survived a fault in the code it is about, limit of failed rounds reached',
+            description: 'a test survived a fault in the code it is about, limit of failed rounds reached', meta: { label: 'survived, limit' },
           },
         ],
       },
@@ -1284,7 +1284,7 @@ const machine = setup({
             guard: 'failedRoundsLeft',
             target: 'reviewing',
             reenter: true,
-            description: 'no valid review, failed rounds left: it is asked for again',
+            description: 'no valid review, failed rounds left: it is asked for again', meta: { label: 'no review, again' },
             // Only the review that failed is asked for again: those that were returned are kept.
             actions: assign(({ context, event }) => ({
               failedRounds: context.failedRounds + 1,
@@ -1293,7 +1293,7 @@ const machine = setup({
           },
           {
             target: 'discarding',
-            description: 'no valid review, limit of failed rounds reached',
+            description: 'no valid review, limit of failed rounds reached', meta: { label: 'no review, limit' },
             actions: {
               type: 'stopWith',
               params: ({ context }) => `The ${REVIEWS[nextReview(context)?.kind ?? 'plan'].name} gave no valid result within the rounds the policy allows.`,
@@ -1346,14 +1346,14 @@ const machine = setup({
         'change.integrated': { target: 'integrated', description: 'integrated' },
         'base.moved': [
           // The run follows the policy of the base it recorded. It does not go on, or integrate, under a policy the base no longer has.
-          { guard: 'policyChanged', ...stop('The policy of this flow changed on the base while the change was under way, so the run cannot go on under the policy it recorded.'), description: 'the base moved, and its policy changed' },
+          { guard: 'policyChanged', ...stop('The policy of this flow changed on the base while the change was under way, so the run cannot go on under the policy it recorded.'), description: 'the base moved, and its policy changed', meta: { label: 'policy changed' } },
           {
             guard: 'upToDate',
             target: 'verifying',
-            description: 'the base moved: the change is brought up to date, and is verified and checked again',
+            description: 'the base moved: the change is brought up to date, and is verified and checked again', meta: { label: 'base moved' },
             actions: assign(({ context, event }) => afterMove(context, event)),
           },
-          { ...stop('The base moved, and the change could not be brought up to date with it.'), description: 'the base moved, and the two cannot be brought together' },
+          { ...stop('The base moved, and the change could not be brought up to date with it.'), description: 'the base moved, and the two cannot be brought together', meta: { label: 'cannot be joined' } },
         ],
       },
     },
@@ -1363,7 +1363,7 @@ const machine = setup({
       on: {
         'work.discarded': [
           { guard: 'rejectedByJudge', target: 'rejected', description: 'a judge rejected it' },
-          { target: 'stopped', description: 'the run could not go on' },
+          { target: 'stopped', description: 'the run could not go on', meta: { label: 'could not go on' } },
         ],
       },
     },

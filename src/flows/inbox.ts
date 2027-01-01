@@ -155,10 +155,10 @@ const machine = setup({
       on: {
         'item.read': {
           target: 'deciding',
-          description: 'open, and no judge is asked yet',
+          description: 'open, and no judge is asked yet', meta: { label: 'open' },
           actions: assign(({ event }) => (event.type === 'item.read' ? { read: ownFields(event) } : {})),
         },
-        'item.unavailable': { target: 'stopped', description: 'not found, decided, or waiting for a judge' },
+        'item.unavailable': { target: 'stopped', description: 'not found, decided, or waiting for a judge', meta: { label: 'not open' } },
       },
     },
     deciding: {

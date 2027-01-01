@@ -3,7 +3,7 @@
 
 Takes a change from a request to an integrated result. Flow `change`, version 20.
 
-Each line of a diagram has a number, and the table under the diagram says when a run takes it.
+Each line of a diagram has a number and a few words, and the table under the diagram says in full when a run takes it.
 
 The flow has 5 parts. The first diagram shows how a run moves between them and where it ends. Each part then has a diagram of its steps, in which a gray box is a step of another part.
 
@@ -17,18 +17,18 @@ flowchart TB
   integrated(["integrated"])
   rejected(["rejected"])
   stopped(["stopped"])
-  part1 -- "1" --> part2
+  part1 -- "1: workers found" --> part2
   part2 -- "2: approve" --> part3
-  part2 -- "3" --> part5
-  part3 -- "4" --> part4
-  part3 -- "5" --> part5
-  part4 -- "6" --> part5
-  part4 -- "7" --> part3
-  part5 -- "8" --> part3
-  part1 -- "9" --> stopped
+  part2 -- "3: no plan, limit<br>not in order, limit<br>reject" --> part5
+  part3 -- "4: every check passed<br>no test survived<br>survived, limit" --> part4
+  part3 -- "5: no result, limit<br>specs do not hold<br>and 3 more" --> part5
+  part4 -- "6: no review, limit<br>accept<br>reject" --> part5
+  part4 -- "7: new faults, again<br>change" --> part3
+  part5 -- "8: base moved" --> part3
+  part1 -- "9: not taken up" --> stopped
   part5 -- "10: integrated" --> integrated
   part5 -- "11: a judge rejected it" --> rejected
-  part5 -- "12" --> stopped
+  part5 -- "12: could not go on" --> stopped
   classDef elsewhere fill:#e5e7eb,color:#000
   class part1,part2,part3,part4,part5 elsewhere
 ```
@@ -59,11 +59,11 @@ flowchart TB
   staffing["Runtime: checks that the planner, the implementer and each review have a worker"]
   stopped(["stopped"])
   planning[["Plan: planning"]]
-  recording -- "1" --> taking
+  recording -- "1: for an item" --> taking
   recording -- "2: recorded" --> staffing
   taking -- "3: taken up" --> staffing
-  taking -- "4" --> stopped
-  staffing -- "5" --> planning
+  taking -- "4: not taken up" --> stopped
+  staffing -- "5: workers found" --> planning
   classDef runtime fill:#bfdbfe,color:#000
   classDef worker fill:#fde68a,color:#000
   classDef judge fill:#fecaca,color:#000
@@ -91,12 +91,12 @@ flowchart TB
   approving{{"Judge: approves the plan, asks for another, or rejects the change"}}
   discarding[["Integrate: discarding"]]
   specifying[["Build: specifying"]]
-  planning -- "1" --> checkingPlan
-  planning -- "2" --> planning
-  planning -- "3" --> discarding
+  planning -- "1: a plan" --> checkingPlan
+  planning -- "2: no plan, again" --> planning
+  planning -- "3: no plan, limit" --> discarding
   checkingPlan -- "4: in order" --> approving
-  checkingPlan -- "5" --> planning
-  checkingPlan -- "6" --> discarding
+  checkingPlan -- "5: not in order, again" --> planning
+  checkingPlan -- "6: not in order, limit" --> discarding
   approving -- "7: approve" --> specifying
   approving -- "8: revise" --> planning
   approving -- "9: reject" --> discarding
@@ -137,19 +137,19 @@ flowchart TB
   carrying[["Integrate: carrying"]]
   reviewing[["Review: reviewing"]]
   specifying -- "1: written" --> implementing
-  implementing -- "2" --> verifying
-  implementing -- "3" --> implementing
-  implementing -- "4" --> discarding
+  implementing -- "2: committed" --> verifying
+  implementing -- "3: no result, again" --> implementing
+  implementing -- "4: no result, limit" --> discarding
   verifying -- "5: in order" --> testing
-  verifying -- "6" --> discarding
-  verifying -- "7" --> implementing
-  testing -- "8" --> carrying
-  testing -- "9" --> probing
+  verifying -- "6: specs do not hold<br>no test, limit" --> discarding
+  verifying -- "7: no test, again" --> implementing
+  testing -- "8: passed, carried over" --> carrying
+  testing -- "9: passed, faults on" --> probing
   testing -- "10: every check passed" --> reviewing
-  testing -- "11" --> implementing
-  testing -- "12" --> discarding
-  probing -- "13" --> reviewing
-  probing -- "14" --> implementing
+  testing -- "11: failed, again" --> implementing
+  testing -- "12: failed, limit" --> discarding
+  probing -- "13: no test survived<br>survived, limit" --> reviewing
+  probing -- "14: survived, again" --> implementing
   classDef runtime fill:#bfdbfe,color:#000
   classDef worker fill:#fde68a,color:#000
   classDef judge fill:#fecaca,color:#000
@@ -187,10 +187,10 @@ flowchart TB
   implementing[["Build: implementing"]]
   discarding[["Integrate: discarding"]]
   integrating[["Integrate: integrating"]]
-  reviewing -- "1" --> reviewing
-  reviewing -- "2" --> accepting
-  reviewing -- "3" --> implementing
-  reviewing -- "4" --> discarding
+  reviewing -- "1: next review<br>no review, again" --> reviewing
+  reviewing -- "2: no faults<br>repeated faults<br>new faults, limit" --> accepting
+  reviewing -- "3: new faults, again" --> implementing
+  reviewing -- "4: no review, limit" --> discarding
   accepting -- "5: accept" --> integrating
   accepting -- "6: change" --> implementing
   accepting -- "7: reject" --> discarding
@@ -228,10 +228,10 @@ flowchart TB
   stopped(["stopped"])
   carrying -- "1: carried over" --> integrating
   integrating -- "2: integrated" --> integrated
-  integrating -- "3" --> discarding
-  integrating -- "4" --> verifying
+  integrating -- "3: policy changed<br>cannot be joined" --> discarding
+  integrating -- "4: base moved" --> verifying
   discarding -- "5: a judge rejected it" --> rejected
-  discarding -- "6" --> stopped
+  discarding -- "6: could not go on" --> stopped
   classDef runtime fill:#bfdbfe,color:#000
   classDef worker fill:#fde68a,color:#000
   classDef judge fill:#fecaca,color:#000
