@@ -8,36 +8,76 @@ The change flow takes a change from a request to an integrated result. The PR re
 
 ```mermaid
 flowchart TB
-  F["Runtime: checks that every role has a worker"] --> P["Worker: reads the request and the documentation, and proposes a plan with acceptance criteria"] --> A{{"Judge: approves the plan"}}
-  A -- "revise" --> P
-  A -- "reject" --> X(["rejected"])
-  A -- "approve" --> S["Runtime: writes the approved criteria, rewordings and retirements into the specs, on a branch of its own"]
-  S --> I["Worker: implements the plan with its tests"]
-  I --> C["Runtime: verifies what the worker changed, commits it and runs the checks"]
-  C -- "not in order, failed rounds left" --> I
-  C -- "in order" --> M["Runtime: tries controlled faults on the new and altered tests, when the policy turns them on"]
-  M -- "a test survived a fault in the code it is about, failed rounds left" --> I
-  M -- "no test survived, or one did and no failed round is left" --> R["Workers: the reviews the policy names are made of the result, one after the other"]
-  R -- "new faults, rounds with faults left" --> I
-  R -- "no faults, only repeated faults, or no rounds with faults left" --> J{{"Judge: accepts the result"}}
-  C -- "limit of failed rounds reached" --> T(["stopped"])
-  J -- "change" --> I
-  J -- "reject" --> X
-  J -- "accept" --> G["Runtime: integrates the candidate that was accepted, and removes the branch of the change"]
-  G -- "the base moved" --> C
-  C -- "in order, and the move does not concern the change" --> G
-  G --> D(["integrated"])
+  staffing["staffing<br>Runtime: checks the workers"]
+  planning["planning<br>Worker: proposes a plan"]
+  approving{{"approving<br>Judge: approves the plan"}}
+  implementing["implementing<br>Worker: implements the plan"]
+  checking["checking<br>Runtime: verifies and checks"]
+  reviewing["reviewing<br>Workers: review the result"]
+  accepting{{"accepting<br>Judge: accepts the result"}}
+  integrating["integrating<br>Runtime: integrates the result"]
+  integrated(["integrated"])
+  rejected(["rejected"])
+  stopped(["stopped"])
+  staffing -- "1: workers found" --> planning
+  planning -- "2: a plan" --> approving
+  approving -- "3: revise" --> planning
+  approving -- "4: approve" --> implementing
+  approving -- "5: reject" --> rejected
+  implementing -- "6: committed" --> checking
+  checking -- "7: not in order, again" --> implementing
+  checking -- "8: in order" --> reviewing
+  checking -- "9: limit" --> stopped
+  reviewing -- "10: new faults, again" --> implementing
+  reviewing -- "11: no new faults" --> accepting
+  accepting -- "12: change" --> implementing
+  accepting -- "13: accept" --> integrating
+  accepting -- "14: reject" --> rejected
+  integrating -- "15: base moved" --> checking
+  checking -- "16: carried over" --> integrating
+  integrating -- "17: integrated" --> integrated
   classDef runtime fill:#bfdbfe,color:#000
   classDef worker fill:#fde68a,color:#000
   classDef judge fill:#fecaca,color:#000
-  class F,S,C,M,G runtime
-  class P,I,R worker
-  class A,J judge
+  class staffing,checking,integrating runtime
+  class planning,implementing,reviewing worker
+  class approving,accepting judge
 ```
+
+| Step | Who | What it does |
+|---|---|---|
+| staffing | Runtime | checks that every role has a worker |
+| planning | Worker | reads the request and the documentation, and proposes a plan with acceptance criteria |
+| approving | Judge | approves the plan |
+| implementing | Worker | implements the plan with its tests |
+| checking | Runtime | verifies what the worker changed, commits it and runs the checks, and tries controlled faults on the new and altered tests when the policy turns them on |
+| reviewing | Workers | make the reviews the policy names of the result, one after the other |
+| accepting | Judge | accepts the result |
+| integrating | Runtime | integrates the candidate that was accepted, and removes the branch of the change |
+
+| | From | When | To |
+|---|---|---|---|
+| 1 | staffing | every role has a worker | planning |
+| 2 | planning | a plan | approving |
+| 3 | approving | revise | planning |
+| 4 | approving | approve: the runtime writes the approved criteria, rewordings and retirements into the specs, on a branch of its own | implementing |
+| 5 | approving | reject | rejected |
+| 6 | implementing | the runtime committed the changes | checking |
+| 7 | checking | not in order, or a test survived a fault in the code it is about, and failed rounds are left | implementing |
+| 8 | checking | in order, and no test survived, or one did and no failed round is left | reviewing |
+| 9 | checking | not in order, and the limit of failed rounds is reached | stopped |
+| 10 | reviewing | new faults, rounds with faults left | implementing |
+| 11 | reviewing | no faults, only repeated faults, or no rounds with faults left | accepting |
+| 12 | accepting | change | implementing |
+| 13 | accepting | accept | integrating |
+| 14 | accepting | reject | rejected |
+| 15 | integrating | the base moved | checking |
+| 16 | checking | in order, and the move does not concern the change | integrating |
+| 17 | integrating | integrated | integrated |
 
 The agents correct faults between themselves. A judge sees the result when the reviews have no faults left to report, when they only [repeat faults](#the-same-fault-twice) the implementer was given, or when the rounds with faults are used up.
 
-The diagram shows the design. [The generated page of the flow](flows/change.md) shows every step and transition as the code has them, and [the spec](specs/change-flow.md) states the behavior as acceptance criteria.
+The diagram shows the design, and joins steps that the code keeps apart: the writing of the specs is part of line 4, and the controlled faults are part of `checking`. [The generated page of the flow](flows/change.md) shows every step and transition as the code has them, in five parts, and [the spec](specs/change-flow.md) states the behavior as acceptance criteria.
 
 **A change can be started for an item of [the inbox](commands.md#a-change-for-an-item)** that was taken up. After the base is recorded, the runtime reads the item's group from the logs in the working tree and records every item with its kind, title, text and origin, and the judge's reason for taking it up. The worker that made an item is not named. Without a request, the text of the named item is the request. The planner, the judge of the plan and the judge of the result are given the items; the implementer and the reviewers work from the approved plan. Everything comes from that record, so a replay gives the same run whatever has happened to the inbox since. A name no log holds, and a group that was dropped, put off, never decided, waits for a judge or was opened again by an unseen item, ends the run as stopped with the reason, before any task and without a branch. In a request the items are evidence like any other: indented, without the `>` marks of the inbox, and shortened when printed if a text has more than twelve lines. The log holds all of it.
 

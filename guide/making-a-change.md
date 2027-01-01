@@ -8,56 +8,77 @@ Automa is not published yet. In a clone of Automa, `automa` is `node src/cli.ts`
 
 ```mermaid
 flowchart TB
-  start["You: automa start change --request '...' --base main"]
-  plan["Agent: proposes a plan with acceptance criteria"]
-  checkPlan["Automa: checks the plan against the project"]
-  approve{{"You: approve the plan?"}}
-  work["Agent: implements the plan with its tests"]
-  checks["Automa: commits the work, runs the checks and looks at what was changed"]
-  review["Agents: review the result"]
-  risk{"Automa: does the result carry a risk?"}
-  accept{{"You: accept the result?"}}
-  integrate["Automa: integrates the change into the base and removes its branch"]
-  finish["You: commit the log of the run, and push"]
-  discard["Automa: removes the branch of the change"]
-  integrated(["integrated"])
+  start["start<br>You: say what you want"]
+  plan["plan<br>Agent: proposes a plan"]
+  approve{{"approve<br>You: approve the plan?"}}
+  work["work<br>Agent: implements the plan"]
+  check["check<br>Automa: commits and runs the checks"]
+  review["review<br>Agents: review the result"]
+  accept{{"accept<br>You: accept the result?"}}
+  integrate["integrate<br>Automa: integrates the change"]
+  finish["finish<br>You: commit the log, and push"]
   rejected(["rejected"])
   stopped(["stopped"])
-
-  start --> plan --> checkPlan --> approve
-  approve -- "approve" --> work
-  approve -- "revise, with your reason" --> plan
-  approve -- "reject" --> discard
-  work --> checks
-  checks -- "passed" --> review
-  checks -- "failed, rounds left" --> work
-  checks -- "failed, no rounds left" --> discard
-  review -- "new faults, rounds left" --> work
-  review -- "only repeated faults, or no rounds left" --> accept
-  review -- "no faults" --> risk
-  risk -- "no: the policy accepts" --> integrate
-  risk -- "yes" --> accept
-  accept -- "accept" --> integrate
-  accept -- "change, with your reason" --> work
-  accept -- "reject" --> discard
-  integrate -- "the base moved" --> update["Automa: brings the change up to date and runs the checks"]
-  update -- "passed, the move does not concern the change" --> integrate
-  update -- "passed, the move concerns the change" --> review
-  update -- "failed, rounds left" --> work
-  update -- "failed, no rounds left" --> discard
-  integrate --> integrated --> finish
-  discard -- "you rejected it" --> rejected
-  discard -- "the run could not go on" --> stopped
-
+  start -- "1: started" --> plan
+  plan -- "2: a plan" --> approve
+  approve -- "3: revise" --> plan
+  approve -- "4: approve" --> work
+  approve -- "5: reject" --> rejected
+  work -- "6: committed" --> check
+  check -- "7: failed, again" --> work
+  check -- "8: passed" --> review
+  check -- "9: failed, limit" --> stopped
+  review -- "10: new faults, again" --> work
+  review -- "11: no faults, no risk" --> integrate
+  review -- "12: risk or faults left" --> accept
+  accept -- "13: change" --> work
+  accept -- "14: accept" --> integrate
+  accept -- "15: reject" --> rejected
+  integrate -- "16: base moved" --> check
+  check -- "17: carried over" --> integrate
+  integrate -- "18: integrated" --> finish
   classDef runtime fill:#bfdbfe,color:#000
   classDef worker fill:#fde68a,color:#000
   classDef judge fill:#fecaca,color:#000
-  class checkPlan,checks,risk,integrate,update,discard runtime
+  class check,integrate runtime
   class plan,work,review worker
   class start,approve,accept,finish judge
 ```
 
-Blue steps are Automa's, yellow steps are an agent's, and red steps are yours. The diagram leaves out steps you do not notice. [The change flow, step by step](../docs/flows/change.md) has all of them.
+| Step | Who | What it does |
+|---|---|---|
+| start | You | `automa start change --request '...' --base main` |
+| plan | Agent | proposes a plan with acceptance criteria, and Automa checks the plan against the project |
+| approve | You | approve the plan, ask for another or reject the change |
+| work | Agent | implements the plan with its tests |
+| check | Automa | commits the work, runs the checks and looks at what was changed |
+| review | Agents | review the result |
+| accept | You | accept the result, ask for a change or reject it |
+| integrate | Automa | integrates the change into the base and removes its branch |
+| finish | You | commit the log of the run, and push |
+
+| | From | When | To |
+|---|---|---|---|
+| 1 | start | the run is started | plan |
+| 2 | plan | the plan holds against the project | approve |
+| 3 | approve | revise, with your reason | plan |
+| 4 | approve | approve | work |
+| 5 | approve | reject: Automa removes the branch of the change | rejected |
+| 6 | work | Automa committed the work | check |
+| 7 | check | failed, rounds left | work |
+| 8 | check | passed | review |
+| 9 | check | failed, no rounds left: Automa removes the branch of the change | stopped |
+| 10 | review | new faults, rounds left | work |
+| 11 | review | no faults, and the result carries no risk: the policy accepts | integrate |
+| 12 | review | the result carries a risk, the reviews only repeat faults, or no rounds are left | accept |
+| 13 | accept | change, with your reason | work |
+| 14 | accept | accept | integrate |
+| 15 | accept | reject: Automa removes the branch of the change | rejected |
+| 16 | integrate | the base moved: Automa brings the change up to date and runs the checks again | check |
+| 17 | check | passed after the base moved, and the move does not concern the change. When it does, the result is reviewed again (8) | integrate |
+| 18 | integrate | integrated | finish |
+
+Blue steps are Automa's, yellow steps are an agent's, and red steps are yours. Each line has a number, and the second table says when a run takes it. The diagram leaves out steps you do not notice. [The change flow, step by step](../docs/flows/change.md) has all of them.
 
 ## What you set up once
 

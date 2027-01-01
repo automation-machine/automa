@@ -53,8 +53,11 @@ export type Flow = {
   parts?: Part[];
 };
 
-/** Some steps of a flow that are read together. `description` is a whole sentence. */
-export type Part = { title: string; description: string; steps: string[] };
+/**
+ * Some steps of a flow that are read together. `label` is the few words its box holds in the diagram of the
+ * parts, and `description` is a whole sentence.
+ */
+export type Part = { title: string; label: string; description: string; steps: string[] };
 
 /**
  * What the runtime hands a worker inside a step. `result` names the event

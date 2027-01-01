@@ -1397,10 +1397,10 @@ export const change = defineFlow({
     binding: (context: Context) => ({ content: context.verified?.content ?? '', policyVersion: context.policyVersion }),
   },
   parts: [
-    { title: 'Start', description: 'The runtime finds out what the change is about and who does the work.', steps: ['recording', 'taking', 'staffing'] },
-    { title: 'Plan', description: 'A worker proposes a plan, the runtime checks it against the project, and a judge approves it.', steps: ['planning', 'checkingPlan', 'approving'] },
-    { title: 'Build', description: 'The runtime writes the plan into the specs, a worker implements it, and the runtime verifies and checks the result.', steps: ['specifying', 'implementing', 'verifying', 'testing', 'probing'] },
-    { title: 'Review', description: 'Workers review the result, and a judge accepts it.', steps: ['reviewing', 'accepting'] },
-    { title: 'Integrate', description: 'The runtime integrates the accepted result into the base, or removes the branch of a change that ended.', steps: ['carrying', 'integrating', 'discarding'] },
+    { title: 'Start', label: 'finds the item and the workers', description: 'The runtime finds out what the change is about and who does the work.', steps: ['recording', 'taking', 'staffing'] },
+    { title: 'Plan', label: 'a plan is made and approved', description: 'A worker proposes a plan, the runtime checks it against the project, and a judge approves it.', steps: ['planning', 'checkingPlan', 'approving'] },
+    { title: 'Build', label: 'the plan is implemented and checked', description: 'The runtime writes the plan into the specs, a worker implements it, and the runtime verifies and checks the result.', steps: ['specifying', 'implementing', 'verifying', 'testing', 'probing'] },
+    { title: 'Review', label: 'the result is reviewed and accepted', description: 'Workers review the result, and a judge accepts it.', steps: ['reviewing', 'accepting'] },
+    { title: 'Integrate', label: 'integrates the result, or ends the run', description: 'The runtime integrates the accepted result into the base, or removes the branch of a change that ended.', steps: ['carrying', 'integrating', 'discarding'] },
   ],
 });

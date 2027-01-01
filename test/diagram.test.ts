@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createMachine } from 'xstate';
 import { z } from 'zod';
-import { diagram, drawn, overview, partDiagram, LABELS_ON_A_LINE, STEPS_IN_A_DIAGRAM, TEXT_IN_A_BOX, TEXT_ON_A_LINE } from '../src/kernel/diagram.ts';
+import { diagram, drawn, overview, partDiagram, STEPS_IN_A_DIAGRAM, TEXT_IN_A_BOX, TEXT_ON_A_LINE } from '../src/kernel/diagram.ts';
 import { defineFlow } from '../src/kernel/flow.ts';
 import type { Flow, Part } from '../src/kernel/flow.ts';
 import { change } from '../src/flows/change.ts';
@@ -31,8 +31,8 @@ function flowWith(parts?: Part[]): Flow {
   return { machine, input: z.object({}), events: {}, accepted: { state: 'done', binding: () => ({}) }, ...(parts === undefined ? {} : { parts }) };
 }
 
-const early: Part = { title: 'Early', description: 'The first two things are done.', steps: ['first', 'second'] };
-const late: Part = { title: 'Late', description: 'The last thing is done.', steps: ['third'] };
+const early: Part = { title: 'Early', label: 'the first two things', description: 'The first two things are done.', steps: ['first', 'second'] };
+const late: Part = { title: 'Late', label: 'the last thing', description: 'The last thing is done.', steps: ['third'] };
 
 /** A flow of `count` steps in a row, which nothing can run and the diagram can draw. */
 function row(count: number): Flow {
@@ -70,13 +70,10 @@ test('a transition with a long condition needs a short label, which is drawn in 
   assert.ok(table.includes(`| 1 | only | ${long} | done |`));
 });
 
-test('a line that stands for many transitions shows a few labels and says how many more there are', () => {
-  const many = Array.from({ length: LABELS_ON_A_LINE + 2 }, (_, index) => ({ description: `case ${index}` }));
-  const { chart, table } = diagram(oneStep(many));
-  assert.ok(chart.includes(`  only -- "1: case 0<br>case 1<br>and 3 more" --> done`));
-  assert.ok(table.includes('| 1 | only | case 0<br>case 1<br>case 2<br>case 3<br>case 4 | done |'));
-  const few = diagram(oneStep(many.slice(0, LABELS_ON_A_LINE)));
-  assert.ok(few.chart.includes('  only -- "1: case 0<br>case 1<br>case 2" --> done'));
+test('a line that stands for many transitions shows the label of every one of them', () => {
+  const many = Array.from({ length: 5 }, (_, index) => ({ description: `case ${index}` }));
+  const { chart } = diagram(oneStep(many));
+  assert.ok(chart.includes('  only -- "1: case 0<br>case 1<br>case 2<br>case 3<br>case 4" --> done'));
 });
 
 test('a step has its name and a few words in its box, and the table of the steps has its description in full', () => {
@@ -90,11 +87,21 @@ test('a step has its name and a few words in its box, and the table of the steps
   assert.ok(!chart.includes(long));
 });
 
-test('the diagram of a part describes its own steps only, and the diagram of the parts none', () => {
+test('the diagram of a part describes its own steps only', () => {
   const flow = flowWith([early, late]);
   assert.deepEqual(partDiagram(flow, early).steps.slice(2), ['| first | Runtime | does the first thing |', '| second | Runtime | does the second thing |']);
-  assert.deepEqual(overview(flow).steps, []);
   assert.equal(drawn(flow).filter((line) => line === '| Step | Who | What it does |').length, 2);
+});
+
+test('a part has its title and a few words in its box, and a table has what happens in it in full', () => {
+  const flow = flowWith([early, late]);
+  const { chart, steps } = overview(flow);
+  assert.ok(chart.includes('  part1["Early<br>the first two things"]'));
+  assert.ok(!chart.includes('The first two things are done.'));
+  assert.deepEqual(steps, ['| Part | What happens in it |', '|---|---|', '| Early | The first two things are done. |', '| Late | The last thing is done. |']);
+  assert.throws(() => overview(flowWith([{ ...early, label: 'x'.repeat(TEXT_IN_A_BOX + 1) }, late])), /a box holds at most/);
+  const parts = Array.from({ length: STEPS_IN_A_DIAGRAM + 1 }, (_, index) => ({ ...early, title: `P${index}`, steps: [] }));
+  assert.throws(() => overview(flowWith(parts)), /parts, and one diagram holds at most/);
 });
 
 test('the same label of several transitions is drawn once on their line', () => {
@@ -118,7 +125,7 @@ test('a flow with more steps than a diagram holds cannot be drawn as one', () =>
 
 test('a part with more steps than a diagram holds cannot be drawn', () => {
   const flow = row(STEPS_IN_A_DIAGRAM + 1);
-  const all: Part = { title: 'All', description: 'Everything.', steps: Object.keys(flow.machine.states).filter((key) => key !== 'done') };
+  const all: Part = { title: 'All', label: 'everything', description: 'Everything.', steps: Object.keys(flow.machine.states).filter((key) => key !== 'done') };
   assert.throws(() => partDiagram({ ...flow, parts: [all] }, all), /one diagram holds at most/);
 });
 

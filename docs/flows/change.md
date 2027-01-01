@@ -9,11 +9,11 @@ The flow has 5 parts. The first diagram shows how a run moves between them and w
 
 ```mermaid
 flowchart TB
-  part1["Start: The runtime finds out what the change is about and who does the work."]
-  part2["Plan: A worker proposes a plan, the runtime checks it against the project, and a judge approves it."]
-  part3["Build: The runtime writes the plan into the specs, a worker implements it, and the runtime verifies and checks the result."]
-  part4["Review: Workers review the result, and a judge accepts it."]
-  part5["Integrate: The runtime integrates the accepted result into the base, or removes the branch of a change that ended."]
+  part1["Start<br>finds the item and the workers"]
+  part2["Plan<br>a plan is made and approved"]
+  part3["Build<br>the plan is implemented and checked"]
+  part4["Review<br>the result is reviewed and accepted"]
+  part5["Integrate<br>integrates the result, or ends the run"]
   integrated(["integrated"])
   rejected(["rejected"])
   stopped(["stopped"])
@@ -21,7 +21,7 @@ flowchart TB
   part2 -- "2: approve" --> part3
   part2 -- "3: no plan, limit<br>not in order, limit<br>reject" --> part5
   part3 -- "4: every check passed<br>no test survived<br>survived, limit" --> part4
-  part3 -- "5: no result, limit<br>specs do not hold<br>and 3 more" --> part5
+  part3 -- "5: no result, limit<br>specs do not hold<br>no test, limit<br>passed, carried over<br>failed, limit" --> part5
   part4 -- "6: no review, limit<br>accept<br>reject" --> part5
   part4 -- "7: new faults, again<br>change" --> part3
   part5 -- "8: base moved" --> part3
@@ -32,6 +32,14 @@ flowchart TB
   classDef elsewhere fill:#e5e7eb,color:#000
   class part1,part2,part3,part4,part5 elsewhere
 ```
+
+| Part | What happens in it |
+|---|---|
+| Start | The runtime finds out what the change is about and who does the work. |
+| Plan | A worker proposes a plan, the runtime checks it against the project, and a judge approves it. |
+| Build | The runtime writes the plan into the specs, a worker implements it, and the runtime verifies and checks the result. |
+| Review | Workers review the result, and a judge accepts it. |
+| Integrate | The runtime integrates the accepted result into the base, or removes the branch of a change that ended. |
 
 | | From | When | To |
 |---|---|---|---|

@@ -24,12 +24,10 @@ export const TEXT_ON_A_LINE = 20;
  * longer gives a shorter label for the box, and the table of the steps has the description in full.
  */
 export const TEXT_IN_A_BOX = 40;
-/** How many labels one line shows when it stands for several transitions. The table has them all. */
-export const LABELS_ON_A_LINE = 3;
 
 /**
- * A diagram with the lines of two tables: `steps` says in full what each step in it does, and `table` when a run
- * takes each of its numbered lines. The diagram of the parts has no steps.
+ * A diagram with the lines of two tables: `steps` says in full what each step in it does, or each part in the
+ * diagram of the parts, and `table` when a run takes each of its numbered lines.
  */
 export type Drawing = { chart: string; steps: string[]; table: string[] };
 
@@ -117,16 +115,15 @@ function join(lines: Line[], from: string, to: string, transition: { label: stri
 }
 
 /**
- * Numbers the lines. Each is drawn with its number and the labels of its transitions, each label on a line of
- * its own. The table has every line with every condition in full.
+ * Numbers the lines. Each is drawn with its number and the label of every transition it stands for, each label
+ * on a line of its own and none left out, so that a line does not look like something else than it is. The
+ * table has every line with every condition in full.
  */
 function numbered(lines: Line[], shown: (node: string) => string): { chart: string; table: string[] } {
   const chart: string[] = [];
   const table = ['| | From | When | To |', '|---|---|---|---|'];
   lines.forEach((line, index) => {
-    const more = line.labels.length - LABELS_ON_A_LINE;
-    const labels = more > 0 ? [...line.labels.slice(0, LABELS_ON_A_LINE - 1), `and ${more + 1} more`] : line.labels;
-    chart.push(`  ${line.from} -- "${index + 1}: ${labels.map(text).join('<br>')}" --> ${line.to}`);
+    chart.push(`  ${line.from} -- "${index + 1}: ${line.labels.map(text).join('<br>')}" --> ${line.to}`);
     table.push(`| ${index + 1} | ${shown(line.from)} | ${line.conditions.map(cell).join('<br>')} | ${shown(line.to)} |`);
   });
   return { chart: chart.join('\n'), table };
@@ -145,9 +142,16 @@ export function diagram(flow: Flow): Drawing {
   return { chart: ['flowchart TB', ...steps.map(node), chart, ...classes(steps)].join('\n'), steps: described(steps), table };
 }
 
-/** How a run moves between the parts of a flow and where it ends. A line stands for every transition between its two ends. */
+/**
+ * How a run moves between the parts of a flow and where it ends. A part has its title and a few words in its box,
+ * and a line stands for every transition between its two ends.
+ */
 export function overview(flow: Flow): Drawing {
   const parts = flow.parts ?? [];
+  if (parts.length > STEPS_IN_A_DIAGRAM) throw new Error(`The flow "${flow.machine.id}" has ${parts.length} parts, and one diagram holds at most ${STEPS_IN_A_DIAGRAM}`);
+  for (const part of parts) {
+    if (part.label.length > TEXT_IN_A_BOX) throw new Error(`The part "${part.title}" has the label "${part.label}", and a box holds at most ${TEXT_IN_A_BOX} characters`);
+  }
   const steps = stepsOf(flow);
   const place = (key: string): string => {
     const index = parts.findIndex((part) => part.steps.includes(key));
@@ -168,10 +172,11 @@ export function overview(flow: Flow): Drawing {
   between.sort((one, other) => back(one) - back(other) || at(one.from) - at(other.from) || at(one.to) - at(other.to));
   const titles = new Map(parts.map((part, index) => [`part${index + 1}`, part.title]));
   const { chart, table } = numbered([...between, ...ending], (key) => titles.get(key) ?? key);
-  const lines = ['flowchart TB', ...parts.map((part, index) => `  part${index + 1}["${text(`${part.title}: ${part.description}`)}"]`)];
+  const lines = ['flowchart TB', ...parts.map((part, index) => `  part${index + 1}["${text(part.title)}<br>${text(part.label)}"]`)];
   lines.push(...steps.filter((step) => step.final).map(node), chart);
   if (parts.length > 0) lines.push(ELSEWHERE, `  class ${parts.map((_, index) => `part${index + 1}`).join(',')} elsewhere`);
-  return { chart: lines.join('\n'), steps: [], table };
+  const described = ['| Part | What happens in it |', '|---|---|', ...parts.map((part) => `| ${cell(part.title)} | ${cell(part.description)} |`)];
+  return { chart: lines.join('\n'), steps: described, table };
 }
 
 /** The steps of one part. A step of another part that a transition leads to is drawn gray, with the title of its part. */
