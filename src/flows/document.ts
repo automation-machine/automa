@@ -2,7 +2,7 @@
 // the JSON Schema of its policy, and the JSON Schema of a project's workers. `npm run docs` writes them,
 // and a test fails when a file differs from what the code generates.
 import { z } from 'zod';
-import { diagram } from '../kernel/diagram.ts';
+import { drawn } from '../kernel/diagram.ts';
 import { workers } from '../runtime/workers.ts';
 import { change, POLICY_PATH as CHANGE_POLICY_PATH, policy as changePolicy } from './change.ts';
 import { inbox, POLICY_PATH as INBOX_POLICY_PATH, policy as inboxPolicy } from './inbox.ts';
@@ -20,9 +20,7 @@ export function documents(): Record<string, string> {
       '',
       `${machine.root.description ?? ''} Flow \`${machine.id}\`, version ${machine.version ?? '(none)'}.`,
       '',
-      '```mermaid',
-      diagram(prReview),
-      '```',
+      ...drawn(prReview),
       '',
       'The reviewer reports findings. A finding is a fault, when something is wrong and should be corrected before the candidate is integrated, or a remark, for anything else worth saying. Only a fault is a risk: it turns the recommendation to reject and keeps the policy from deciding. Remarks are shown to the judge and change nothing.',
       '',
@@ -35,9 +33,7 @@ export function documents(): Record<string, string> {
       '',
       `${inbox.machine.root.description ?? ''} Flow \`${inbox.machine.id}\`, version ${inbox.machine.version ?? '(none)'}.`,
       '',
-      '```mermaid',
-      diagram(inbox),
-      '```',
+      ...drawn(inbox),
       '',
       `The judge takes a group of items up, drops it or puts it off. The runtime recommends nothing, because it cannot tell what is worth doing, so a judge is always asked. A project says who may answer in \`${INBOX_POLICY_PATH}\`, which the run reads from the base. [inbox-policy.schema.json](../formats/inbox-policy.schema.json) describes the file. [The commands](../commands.md#deciding-an-item) shows the use, and [The inbox](../specs/inbox.md) states the behavior.`,
       '',
@@ -48,9 +44,7 @@ export function documents(): Record<string, string> {
       '',
       `${intake.machine.root.description ?? ''} Flow \`${intake.machine.id}\`, version ${intake.machine.version ?? '(none)'}.`,
       '',
-      '```mermaid',
-      diagram(intake),
-      '```',
+      ...drawn(intake),
       '',
       'A person or a program puts in an idea, a task, an issue or a learning. No judge is asked and no worker takes part, so the flow has no policy. [The commands](../commands.md#the-inbox) shows the use, and [The inbox](../specs/inbox.md) states the behavior.',
       '',
@@ -61,9 +55,7 @@ export function documents(): Record<string, string> {
       '',
       `${place.machine.root.description ?? ''} Flow \`${place.machine.id}\`, version ${place.machine.version ?? '(none)'}.`,
       '',
-      '```mermaid',
-      diagram(place),
-      '```',
+      ...drawn(place),
       '',
       `The judge places the item as proposed or leaves it as it is. The runtime recommends nothing, because it cannot tell what comes first, so a judge is always asked. A project says who may answer in \`${PLACE_POLICY_PATH}\`, which the run reads from the base. [place-policy.schema.json](../formats/place-policy.schema.json) describes the file. [The commands](../commands.md#the-order-of-the-work) shows the use, and [Milestones and the next work](../specs/milestones.md) states the behavior.`,
       '',
@@ -74,9 +66,7 @@ export function documents(): Record<string, string> {
       '',
       `${change.machine.root.description ?? ''} Flow \`${change.machine.id}\`, version ${change.machine.version ?? '(none)'}.`,
       '',
-      '```mermaid',
-      diagram(change),
-      '```',
+      ...drawn(change),
       '',
       `[The change flow](../change-flow.md) gives the design and the reasons, and [the spec](../specs/change-flow.md) states the behavior. A project sets the policy of this flow in \`${CHANGE_POLICY_PATH}\`. The run reads it from the base. [change-policy.schema.json](../formats/change-policy.schema.json) describes the file.`,
       '',

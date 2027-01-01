@@ -46,7 +46,15 @@ export type Flow = {
    * that ended there, for exactly that, lets work be integrated.
    */
   accepted: { state: string; binding: (context: any) => Record<string, string> };
+  /**
+   * The parts a reader meets the flow in, when it has more steps than one diagram can show. Each step belongs
+   * to one part. The parts change nothing in how the flow runs: they decide only how it is drawn.
+   */
+  parts?: Part[];
 };
+
+/** Some steps of a flow that are read together. `description` is a whole sentence. */
+export type Part = { title: string; description: string; steps: string[] };
 
 /**
  * What the runtime hands a worker inside a step. `result` names the event
@@ -139,6 +147,17 @@ export function defineFlow(flow: Flow): Flow {
   }
   if (flow.machine.states[flow.accepted.state]?.type !== 'final') {
     throw new Error(`The accepted state "${flow.accepted.state}" is not a final state of the flow`);
+  }
+  if (flow.parts !== undefined) {
+    const named = flow.parts.flatMap((part) => part.steps);
+    for (const step of named) {
+      const state = flow.machine.states[step];
+      if (state === undefined || state.type === 'final') throw new Error(`The step "${step}" of a part is not a step of the flow`);
+      if (named.indexOf(step) !== named.lastIndexOf(step)) throw new Error(`The step "${step}" is in more than one part`);
+    }
+    for (const [key, state] of Object.entries(flow.machine.states)) {
+      if (state.type !== 'final' && !named.includes(key)) throw new Error(`The step "${key}" is in no part of the flow`);
+    }
   }
   return flow;
 }

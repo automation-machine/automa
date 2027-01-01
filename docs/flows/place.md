@@ -3,6 +3,8 @@
 
 Lets a judge decide where an item that was taken up stands in the order of the work. Flow `place`, version 1.
 
+Each line of a diagram has a number, and the table under the diagram says when a run takes it.
+
 ```mermaid
 flowchart TB
   recording["Runtime: reads the policy of the place flow from the base"]
@@ -11,16 +13,24 @@ flowchart TB
   placed(["placed"])
   left(["left"])
   stopped(["stopped"])
-  recording -- "recorded" --> reading
-  reading -- "can be given" --> deciding
-  reading -- "cannot be given" --> stopped
-  deciding -- "place" --> placed
-  deciding -- "leave" --> left
+  recording -- "1: recorded" --> reading
+  reading -- "2: can be given" --> deciding
+  reading -- "3: cannot be given" --> stopped
+  deciding -- "4: place" --> placed
+  deciding -- "5: leave" --> left
   classDef runtime fill:#bfdbfe,color:#000
   classDef worker fill:#fde68a,color:#000
   classDef judge fill:#fecaca,color:#000
   class recording,reading runtime
   class deciding judge
 ```
+
+| | From | When | To |
+|---|---|---|---|
+| 1 | recording | recorded | reading |
+| 2 | reading | can be given | deciding |
+| 3 | reading | cannot be given | stopped |
+| 4 | deciding | place | placed |
+| 5 | deciding | leave | left |
 
 The judge places the item as proposed or leaves it as it is. The runtime recommends nothing, because it cannot tell what comes first, so a judge is always asked. A project says who may answer in `.automa/policies/place.json`, which the run reads from the base. [place-policy.schema.json](../formats/place-policy.schema.json) describes the file. [The commands](../commands.md#the-order-of-the-work) shows the use, and [Milestones and the next work](../specs/milestones.md) states the behavior.

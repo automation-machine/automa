@@ -35,7 +35,7 @@ Write all repository content in US English. Conversation may use the user's lang
 
 Write for a reader who has not seen the conversation. Lead with the problem, the resulting behavior and the practical impact. Use plain language and concrete examples, state each fact once and link to supporting detail. Remove filler. Run new and changed prose, decision records included, through the `humanizer` skill where it is installed. Meaning comes before style: leave a sentence as it is when a rewrite would drop a reason, a limit or a promise, or when you are in doubt.
 
-Prefer an embedded Mermaid diagram when it makes relationships or behavior easier to understand. Draw flows from top to bottom (`flowchart TB`) and color steps by who performs them: the runtime, a worker or a judge. Show the current state and the target, not intermediate drafts.
+Prefer an embedded Mermaid diagram when it makes relationships or behavior easier to understand. Draw flows from top to bottom (`flowchart TB`) and color steps by who performs them: the runtime, a worker or a judge. Show the current state and the target, not intermediate drafts. A flow may be large, and a diagram may not: show a large flow as one diagram of its parts and one small diagram for each part, so that every diagram can be read by itself.
 
 Every text file is UTF-8 with LF line endings, never CRLF. `.gitattributes` and `.editorconfig` set it, and a test fails on a file that breaks it.
 

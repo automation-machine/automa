@@ -3,85 +3,250 @@
 
 Takes a change from a request to an integrated result. Flow `change`, version 20.
 
+Each line of a diagram has a number, and the table under the diagram says when a run takes it.
+
+The flow has 5 parts. The first diagram shows how a run moves between them and where it ends. Each part then has a diagram of its steps, in which a gray box is a step of another part.
+
+```mermaid
+flowchart TB
+  part1["Start: The runtime finds out what the change is about and who does the work."]
+  part2["Plan: A worker proposes a plan, the runtime checks it against the project, and a judge approves it."]
+  part3["Build: The runtime writes the plan into the specs, a worker implements it, and the runtime verifies and checks the result."]
+  part4["Review: Workers review the result, and a judge accepts it."]
+  part5["Integrate: The runtime integrates the accepted result into the base, or removes the branch of a change that ended."]
+  integrated(["integrated"])
+  rejected(["rejected"])
+  stopped(["stopped"])
+  part1 -- "1" --> part2
+  part2 -- "2: approve" --> part3
+  part2 -- "3" --> part5
+  part3 -- "4" --> part4
+  part3 -- "5" --> part5
+  part4 -- "6" --> part5
+  part4 -- "7" --> part3
+  part5 -- "8" --> part3
+  part1 -- "9" --> stopped
+  part5 -- "10: integrated" --> integrated
+  part5 -- "11: a judge rejected it" --> rejected
+  part5 -- "12" --> stopped
+  classDef elsewhere fill:#e5e7eb,color:#000
+  class part1,part2,part3,part4,part5 elsewhere
+```
+
+| | From | When | To |
+|---|---|---|---|
+| 1 | Start | every role has a worker | Plan |
+| 2 | Plan | approve | Build |
+| 3 | Plan | no valid plan, attempt limit reached<br>not in order, attempt limit reached<br>reject | Integrate |
+| 4 | Build | every check passed<br>no test survived<br>a test survived a fault in the code it is about, limit of failed rounds reached | Review |
+| 5 | Build | no valid result, limit of failed rounds reached<br>the specs do not hold<br>a criterion without a test, limit of failed rounds reached<br>every check passed, and the reviews are carried over<br>a check failed, limit of failed rounds reached | Integrate |
+| 6 | Review | no valid review, limit of failed rounds reached<br>accept<br>reject | Integrate |
+| 7 | Review | the plan review, the last: new faults, rounds with faults left<br>the code review, the last: new faults, rounds with faults left<br>change | Build |
+| 8 | Integrate | the base moved: the change is brought up to date, and is verified and checked again | Build |
+| 9 | Start | not found, or not taken up | stopped |
+| 10 | Integrate | integrated | integrated |
+| 11 | Integrate | a judge rejected it | rejected |
+| 12 | Integrate | the run could not go on | stopped |
+
+## Start
+
+The runtime finds out what the change is about and who does the work.
+
 ```mermaid
 flowchart TB
   recording["Runtime: records the base, the policy of the base, the goals, the vision and the strategy the project has, and a list of its specs"]
   taking["Runtime: reads the item the change is for and those that say the same from the logs, and finds out whether they were taken up"]
   staffing["Runtime: checks that the planner, the implementer and each review have a worker"]
+  stopped(["stopped"])
+  planning[["Plan: planning"]]
+  recording -- "1" --> taking
+  recording -- "2: recorded" --> staffing
+  taking -- "3: taken up" --> staffing
+  taking -- "4" --> stopped
+  staffing -- "5" --> planning
+  classDef runtime fill:#bfdbfe,color:#000
+  classDef worker fill:#fde68a,color:#000
+  classDef judge fill:#fecaca,color:#000
+  class recording,taking,staffing runtime
+  classDef elsewhere fill:#e5e7eb,color:#000
+  class planning elsewhere
+```
+
+| | From | When | To |
+|---|---|---|---|
+| 1 | recording | recorded, and the change is for an item | taking |
+| 2 | recording | recorded | staffing |
+| 3 | taking | taken up | staffing |
+| 4 | taking | not found, or not taken up | stopped |
+| 5 | staffing | every role has a worker | Plan: planning |
+
+## Plan
+
+A worker proposes a plan, the runtime checks it against the project, and a judge approves it.
+
+```mermaid
+flowchart TB
   planning["Worker: reads the request and the documentation, and proposes a plan with acceptance criteria"]
   checkingPlan["Runtime: checks the goal, the criteria and what the plan refers to against the project, and writes out what a judge needs"]
   approving{{"Judge: approves the plan, asks for another, or rejects the change"}}
+  discarding[["Integrate: discarding"]]
+  specifying[["Build: specifying"]]
+  planning -- "1" --> checkingPlan
+  planning -- "2" --> planning
+  planning -- "3" --> discarding
+  checkingPlan -- "4: in order" --> approving
+  checkingPlan -- "5" --> planning
+  checkingPlan -- "6" --> discarding
+  approving -- "7: approve" --> specifying
+  approving -- "8: revise" --> planning
+  approving -- "9: reject" --> discarding
+  classDef runtime fill:#bfdbfe,color:#000
+  classDef worker fill:#fde68a,color:#000
+  classDef judge fill:#fecaca,color:#000
+  class checkingPlan runtime
+  class planning worker
+  class approving judge
+  classDef elsewhere fill:#e5e7eb,color:#000
+  class discarding,specifying elsewhere
+```
+
+| | From | When | To |
+|---|---|---|---|
+| 1 | planning | a plan in the form that was asked for | checkingPlan |
+| 2 | planning | no valid plan, attempts left | planning |
+| 3 | planning | no valid plan, attempt limit reached | Integrate: discarding |
+| 4 | checkingPlan | in order | approving |
+| 5 | checkingPlan | not in order, attempts left | planning |
+| 6 | checkingPlan | not in order, attempt limit reached | Integrate: discarding |
+| 7 | approving | approve | Build: specifying |
+| 8 | approving | revise | planning |
+| 9 | approving | reject | Integrate: discarding |
+
+## Build
+
+The runtime writes the plan into the specs, a worker implements it, and the runtime verifies and checks the result.
+
+```mermaid
+flowchart TB
   specifying["Runtime: writes the approved new, reworded and retired criteria into the specs, on the branch of the change"]
   implementing["Worker: implements the plan with its tests, in a directory of its own"]
   verifying["Runtime: verifies the specs of the candidate, that every new and reworded criterion has a test that names it, that changed behavior has a test the base did not have, and that no test names a retired one, records what became of the tests of the reworded and retired ones, and finds what a correction changed"]
   testing["Runtime: runs the required checks on the candidate and records the evidence"]
   probing["Runtime: tries small faults in the changed code on each test the change creates or alters, and records which of them can fail"]
-  carrying["Runtime: carries the earlier reviews and acceptance over to the updated candidate, and records why"]
-  reviewing["Worker: makes the reviews the policy names of the result or of its correction, one after the other, read-only"]
-  accepting{{"Judge: accepts the result, asks for a change, or rejects it"}}
-  integrating["Runtime: integrates the candidate that was accepted into the base, and removes the branch of the change"]
-  discarding["Runtime: removes the branch of the change"]
-  integrated(["integrated"])
-  rejected(["rejected"])
-  stopped(["stopped"])
-  recording -- "recorded, and the change is for an item" --> taking
-  recording -- "recorded" --> staffing
-  taking -- "taken up" --> staffing
-  taking -- "not found, or not taken up" --> stopped
-  staffing -- "every role has a worker" --> planning
-  planning -- "a plan in the form that was asked for" --> checkingPlan
-  planning -- "no valid plan, attempts left" --> planning
-  planning -- "no valid plan, attempt limit reached" --> discarding
-  checkingPlan -- "in order" --> approving
-  checkingPlan -- "not in order, attempts left" --> planning
-  checkingPlan -- "not in order, attempt limit reached" --> discarding
-  approving -- "approve" --> specifying
-  approving -- "revise" --> planning
-  approving -- "reject" --> discarding
-  specifying -- "written" --> implementing
-  implementing -- "the runtime committed the changes" --> verifying
-  implementing -- "no valid result, failed rounds left" --> implementing
-  implementing -- "no valid result, limit of failed rounds reached" --> discarding
-  verifying -- "in order" --> testing
-  verifying -- "the specs do not hold" --> discarding
-  verifying -- "a criterion without a test, failed rounds left" --> implementing
-  verifying -- "a criterion without a test, limit of failed rounds reached" --> discarding
-  testing -- "every check passed, and the reviews are carried over" --> carrying
-  testing -- "every check passed, and controlled faults are on" --> probing
-  testing -- "every check passed" --> reviewing
-  testing -- "a check failed, failed rounds left" --> implementing
-  testing -- "a check failed, limit of failed rounds reached" --> discarding
-  probing -- "no test survived" --> reviewing
-  probing -- "a test survived a fault in the code it is about, failed rounds left" --> implementing
-  probing -- "a test survived a fault in the code it is about, limit of failed rounds reached" --> reviewing
-  carrying -- "carried over" --> integrating
-  reviewing -- "the plan review: another review follows" --> reviewing
-  reviewing -- "the plan review, the last: no faults" --> accepting
-  reviewing -- "the plan review, the last: only repeated faults" --> accepting
-  reviewing -- "the plan review, the last: new faults, rounds with faults left" --> implementing
-  reviewing -- "the plan review, the last: new faults, limit of rounds with faults reached" --> accepting
-  reviewing -- "the code review: another review follows" --> reviewing
-  reviewing -- "the code review, the last: no faults" --> accepting
-  reviewing -- "the code review, the last: only repeated faults" --> accepting
-  reviewing -- "the code review, the last: new faults, rounds with faults left" --> implementing
-  reviewing -- "the code review, the last: new faults, limit of rounds with faults reached" --> accepting
-  reviewing -- "no valid review, failed rounds left: it is asked for again" --> reviewing
-  reviewing -- "no valid review, limit of failed rounds reached" --> discarding
-  accepting -- "accept" --> integrating
-  accepting -- "change" --> implementing
-  accepting -- "reject" --> discarding
-  integrating -- "integrated" --> integrated
-  integrating -- "the base moved, and its policy changed" --> discarding
-  integrating -- "the base moved: the change is brought up to date, and is verified and checked again" --> verifying
-  integrating -- "the base moved, and the two cannot be brought together" --> discarding
-  discarding -- "a judge rejected it" --> rejected
-  discarding -- "the run could not go on" --> stopped
+  discarding[["Integrate: discarding"]]
+  carrying[["Integrate: carrying"]]
+  reviewing[["Review: reviewing"]]
+  specifying -- "1: written" --> implementing
+  implementing -- "2" --> verifying
+  implementing -- "3" --> implementing
+  implementing -- "4" --> discarding
+  verifying -- "5: in order" --> testing
+  verifying -- "6" --> discarding
+  verifying -- "7" --> implementing
+  testing -- "8" --> carrying
+  testing -- "9" --> probing
+  testing -- "10: every check passed" --> reviewing
+  testing -- "11" --> implementing
+  testing -- "12" --> discarding
+  probing -- "13" --> reviewing
+  probing -- "14" --> implementing
   classDef runtime fill:#bfdbfe,color:#000
   classDef worker fill:#fde68a,color:#000
   classDef judge fill:#fecaca,color:#000
-  class recording,taking,staffing,checkingPlan,specifying,verifying,testing,probing,carrying,integrating,discarding runtime
-  class planning,implementing,reviewing worker
-  class approving,accepting judge
+  class specifying,verifying,testing,probing runtime
+  class implementing worker
+  classDef elsewhere fill:#e5e7eb,color:#000
+  class discarding,carrying,reviewing elsewhere
 ```
+
+| | From | When | To |
+|---|---|---|---|
+| 1 | specifying | written | implementing |
+| 2 | implementing | the runtime committed the changes | verifying |
+| 3 | implementing | no valid result, failed rounds left | implementing |
+| 4 | implementing | no valid result, limit of failed rounds reached | Integrate: discarding |
+| 5 | verifying | in order | testing |
+| 6 | verifying | the specs do not hold<br>a criterion without a test, limit of failed rounds reached | Integrate: discarding |
+| 7 | verifying | a criterion without a test, failed rounds left | implementing |
+| 8 | testing | every check passed, and the reviews are carried over | Integrate: carrying |
+| 9 | testing | every check passed, and controlled faults are on | probing |
+| 10 | testing | every check passed | Review: reviewing |
+| 11 | testing | a check failed, failed rounds left | implementing |
+| 12 | testing | a check failed, limit of failed rounds reached | Integrate: discarding |
+| 13 | probing | no test survived<br>a test survived a fault in the code it is about, limit of failed rounds reached | Review: reviewing |
+| 14 | probing | a test survived a fault in the code it is about, failed rounds left | implementing |
+
+## Review
+
+Workers review the result, and a judge accepts it.
+
+```mermaid
+flowchart TB
+  reviewing["Worker: makes the reviews the policy names of the result or of its correction, one after the other, read-only"]
+  accepting{{"Judge: accepts the result, asks for a change, or rejects it"}}
+  implementing[["Build: implementing"]]
+  discarding[["Integrate: discarding"]]
+  integrating[["Integrate: integrating"]]
+  reviewing -- "1" --> reviewing
+  reviewing -- "2" --> accepting
+  reviewing -- "3" --> implementing
+  reviewing -- "4" --> discarding
+  accepting -- "5: accept" --> integrating
+  accepting -- "6: change" --> implementing
+  accepting -- "7: reject" --> discarding
+  classDef runtime fill:#bfdbfe,color:#000
+  classDef worker fill:#fde68a,color:#000
+  classDef judge fill:#fecaca,color:#000
+  class reviewing worker
+  class accepting judge
+  classDef elsewhere fill:#e5e7eb,color:#000
+  class implementing,discarding,integrating elsewhere
+```
+
+| | From | When | To |
+|---|---|---|---|
+| 1 | reviewing | the plan review: another review follows<br>the code review: another review follows<br>no valid review, failed rounds left: it is asked for again | reviewing |
+| 2 | reviewing | the plan review, the last: no faults<br>the plan review, the last: only repeated faults<br>the plan review, the last: new faults, limit of rounds with faults reached<br>the code review, the last: no faults<br>the code review, the last: only repeated faults<br>the code review, the last: new faults, limit of rounds with faults reached | accepting |
+| 3 | reviewing | the plan review, the last: new faults, rounds with faults left<br>the code review, the last: new faults, rounds with faults left | Build: implementing |
+| 4 | reviewing | no valid review, limit of failed rounds reached | Integrate: discarding |
+| 5 | accepting | accept | Integrate: integrating |
+| 6 | accepting | change | Build: implementing |
+| 7 | accepting | reject | Integrate: discarding |
+
+## Integrate
+
+The runtime integrates the accepted result into the base, or removes the branch of a change that ended.
+
+```mermaid
+flowchart TB
+  carrying["Runtime: carries the earlier reviews and acceptance over to the updated candidate, and records why"]
+  integrating["Runtime: integrates the candidate that was accepted into the base, and removes the branch of the change"]
+  discarding["Runtime: removes the branch of the change"]
+  integrated(["integrated"])
+  verifying[["Build: verifying"]]
+  rejected(["rejected"])
+  stopped(["stopped"])
+  carrying -- "1: carried over" --> integrating
+  integrating -- "2: integrated" --> integrated
+  integrating -- "3" --> discarding
+  integrating -- "4" --> verifying
+  discarding -- "5: a judge rejected it" --> rejected
+  discarding -- "6" --> stopped
+  classDef runtime fill:#bfdbfe,color:#000
+  classDef worker fill:#fde68a,color:#000
+  classDef judge fill:#fecaca,color:#000
+  class carrying,integrating,discarding runtime
+  classDef elsewhere fill:#e5e7eb,color:#000
+  class verifying elsewhere
+```
+
+| | From | When | To |
+|---|---|---|---|
+| 1 | carrying | carried over | integrating |
+| 2 | integrating | integrated | integrated |
+| 3 | integrating | the base moved, and its policy changed<br>the base moved, and the two cannot be brought together | discarding |
+| 4 | integrating | the base moved: the change is brought up to date, and is verified and checked again | Build: verifying |
+| 5 | discarding | a judge rejected it | rejected |
+| 6 | discarding | the run could not go on | stopped |
 
 [The change flow](../change-flow.md) gives the design and the reasons, and [the spec](../specs/change-flow.md) states the behavior. A project sets the policy of this flow in `.automa/policies/change.json`. The run reads it from the base. [change-policy.schema.json](../formats/change-policy.schema.json) describes the file.

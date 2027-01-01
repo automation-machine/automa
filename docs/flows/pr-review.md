@@ -3,6 +3,8 @@
 
 Reviews a candidate against its base without changing it. Flow `pr-review`, version 11.
 
+Each line of a diagram has a number, and the table under the diagram says when a run takes it.
+
 ```mermaid
 flowchart TB
   recording["Runtime: records the commits of the candidate and the base, and reads the policy from the base"]
@@ -14,17 +16,17 @@ flowchart TB
   approved(["approved"])
   rejected(["rejected"])
   stopped(["stopped"])
-  recording -- "recorded" --> testing
-  testing -- "every check passed" --> reviewing
-  testing -- "a required check failed" --> rejected
-  reviewing -- "a valid review of the candidate" --> deciding
-  reviewing -- "no valid review, attempts left" --> reviewing
-  reviewing -- "no valid review, attempt limit reached" --> stopped
-  deciding -- "approve" --> confirming
-  deciding -- "reject" --> rejected
-  confirming -- "unchanged" --> publishing
-  confirming -- "changed: the approval does not apply" --> testing
-  publishing -- "published" --> approved
+  recording -- "1: recorded" --> testing
+  testing -- "2: every check passed" --> reviewing
+  testing -- "3" --> rejected
+  reviewing -- "4" --> deciding
+  reviewing -- "5" --> reviewing
+  reviewing -- "6" --> stopped
+  deciding -- "7: approve" --> confirming
+  deciding -- "8: reject" --> rejected
+  confirming -- "9: unchanged" --> publishing
+  confirming -- "10" --> testing
+  publishing -- "11: published" --> approved
   classDef runtime fill:#bfdbfe,color:#000
   classDef worker fill:#fde68a,color:#000
   classDef judge fill:#fecaca,color:#000
@@ -32,6 +34,20 @@ flowchart TB
   class reviewing worker
   class deciding judge
 ```
+
+| | From | When | To |
+|---|---|---|---|
+| 1 | recording | recorded | testing |
+| 2 | testing | every check passed | reviewing |
+| 3 | testing | a required check failed | rejected |
+| 4 | reviewing | a valid review of the candidate | deciding |
+| 5 | reviewing | no valid review, attempts left | reviewing |
+| 6 | reviewing | no valid review, attempt limit reached | stopped |
+| 7 | deciding | approve | confirming |
+| 8 | deciding | reject | rejected |
+| 9 | confirming | unchanged | publishing |
+| 10 | confirming | changed: the approval does not apply | testing |
+| 11 | publishing | published | approved |
 
 The reviewer reports findings. A finding is a fault, when something is wrong and should be corrected before the candidate is integrated, or a remark, for anything else worth saying. Only a fault is a risk: it turns the recommendation to reject and keeps the policy from deciding. Remarks are shown to the judge and change nothing.
 

@@ -1381,4 +1381,11 @@ export const change = defineFlow({
     state: 'integrated',
     binding: (context: Context) => ({ content: context.verified?.content ?? '', policyVersion: context.policyVersion }),
   },
+  parts: [
+    { title: 'Start', description: 'The runtime finds out what the change is about and who does the work.', steps: ['recording', 'taking', 'staffing'] },
+    { title: 'Plan', description: 'A worker proposes a plan, the runtime checks it against the project, and a judge approves it.', steps: ['planning', 'checkingPlan', 'approving'] },
+    { title: 'Build', description: 'The runtime writes the plan into the specs, a worker implements it, and the runtime verifies and checks the result.', steps: ['specifying', 'implementing', 'verifying', 'testing', 'probing'] },
+    { title: 'Review', description: 'Workers review the result, and a judge accepts it.', steps: ['reviewing', 'accepting'] },
+    { title: 'Integrate', description: 'The runtime integrates the accepted result into the base, or removes the branch of a change that ended.', steps: ['carrying', 'integrating', 'discarding'] },
+  ],
 });
