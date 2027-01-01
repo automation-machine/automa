@@ -152,7 +152,8 @@ test('CHANGE-081: the planner, also when asked again, and both judges are given 
   const { scene, directory, one, two } = await takenUp('https://example.org/issues/12');
   // A log written by hand can hold a reference of several lines, which is given on one.
   const log = join(directory, '.automa', 'runs', readdirSync(join(directory, '.automa', 'runs')).find((file) => file.startsWith(two.slice(0, 8)))!);
-  writeFileSync(log, readFileSync(log, 'utf8').replace('/issues/12"', '/issues/12\\nand 13"'));
+  // The log holds the reference twice, in what the run was started with and in the recorded item.
+  writeFileSync(log, readFileSync(log, 'utf8').replaceAll('/issues/12"', '/issues/12\\nand 13"'));
   const reference = 'https://example.org/issues/12 and 13';
   // A change without an item gives no list.
   await scene.steps({ planner: [plan()] });
