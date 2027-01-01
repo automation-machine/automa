@@ -760,6 +760,13 @@ test('PUBLISH-010: when the policy takes the recommendation no question is publi
 });
 
 test('PUBLISH-011: a policy that names a host that cannot publish a question is not valid', async () => {
+  // With the host that can, the policy is valid and the run goes on under it: to a judge, or on by itself. A fault
+  // that stops such a run is given as its message, so the comparison is what fails.
+  const waits = changing();
+  assert.equal(await waits.steps({ planner: [plan()] }).catch(String), 'waiting');
+  const alone = changing({ planApproval: AUTO, acceptance: AUTO });
+  assert.equal(await alone.steps({ planner: [plan()], implementer: [goodWork], reviewer: [fine] }).catch(String), 'done');
+
   for (const name of ['github', 'elsewhere']) {
     const made = changeScene({ policy: { host: name }, hosts: local });
     await assert.rejects(made.steps(), /host/, name);
