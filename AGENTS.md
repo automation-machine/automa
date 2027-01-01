@@ -21,7 +21,7 @@ Write what is agreed in conversation into the repository. A significant choice b
 
 ## Draft mode
 
-Automa is in draft until its first release. In draft, work is committed directly to `main`, and any document may be edited directly, including an accepted decision record. The one maintainer takes part in every decision, so no change waits for a second approval.
+Automa is in draft until its first release. In draft, work is committed directly to `main`, and any document may be edited directly, including an accepted decision record. The one maintainer takes part in every decision, so no change waits for a second approval. The CI [checks each push to `main`](docs/integration-check.md#the-check-of-a-push): it warns about work that no run accepted and fails when a log is refused. Commit the log of a run before the next change, or the check reports the change as accepted by no run.
 
 A change that alters accepted behavior takes [the change flow](docs/change-flow.md): `node src/cli.ts start change --request "<what is wanted>" --base main`. An agent plans it, the maintainer approves the plan, and other agents make and review it. A correction, a refactoring or an edit of a text is made directly and reviewed as follows.
 

@@ -100,7 +100,7 @@ These are decided in a record and were not exercised by the trial. Each is liste
 | Acceptance criteria agreed before the code is written | DR-0008 | The change flow |
 | A project's own flow, read from the trusted revision | DR-0003, DR-0009 | A flow that a project writes |
 | Comparing workers, and trying a judge agent on stored decisions | DR-0007, DR-0010 | After the first adapter |
-| The integration check on a real host | DR-0009 | The command passed on a pull request on GitHub on December 25, 2026, run by hand. As a required check in a CI it waits for a published Automa |
+| The integration check on a real host | DR-0009 | The command passed on a pull request on GitHub on December 25, 2026, run by hand. Automa's own CI [checks each push to `main`](integration-check.md#the-check-of-a-push), which reports after the fact and has not yet run on GitHub. As a required check in the CI of another project it waits for a published Automa |
 | A log protected against whoever can write to the branch | DR-0009, DR-0017 | A runtime that runs in a CI, or signing |
 
 ## Choices that are still open

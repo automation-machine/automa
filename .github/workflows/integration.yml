@@ -1,0 +1,30 @@
+name: Integration check
+
+# Checks what was pushed to main with the Automa of the commit the push started from. It reports after the fact and
+# refuses nothing. The pushed commits are read as Git objects and are not checked out, installed or tested.
+# docs/integration-check.md says what fails the job.
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check-push:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.before }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts
+      - env:
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
+        run: node scripts/check-push.ts --repository . --before "$BEFORE" --after "$AFTER"

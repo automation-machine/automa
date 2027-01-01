@@ -71,7 +71,7 @@ These are needed to work on Automa. A user of Automa does not need them.
 | Tool | Used for |
 |---|---|
 | npm | Installing dependencies and running `npm run check` |
-| GitHub Actions | Running the type check and the tests on Node 24 and 26: on Linux at every push and pull request, and on Windows and macOS only when the workflow is started by hand |
+| GitHub Actions | Running the type check and the tests on Node 24 and 26: on Linux at every push and pull request, and on Windows and macOS only when the workflow is started by hand. [Checking each push to `main`](../integration-check.md#the-check-of-a-push) against the runs that accepted it |
 
 ## Adding or replacing something
 

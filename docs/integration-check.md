@@ -43,15 +43,7 @@ node ../automa-base/src/cli.ts check --repository . --base origin/main --candida
 git worktree remove --force ../automa-base
 ```
 
-In a job that runs on a push, the base is the commit the push started from. Here `BEFORE` and `AFTER` are the commits before and after the push:
-
-```sh
-git worktree add --detach "$RUNNER_TEMP/automa-base" "$BEFORE"
-(cd "$RUNNER_TEMP/automa-base" && npm ci)
-node "$RUNNER_TEMP/automa-base/src/cli.ts" check --repository . --base "$BEFORE" --candidate "$AFTER"
-```
-
-Such a job reports after the fact. It refuses nothing, and the pushed commits decide what the job itself does.
+What a job does on a push is described under [the check of a push](#the-check-of-a-push).
 
 ### A log of another version
 
@@ -98,9 +90,40 @@ A log comes with the candidate, so the check trusts nothing it says. Before the 
 - **The logs committed.** A log that lies in the working tree and is not part of the candidate's commit does not count.
 - **A policy on the base** for each flow that a run follows and that accepts a candidate. The log of a run that accepts no candidate, such as a decision about an item of the inbox or an item put into it, is passed over: it neither lets a candidate be integrated nor is reported. The logs of the suggestion flow, which Automa no longer has, are passed over too. The policy of the inbox is not among these: the check does not read it.
 
+## The check of a push
+
+Automa's own CI checks every push to `main` with [the job `check-push`](../.github/workflows/integration.yml). It checks out the commit the push started from with the full history, installs that commit's dependencies with `npm ci --ignore-scripts` and no cache, and runs `scripts/check-push.ts` from there:
+
+```sh
+node scripts/check-push.ts --repository . --before "$BEFORE" --after "$AFTER"
+```
+
+`BEFORE` and `AFTER` are the commits before and after the push. The job's token can only read the repository and is not kept in the checkout, and the job uses no secret. The pushed commits are read as Git objects.
+
+**One check over the whole push is not enough.** `check --base BEFORE --candidate AFTER` compares the content of the candidate and the policy. It does not ask whether the run covered everything since the base, so a direct commit followed by an accepted change would pass as a whole. The script therefore splits the push into its changes, one for each log that stands for pushed content, and runs `automa check` once for each. The candidate is the pushed commit that holds the log and has the content the run recorded. The base is the one the run recorded when that is a pushed commit, and otherwise the commit the push started from. A run is credited only with the commits between the base and the candidate it recorded.
+
+| What the push holds | Result |
+|---|---|
+| A change whose log holds | Reported as accepted, with its run |
+| Work no run accepted, such as a direct correction | Reported with a warning. Does not fail while Automa is in draft |
+| A change whose base holds another Automa that came in with unaccepted work | Reported as not checked. Does not fail |
+| A log that stands for pushed content and is refused, or a file among the logs that is no readable log | Fails |
+| A push that cannot be compared, such as one whose start is missing | Fails |
+
+A job that passes therefore does not mean that everything was accepted, and the last line of the report says so.
+
+**Which Automa runs.** A later change in a push has an earlier pushed commit as its base. When `src/`, `package.json` and `package-lock.json` are the same there as where the push started, the Automa that is already installed is used. Otherwise the Automa of that base is installed, and only when every pushed commit up to it that changes more than logs was found accepted. The job also fails when that Automa cannot be installed or its check does not run to its end.
+
+Limits:
+
+- The job reports after the fact and refuses nothing. The workflow file comes from the pushed commit, so whoever can push can change the job. A refusal needs a required check before integration.
+- A log has to be committed before the next change. Otherwise no commit holds both the log and the accepted content, and the work is reported as accepted by no run, with this reason.
+- The job runs the script of the commit the push started from, so the push that brings the script fails once.
+- The job has not run on GitHub before the push that brings it. The tests run the script on real repositories and read the text of the workflow.
+
 ## An example for GitHub Actions
 
-The example has not been run, because it needs a published Automa. It assumes that the project's `package.json` and lock file name the version of Automa it uses.
+The example checks a pull request. A run that covered only a part of the pull request also passes there, for the reason given under [the check of a push](#the-check-of-a-push). The example has not been run, because it needs a published Automa. It assumes that the project's `package.json` and lock file name the version of Automa it uses.
 
 ```yaml
 name: Integration check
