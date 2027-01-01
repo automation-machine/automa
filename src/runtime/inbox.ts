@@ -115,8 +115,10 @@ export type Group = {
   otherwise: Answer[];
   /** How many of the members the judge who decided was not given. */
   since: number;
-  /** The run that waits for a judge to answer about an item of the group. */
+  /** The run that holds the decision: it waits for a judge to answer about an item of the group, or has still to publish its question. */
   waiting: string | null;
+  /** Whether that run has still to publish its question, so that it waits for no judge yet. */
+  unpublished: boolean;
   /** Every answer about an item of the group, oldest first. */
   answers: Answer[];
   /** The runs of the change flow that were started for an item of the group, oldest first. */
@@ -129,7 +131,15 @@ type Read = { run: string; entries: readonly LogEntry[] };
  * A run that asked a judge: what the judge was given, the runs of the earlier answers the judge was shown, and the
  * answer when there is one.
  */
-type Asked = { run: string; at: string; given: string[]; shown: string[]; answer: Answer | null };
+type Asked = { run: string; at: string; given: string[]; shown: string[]; answer: Answer | null; unpublished: boolean };
+
+const withHost = z.object({ host: z.string() });
+
+/** Whether a run has a question to publish and has not published it: its policy names a host, and its log holds no publication. */
+function hasToPublish(entries: readonly LogEntry[]): boolean {
+  const recorded = entries.find((entry) => entry.event.type === 'policy.recorded')?.event.policy;
+  return withHost.safeParse(recorded).success && !entries.some((entry) => entry.event.type === 'question.published');
+}
 
 const putIn = z.object({ kind: z.enum(PUT_IN_KINDS), text: z.string().min(1), reference: z.string().optional(), by: z.string(), repeats: z.array(z.string()).optional() });
 
@@ -164,9 +174,11 @@ function putInBy({ run, entries }: Read): Item[] {
     const parsed = putIn.safeParse(entry.event);
     if (!parsed.success) return [];
     const { kind, text, by, repeats } = parsed.data;
-    // A log written by hand can hold several lines, and a reference names one place.
-    const reference = oneLine(parsed.data.reference ?? '');
-    return [{ id: `${run.slice(0, 8)}:${entry.seq}.1`, run, kind, at: entry.at, text, ...(reference === '' ? {} : { reference }), by, repeats: repeats ?? [] }];
+    // A reference names one place, and stays as it was given, because it is also where an answer is published. Only
+    // a log written by hand can hold several lines, which are joined.
+    const given = parsed.data.reference ?? '';
+    const reference = /[\r\n]/.test(given) ? oneLine(given) : given;
+    return [{ id: `${run.slice(0, 8)}:${entry.seq}.1`, run, kind, at: entry.at, text, ...(reference.trim() === '' ? {} : { reference }), by, repeats: repeats ?? [] }];
   });
 }
 
@@ -242,14 +254,14 @@ function askedBy({ run, entries }: Read): Asked[] {
   const entry = entries.find((each) => each.event.type === DECISION_ANSWERED);
   if (entry === undefined) {
     const answerable = flow === INBOX_FLOW && entries[0]?.event.version === INBOX_VERSION;
-    return answerable ? [{ run, at: entries[0]?.at ?? '', given, shown, answer: null }] : [];
+    return answerable ? [{ run, at: entries[0]?.at ?? '', given, shown, answer: null, unpublished: hasToPublish(entries) }] : [];
   }
   const parsed = answered.safeParse(entry.event);
   if (!parsed.success) return [];
   const { option, by, reason } = parsed.data;
   const choice = flow === INBOX_FLOW ? CHOICES.find((each) => each === option) : SUGGESTION_CHOICES[option];
   if (choice === undefined) return [];
-  return [{ run, at: entry.at, given, shown, answer: { choice, by: by.name, reason, run, at: entry.at, given } }];
+  return [{ run, at: entry.at, given, shown, answer: { choice, by: by.name, reason, run, at: entry.at, given }, unpublished: false }];
 }
 
 const startedFor = z.object({ item: z.string() });
@@ -372,13 +384,17 @@ function standing(members: [Item, ...Item[]], asked: Asked[], started: StartedCh
   const answers = about.flatMap(({ answer }) => (answer === null ? [] : [answer]));
   const deciding = answers.filter((answer) => answer.choice !== 'put-off' && covers(answer, members));
   const [decided = null] = deciding;
+  // A run that a judge can answer comes before one that has still to publish its question.
+  const holding = about.filter(({ answer }) => answer === null);
+  const held = holding.find(({ unpublished }) => !unpublished) ?? holding[0];
   return {
     id: members[0].id,
     members,
     decided,
     otherwise: deciding.filter((answer) => answer.choice !== decided?.choice),
     since: decided === null ? 0 : members.filter(({ id }) => !decided.given.includes(id)).length,
-    waiting: about.find(({ answer }) => answer === null)?.run ?? null,
+    waiting: held?.run ?? null,
+    unpublished: held?.unpublished ?? false,
     answers,
     changes: started.filter(({ item }) => names.has(item)),
   };
@@ -592,9 +608,9 @@ export const takenEffect = {
 };
 
 /** Why a group that is not taken up is not. */
-export function notTakenUp({ members, decided, waiting, answers }: Group): string {
+export function notTakenUp({ members, decided, waiting, unpublished, answers }: Group): string {
   if (decided !== null) return `It was ${CHOSEN[decided.choice]} in the run ${decided.run}.`;
-  if (waiting !== null) return `It is open: the run ${waiting} waits for a judge to decide it.`;
+  if (waiting !== null) return `It is open: the run ${waiting} ${unpublished ? 'has still to publish its question about it' : 'waits for a judge to decide it'}.`;
   const putOff = answers.findLast((answer) => answer.choice === 'put-off');
   if (putOff !== undefined && covers(putOff, members)) return `It is open: it was put off in the run ${putOff.run}.`;
   const earlier = answers.find((answer) => answer.choice !== 'put-off');
@@ -625,7 +641,11 @@ export function readItem(repository: string): Performer {
     const found = groups.find(({ members }) => members.some(({ id }) => id === name));
     if (found === undefined) return unavailable(`No log in ${RUNS_DIRECTORY}/ holds an item with this name.`);
     if (found.decided !== null) return unavailable(`It was ${CHOSEN[found.decided.choice]} in the run ${found.decided.run}.`);
-    if (found.waiting !== null) return unavailable(`The run ${found.waiting} already waits for a judge to decide it.`);
+    if (found.waiting !== null) {
+      return unavailable(
+        found.unpublished ? `The run ${found.waiting} holds the decision: it has still to publish its question.` : `The run ${found.waiting} already waits for a judge to decide it.`,
+      );
+    }
     const members = found.members.map(described);
     const answers = found.answers.map(({ choice, by, reason, run, at, given }) => ({
       choice,

@@ -3,7 +3,9 @@
 // base and the items from the logs they are kept in, and the judge takes them
 // up, drops them or puts them off from a decision request. The answer is
 // recorded with what the judge saw, like any other decision, so a project can
-// later try a judge agent against the answers people gave.
+// later try a judge agent against the answers people gave. A policy that names
+// a host also has the question published before the judge is asked, and the
+// answer published for each place the items came from.
 import { assign, setup } from 'xstate';
 import { z } from 'zod';
 import { personRequired } from '../kernel/decision.ts';
@@ -12,6 +14,7 @@ import { defineFlow, effects, ownFields } from '../kernel/flow.ts';
 import type { EventOf } from '../kernel/flow.ts';
 import { quoted } from '../render.ts';
 import { policyEffect, policyRecorded } from '../runtime/candidate.ts';
+import { answersPublished, inboxPublishEffects, questionPublished } from '../runtime/host.ts';
 import { CHOSEN, INBOX_VERSION, itemEffect, itemRead, itemUnavailable } from '../runtime/inbox.ts';
 
 /** Where a project keeps the policy of this flow. */
@@ -22,6 +25,11 @@ export const policy = z.strictObject({
   format: z.literal(1).describe('The version of this policy format.'),
   judges: z.array(z.enum(['person', 'agent'])).min(1).describe('Who may decide an item. A judge is always asked: the policy decides none itself.'),
   person: z.enum(['declared', 'verified']).describe('How a person who decides has to be recognized. Left out, it is "declared". With "verified", `automa answer` cannot answer.').optional(),
+  // No default: a run that follows a policy without it takes the steps it took before the setting.
+  host: z
+    .enum(['local'])
+    .describe('Where the question about an item and the answer to a proposal are published. "local" keeps them on the computer that ran the flow. Left out, nothing is published.')
+    .optional(),
 });
 
 const input = z.strictObject({
@@ -35,11 +43,31 @@ const events = {
   'policy.recorded': policyRecorded(policy),
   'item.read': itemRead,
   'item.unavailable': itemUnavailable,
+  'question.published': questionPublished,
+  'answers.published': answersPublished,
 };
 
 type Read = z.infer<typeof itemRead>;
 type Member = Read['members'][number];
-type Context = { input: z.infer<typeof input>; judges: z.infer<typeof policy>['judges']; person: z.infer<typeof policy>['person']; read: Read | null };
+type Policy = z.infer<typeof policy>;
+type Context = {
+  input: z.infer<typeof input>;
+  judges: Policy['judges'];
+  person: Policy['person'];
+  host: Policy['host'];
+  read: Read | null;
+  /** The judge's answer, kept while it is published. */
+  answer: { option: string; reason: string; by: Record<string, unknown> } | null;
+};
+
+/** Each place the items came from, with the names of the items that came in with it, oldest first. */
+function placesOf(members: Member[]): { reference: string; items: string[] }[] {
+  const places = new Map<string, string[]>();
+  for (const { item, reference } of members) {
+    if (reference !== undefined) places.set(reference, [...(places.get(reference) ?? []), item]);
+  }
+  return [...places].map(([reference, items]) => ({ reference, items }));
+}
 
 const capital = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 
@@ -131,16 +159,20 @@ function request(context: Context): DecisionRequest {
 
 const machine = setup({
   types: {} as { context: Context; input: z.infer<typeof input>; events: EventOf<typeof events> },
-  actions: { ...effects, ...policyEffect, ...itemEffect },
+  actions: { ...effects, ...policyEffect, ...itemEffect, ...inboxPublishEffects },
   guards: {
     takenUp: ({ event }) => event.type === 'decision.answered' && event.option === 'take-up',
     dropped: ({ event }) => event.type === 'decision.answered' && event.option === 'drop',
+    hasHost: ({ context }) => context.host !== undefined,
+    answersProposals: ({ context }) => context.host !== undefined && placesOf(context.read?.members ?? []).length > 0,
+    wasTakenUp: ({ context }) => context.answer?.option === 'take-up',
+    wasDropped: ({ context }) => context.answer?.option === 'drop',
   },
 }).createMachine({
   id: 'inbox',
   version: INBOX_VERSION,
   description: 'Lets a judge decide whether an item of the inbox becomes work.',
-  context: ({ input }) => ({ input, judges: [], person: undefined, read: null }),
+  context: ({ input }) => ({ input, judges: [], person: undefined, host: undefined, read: null, answer: null }),
   initial: 'recording',
   states: {
     recording: {
@@ -151,7 +183,7 @@ const machine = setup({
         'policy.recorded': {
           target: 'reading',
           description: 'recorded',
-          actions: assign(({ event }) => (event.type === 'policy.recorded' ? { judges: event.policy.judges, person: event.policy.person } : {})),
+          actions: assign(({ event }) => (event.type === 'policy.recorded' ? { judges: event.policy.judges, person: event.policy.person, host: event.policy.host } : {})),
         },
       },
     },
@@ -160,12 +192,29 @@ const machine = setup({
       meta: { label: 'reads the item from the logs' },
       entry: { type: 'item', params: ({ context }) => ({ item: context.input.item }) },
       on: {
-        'item.read': {
-          target: 'deciding',
-          description: 'open, and no judge is asked yet', meta: { label: 'open' },
-          actions: assign(({ event }) => (event.type === 'item.read' ? { read: ownFields(event) } : {})),
-        },
-        'item.unavailable': { target: 'stopped', description: 'not found, decided, or waiting for a judge', meta: { label: 'not open' } },
+        // The first that holds is taken, so the item is kept before the host is looked at.
+        'item.read': [
+          {
+            guard: 'hasHost',
+            target: 'publishing',
+            description: 'open, and the policy names a host', meta: { label: 'open, to publish' },
+            actions: assign(({ event }) => (event.type === 'item.read' ? { read: ownFields(event) } : {})),
+          },
+          {
+            target: 'deciding',
+            description: 'open, and no judge is asked yet', meta: { label: 'open' },
+            actions: assign(({ event }) => (event.type === 'item.read' ? { read: ownFields(event) } : {})),
+          },
+        ],
+        'item.unavailable': { target: 'stopped', description: 'not found, decided, or held by another run', meta: { label: 'not open' } },
+      },
+    },
+    publishing: {
+      description: 'publishes the question to the host, once',
+      meta: { label: 'publishes the question' },
+      entry: { type: 'question', params: ({ context }) => ({ host: context.host ?? '', request: request(context) }) },
+      on: {
+        'question.published': { target: 'deciding', description: 'published' },
       },
     },
     deciding: {
@@ -174,9 +223,36 @@ const machine = setup({
       entry: { type: 'decision', params: ({ context }) => request(context) },
       on: {
         'decision.answered': [
+          {
+            guard: 'answersProposals',
+            target: 'answering',
+            description: 'answered, and the policy names a host for the places the items came from', meta: { label: 'to publish' },
+            actions: assign(({ event }) => (event.type === 'decision.answered' ? { answer: { option: event.option, reason: event.reason, by: { ...event.by } } } : {})),
+          },
           { guard: 'takenUp', target: 'taken-up', description: 'take up' },
           { guard: 'dropped', target: 'dropped', description: 'drop' },
           { target: 'put-off', description: 'put off' },
+        ],
+      },
+    },
+    answering: {
+      description: 'publishes the answer to the host for each place the items came from, once',
+      meta: { label: 'publishes the answers' },
+      entry: {
+        type: 'answers',
+        params: ({ context }) => ({
+          host: context.host ?? '',
+          choice: context.answer?.option ?? '',
+          reason: context.answer?.reason ?? '',
+          by: context.answer?.by ?? {},
+          places: placesOf(context.read?.members ?? []),
+        }),
+      },
+      on: {
+        'answers.published': [
+          { guard: 'wasTakenUp', target: 'taken-up', description: 'published, taken up', meta: { label: 'taken up' } },
+          { guard: 'wasDropped', target: 'dropped', description: 'published, dropped', meta: { label: 'dropped' } },
+          { target: 'put-off', description: 'published, put off', meta: { label: 'put off' } },
         ],
       },
     },

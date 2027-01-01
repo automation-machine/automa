@@ -464,6 +464,7 @@ test('an approval is published to the host once, with what was approved and by w
   const { key, publication, reference } = host.publications[0]!;
   assert.equal(key, `${run.id}:5`);
   assert.deepEqual(publication, {
+    kind: 'approval',
     candidate,
     outcome: 'approved',
     title: 'Review of change approved',

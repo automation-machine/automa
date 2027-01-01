@@ -47,7 +47,8 @@ A flow starts nothing itself. A statechart that uses XState's own actors, delays
 | `decision` | A judge | The run waits at a control point until a judge answers the decision request, or the policy answers it |
 | `candidate` | The runtime | Records the commits that the names of the candidate and the base stand for, the files the candidate changes, and the policy of the base |
 | `checks` | The runtime | Runs the required checks on the candidate and records the evidence |
-| `publish` | The runtime | Publishes a decision to the host the policy names, once |
+| `publish` | The runtime | Publishes an approval to the host the policy names, once |
+| `question`, `answers` | The runtime | Publishes the question about an item of the inbox, and the answer to a proposal for each place the items came from, to the host the policy names, once ([publishing to a host](specs/publishing.md)) |
 | `intake` | The runtime | Records an item that a person or a program puts into [the inbox](commands.md#the-inbox), after checking its kind, its text and the items it says it repeats, with the reference to where it came from when one is given, which is not looked up |
 | `policy` | The runtime | Records the policy of a flow that has a base and no candidate, as the base holds it |
 | `item` | The runtime | Reads an item of the inbox and those that say the same from the logs of the repository, for a judge to decide |
@@ -181,8 +182,8 @@ A run can stop at any moment. It is taken up by replaying its log, and the runti
 - **Work inside the repository is done again.** A review is asked for again and the checks are run again; neither changes anything.
 - **A worker that writes goes on from its unfinished work.** It is given the task again, with the files the interrupted attempt left, in a new directory ([unfinished work](change-flow.md#unfinished-work)).
 - **A control point still waits.** The decision request is rebuilt from the log and is the same as before.
-- **An action at the host is not repeated.** Every step of every run has a key, made from the identifier of the run and the place of the step in its log. Before the runtime publishes, it asks the host for that key. If the host already holds the publication, from an attempt that stopped before it was recorded, the runtime records it as found and publishes nothing ([DR-0016: An action outside the repository has a key the host is asked for](decisions/DR-0016-an-action-outside-the-repository-has-a-key-the-host-is-asked-for.md)).
-- **A failure of the host is a fault.** The run stops with the error and stays in its state, and it publishes when it is taken up.
+- **An action at the host is not repeated.** Every step of every run has a key, made from the identifier of the run and the place of the step in its log. A step that publishes several answers makes a key for each from the key of the step. Before the runtime publishes, it asks the host for that key. If the host already holds the publication, from an attempt that stopped before it was recorded, the runtime records it as found and publishes nothing ([DR-0016: An action outside the repository has a key the host is asked for](decisions/DR-0016-an-action-outside-the-repository-has-a-key-the-host-is-asked-for.md)).
+- **A failure of the host is a fault.** The run stops with the error and stays in its state, and it publishes when it is taken up. While a question is not published no judge is asked. An answer that could not be published is recorded already, so the decision counts.
 
 A log has one writer. A writer appends only when the file is as it left it, so a second process that writes to the same run is stopped with an error and records nothing.
 

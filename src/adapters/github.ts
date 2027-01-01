@@ -1,8 +1,9 @@
-// The adapter for GitHub as a host. It publishes a decision as a comment on
+// The adapter for GitHub as a host. It publishes an approval as a comment on
 // the pull request of the candidate, through the `gh` command, which holds the
 // user's access. Each comment carries the key of its step in a hidden line, so
-// the host can be asked whether a publication is already there.
-import type { Host, Publication } from '../runtime/host.ts';
+// the host can be asked whether a publication is already there. It publishes
+// no other kind.
+import type { Approval, Host, Publication } from '../runtime/host.ts';
 import { runProgram, tail } from './process.ts';
 
 export type GitHubOptions = {
@@ -43,15 +44,22 @@ export function gitHub(repository: string, options: GitHubOptions = {}): Host {
     return Number(number);
   }
 
+  /** Refuses another kind before anything is asked of GitHub. */
+  function approvalOf(publication: Publication): Approval {
+    if (publication.kind !== 'approval') throw new Error(`The host for GitHub publishes only approvals, not a publication of the kind "${publication.kind}"`);
+    return publication;
+  }
+
   // A publication is looked for where it would be made: on the pull request of its candidate.
   return {
     async find(key, publication) {
-      const [reference] = await commentsWith(await pullRequestOf(publication.candidate), key);
+      const [reference] = await commentsWith(await pullRequestOf(approvalOf(publication).candidate), key);
       return reference === undefined ? null : { reference };
     },
     async publish(key, publication: Publication) {
-      const pullRequest = await pullRequestOf(publication.candidate);
-      const body = [markerOf(key), `**${publication.title}**`, '', publication.text].join('\n');
+      const { candidate, title, text } = approvalOf(publication);
+      const pullRequest = await pullRequestOf(candidate);
+      const body = [markerOf(key), `**${title}**`, '', text].join('\n');
       const created = await api(['--method', 'POST', `repos/{owner}/{repo}/issues/${pullRequest}/comments`, '--input', '-', '--jq', '.html_url'], JSON.stringify({ body }));
       return { reference: created.trim() };
     },

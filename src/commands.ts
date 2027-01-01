@@ -184,7 +184,7 @@ function takesVerifiedOnly(repository: string, name: string): boolean {
 }
 
 /** What an open group waits for. */
-function printStanding(context: Context, { id, waiting, answers }: Group): void {
+function printStanding(context: Context, { id, waiting, unpublished, answers }: Group): void {
   const putOff = answers.findLast(({ choice }) => choice === 'put-off');
   if (putOff !== undefined) {
     context.print(`  Put off by ${oneLine(putOff.by)}, ${day(putOff.at)}, with the reason:`);
@@ -195,6 +195,10 @@ function printStanding(context: Context, { id, waiting, answers }: Group): void 
     return;
   }
   const run = /^[0-9A-Za-z-]+$/.test(waiting) ? waiting.slice(0, 8) : '<run>';
+  if (unpublished) {
+    context.print(`  The run ${waiting} has still to publish its question. Take it up with: automa resume ${run}`);
+    return;
+  }
   if (takesVerifiedOnly(context.repository, waiting)) {
     context.print(`  Waits for a judge in the run ${waiting}. A person who answers has to be verified there. See the request with: automa show ${run}`);
     return;
@@ -378,7 +382,8 @@ async function advance(context: Context, run: Run): Promise<number> {
   }
   const state = String(run.snapshot().value);
   context.print(`The run ended as ${state}.`);
-  const last = readLog(join(repository, RUNS_DIRECTORY, `${run.id}.jsonl`)).entries.at(-1)?.event;
+  // What was published is passed over: the closing lines are those of the event that led there.
+  const last = readLog(join(repository, RUNS_DIRECTORY, `${run.id}.jsonl`)).entries.findLast((entry) => entry.event.type !== 'answers.published')?.event;
   // A run that could not do what it was started for says why in its last event.
   if (last?.type === 'task.failed' && Array.isArray(last.issues)) {
     // The reason of a failed task is a code. What went wrong is in its issues.

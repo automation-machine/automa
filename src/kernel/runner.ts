@@ -44,10 +44,11 @@ export class InvalidAnswer extends Error {
  * Trusted code of the runtime that performs one effect, such as running the
  * required checks, and returns what it found as an event. `key` identifies
  * this step of this run, so a performer that acts outside the repository can
- * find out whether an interrupted attempt already acted. `takes` says whether
- * a worker takes a role, so a flow can ask before it hands out any task.
+ * find out whether an interrupted attempt already acted. `run` is the name of
+ * the run. `takes` says whether a worker takes a role, so a flow can ask before
+ * it hands out any task.
  */
-export type Performer = (params: unknown, context: { key: string; takes: (role: string) => boolean }) => FlowEvent | Promise<FlowEvent>;
+export type Performer = (params: unknown, context: { key: string; run: string; takes: (role: string) => boolean }) => FlowEvent | Promise<FlowEvent>;
 
 export type RunnerOptions = {
   /** The worker that takes each role, or how to find them. They are looked for when a task is handed over, so a flow without tasks needs none. */
@@ -93,7 +94,7 @@ export async function runSteps(run: Run, options: RunnerOptions): Promise<'done'
       const performers = options.performers ?? {};
       const performer = Object.hasOwn(performers, effect.type) ? performers[effect.type] : undefined;
       if (performer === undefined) throw new RunnerError(`State ${state} asks for "${effect.type}", which the runtime cannot perform`);
-      const event = await performer(effect.params, { key: run.key(), takes });
+      const event = await performer(effect.params, { key: run.key(), run: run.id, takes });
       try {
         run.record(event);
       } catch (error) {

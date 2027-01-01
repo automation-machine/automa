@@ -37,6 +37,8 @@ export function documents(): Record<string, string> {
       '',
       `The judge takes a group of items up, drops it or puts it off. The runtime recommends nothing, because it cannot tell what is worth doing, so a judge is always asked. A project says who may answer in \`${INBOX_POLICY_PATH}\`, which the run reads from the base. [inbox-policy.schema.json](../formats/inbox-policy.schema.json) describes the file. [The commands](../commands.md#deciding-an-item) shows the use, and [The inbox](../specs/inbox.md) states the behavior.`,
       '',
+      'A policy that names a host has the question about an item published before the judge is asked, and the answer published for each place the items came from. Without a host both steps are passed over. [Publishing to a host](../specs/publishing.md) states the behavior.',
+      '',
     ].join('\n'),
     'docs/flows/intake.md': [
       '<!-- Generated from src/flows/intake.ts by `npm run docs`. Do not edit. -->',

@@ -27,6 +27,13 @@
         "verified"
       ],
       "description": "How a person who decides has to be recognized. Left out, it is \"declared\". With \"verified\", `automa answer` cannot answer."
+    },
+    "host": {
+      "type": "string",
+      "enum": [
+        "local"
+      ],
+      "description": "Where the question about an item and the answer to a proposal are published. \"local\" keeps them on the computer that ran the flow. Left out, nothing is published."
     }
   },
   "required": [

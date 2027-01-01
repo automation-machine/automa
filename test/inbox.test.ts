@@ -2,7 +2,7 @@
 // list of what waits for a decision, and the flow in which a judge decides.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -333,7 +333,25 @@ test('INBOX-006: a suggestion of a planner or an implementer is an item with its
   }
 });
 
-test('INBOX-007: open items of every kind are in one list, oldest first, each with how it stands: waiting with its run, or how a judge is asked', async () => {
+/**
+ * Puts a file where the local host keeps its publications, so it fails until the returned function is called. What it
+ * held before is then back.
+ */
+function unreachable(directory: string): () => void {
+  const publications = join(directory, '.git', 'automa', 'publications');
+  const aside = `${publications}.aside`;
+  mkdirSync(publications, { recursive: true });
+  renameSync(publications, aside);
+  writeFileSync(publications, '');
+  return () => {
+    rmSync(publications);
+    renameSync(aside, publications);
+  };
+}
+
+const toHost = JSON.stringify({ format: 1, judges: ['person'], host: 'local' });
+
+test('INBOX-007: open items of every kind are in one list, oldest first, each with how it stands: waiting with its run, to be taken up while its question is not published, or how a judge is asked', async () => {
   const made = await reviewed([review({ findings: [remark('The name is vague.')], suggestions: [slow] })]);
   const directory = made.repository.directory;
   allowDeciding(made.repository);
@@ -360,6 +378,19 @@ test('INBOX-007: open items of every kind are in one list, oldest first, each wi
     printed,
     new RegExp(`\\n${idea}  idea\\n  > Export a year\\.\\n  Put in by Ada, .*\\n  Made 2 times, last \\S+\\.\\n  Also ${added?.id}  issue\\n  > A year is missing\\.\\n  Put in by Ada, \\S+, in the run ${added?.run}\\.\\n`),
   );
+
+  // A run that stopped before its question was published is not answered but taken up.
+  allowDeciding(made.repository, toHost, 'publishing');
+  const learning = await put(directory, { kind: 'learning', text: 'Name the months.' });
+  const restore = unreachable(directory);
+  const stopped = await ask(directory, learning, 'publishing');
+  restore();
+
+  const after = listed(directory);
+  const entry = after.slice(after.indexOf(`\n${learning}  learning`));
+  assert.match(entry, new RegExp(`\\n  The run ${stopped.run} has still to publish its question\\. Take it up with: automa resume ${stopped.run.slice(0, 8)}\\n`));
+  assert.doesNotMatch(entry, /automa answer|Waits for a judge|Ask a judge/);
+  assert.equal(after.includes(`automa answer ${stopped.run.slice(0, 8)}`), false);
 });
 
 test('INBOX-008: listing the inbox writes nothing, and the same logs give the same list whatever order they are in', async () => {
@@ -776,7 +807,7 @@ test('INBOX-017: an answer that the judge of another was shown is the earlier, a
   }
 });
 
-test('INBOX-018: a group that is decided or waits for a judge is not asked about again, and one that was put off is', async () => {
+test('INBOX-018: a group that is decided, waits for a judge or has a question still to be published is not asked about again, and one that was put off is', async () => {
   const repository = newRepository(null);
   const { directory } = repository;
   allowDeciding(repository);
@@ -798,6 +829,14 @@ test('INBOX-018: a group that is decided or waits for a judge is not asked about
   const other = await put(directory, { kind: 'idea', text: 'Export a day.' });
   const third = await decide(directory, other, 'drop');
   await stopped(other, `It was dropped in the run ${third.run}.`);
+
+  allowDeciding(repository, toHost, 'publishing');
+  const held = await put(directory, { kind: 'idea', text: 'Export a week.' });
+  const restore = unreachable(directory);
+  const unpublished = await ask(directory, held, 'publishing');
+  restore();
+  assert.equal(unpublished.code, 1);
+  await stopped(held, `The run ${unpublished.run} holds the decision: it has still to publish its question.`);
 });
 
 test('INBOX-019: of several answers that cover a group, the earliest take up or drop counts, and the list shows one that went the other way', async () => {

@@ -1,8 +1,8 @@
-// A host that publishes nowhere but on this computer. Automa has no adapter
-// for a real host yet, so a decision is kept as a file in the repository's Git
-// directory: outside the working tree, never committed and never pushed. It
-// answers for a key like any host, so an interrupted run publishes once.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+// A host that publishes nowhere but on this computer. A publication is kept as
+// a file in the repository's Git directory: outside the working tree, never
+// committed and never pushed. It answers for a key like any host, so an
+// interrupted run publishes once.
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { git } from './git.ts';
 import type { Host } from './host.ts';
@@ -19,7 +19,10 @@ export function localHost(repository: string): Host {
     async publish(key, publication) {
       const file = fileOf(key);
       const reference = `local:${file}`;
-      writeFileSync(file, `${JSON.stringify({ key, reference, publication }, null, 2)}\n`);
+      // Written beside its final name and renamed, so a half-written file is never taken for a publication.
+      const unfinished = `${file}.part`;
+      writeFileSync(unfinished, `${JSON.stringify({ key, reference, publication }, null, 2)}\n`);
+      renameSync(unfinished, file);
       return { reference };
     },
   };

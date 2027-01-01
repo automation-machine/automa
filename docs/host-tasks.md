@@ -1,6 +1,6 @@
 # The five tasks of a host
 
-**Status: a design, of which steps 1 to 4 of [the order of the work](#order-of-the-work) are built.** An Automa maintainer agreed to it on January 1, 2027. [DR-0033: A project chooses who does each of the five tasks of a host](decisions/DR-0033-github-is-the-first-host-that-carries-a-whole-flow.md) gives the choice and its reasons. [Order of the work](#order-of-the-work) says what is built first.
+**Status: a design, of which steps 1 to 4 of [the order of the work](#order-of-the-work) are built, and step 5 in part.** An Automa maintainer agreed to it on January 1, 2027. [DR-0033: A project chooses who does each of the five tasks of a host](decisions/DR-0033-github-is-the-first-host-that-carries-a-whole-flow.md) gives the choice and its reasons. [Order of the work](#order-of-the-work) says what is built first.
 
 Automa runs today on the computer of the person who starts a run, and everything around a flow happens there: an item is put in with a command, a decision is typed into a terminal, and the result is integrated into a local branch. A project that keeps its tickets in Jira, its repository at GitLab and its builds at CircleCI cannot use that, and neither can a company that wants the work to run while nobody's computer is on.
 
@@ -31,7 +31,7 @@ flowchart TB
 | proposals | Somebody says what they want changed | `automa start intake` writes an item into a log, with a reference to where it came from when one is given |
 | decisions | A maintainer answers a question of a run, and it is known who answered | `automa answer` records the answer with a name that is declared and not verified, and says where the name came from |
 | work | The runtime and the workers take the steps of a run | In the process that ran the command. The log is a file in the working tree |
-| shown | A person sees what is asked, what was made and how it ended | The question is printed in the terminal. One adapter can publish an approval |
+| shown | A person sees what is asked, what was made and how it ended | The question is printed in the terminal. The inbox flow can also publish its question and the answer to a proposal, as files on this computer. One adapter can publish an approval to GitHub |
 | enforced | Nothing is integrated that no run accepted | `automa check` is a command that somebody has to run |
 
 | | From | When | To |
@@ -52,7 +52,7 @@ The same flow, the same policy and the same events give the same next step, whoe
 | proposals | A place for the diff of a proposal, which is not designed yet. A pack calls the intake flow for each ticket, with its reference |
 | decisions | A way to verify a person and look up their right. The answer already says how the person was recognized, and the policy can require that it was verified |
 | work | A place to keep the log between two steps, and an environment for the checks without the keys of the runtime |
-| shown | Publishing of a question, a candidate and an outcome, with the key the approval has today |
+| shown | Publishing of a candidate and an outcome, and of the questions of the other flows, with the key each publication has today |
 | enforced | Nothing new. A provider runs `automa check` as a job that is required |
 
 ## Proposals come in
@@ -99,7 +99,7 @@ This task has two parts that a project replaces one at a time: where the work ru
 
 ## A candidate is shown
 
-The runtime publishes through a host that is asked for a key before anything is written, so that a run that was interrupted publishes once ([DR-0016: An action outside the repository has a key the host is asked for](decisions/DR-0016-an-action-outside-the-repository-has-a-key-the-host-is-asked-for.md)). Only an approval is published today. The same interface carries four more things:
+The runtime publishes through a host that is asked for a key before anything is written, so that a run that was interrupted publishes once ([DR-0016: An action outside the repository has a key the host is asked for](decisions/DR-0016-an-action-outside-the-repository-has-a-key-the-host-is-asked-for.md)). Beside the approval of the PR review flow, the same interface carries four things:
 
 | What is published | Where a pack puts it |
 |---|---|
@@ -109,6 +109,8 @@ The runtime publishes through a host that is asked for a key before anything is 
 | The answer to a proposal | Where the proposal came in |
 
 The question of a run is the decision request, unchanged. A pack shows it and brings the answer back. It does not shorten it or choose what a maintainer sees.
+
+**Built for the inbox flow:** the question and the answer to a proposal ([publishing to a host](specs/publishing.md)). A policy of the inbox that names a host has the question published, with the name of its run, before a judge is asked. The answer is published once for each different reference of the group, with only the items that came from there. The host `local` keeps them as files in the Git directory. The adapter for GitHub publishes approvals only, and the policy of the inbox does not accept it. An item that joins a group after it was decided gets no answer, because no run decides it again. **Not built:** a candidate and how a run ended, the questions of the change, PR review and place flows, and bringing an answer back from a provider.
 
 ## Integration is enforced
 
@@ -131,8 +133,8 @@ Each line is a change of its own through [the change flow](change-flow.md), and 
 1. **Built.** An answer records how the person was recognized, and a policy can require that it was verified. Nothing verifies a person yet.
 2. **Built.** A check gets an environment of its own, and the policy names what it may see.
 3. **Built.** The log records the models the harness says it used. Claude Code reports them, which was tried with a real call. For OpenCode the log records that none was reported, and whether it reports one was not tried ([the harness adapters](adapters.md) say what is known).
-4. **Built.** An item has a reference to where it came from. Nothing publishes an answer there yet.
-5. The host publishes a question, a candidate, an outcome and the answer to a proposal.
+4. **Built.** An item has a reference to where it came from.
+5. **Built in part.** The host publishes a question, a candidate, an outcome and the answer to a proposal. The inbox flow publishes its question and the answer to a proposal. The rest is not built ([a candidate is shown](#a-candidate-is-shown)).
 6. A code owners file, when a project has one, says who may decide on a change.
 7. Automa can be used as a library, with an interface for where a log is kept.
 

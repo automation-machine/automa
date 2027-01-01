@@ -5,7 +5,7 @@ import { carryOver, checkPlan, discardWork, findWorkers, integrateChange, milest
 import { readPlace } from './milestones.ts';
 import { runChecks } from './checks.ts';
 import { git } from './git.ts';
-import { publishDecision } from './host.ts';
+import { publishAnswers, publishDecision, publishQuestion } from './host.ts';
 import type { Host } from './host.ts';
 import { readItem, readTakenUp, takeIn } from './inbox.ts';
 import { tryFaults } from './mutation.ts';
@@ -19,10 +19,11 @@ function userName(repository: string): string {
   }
 }
 
-/** `hosts` holds the hosts a decision can be published to, by name. */
+/** `hosts` holds the hosts the runtime can publish to, by name. */
 export function performers(repository: string, hosts: Record<string, Host>): Record<string, Performer> {
   return {
     candidate: recordCandidate(repository), checks: runChecks(repository), publish: publishDecision(hosts),
+    question: publishQuestion(hosts), answers: publishAnswers(hosts),
     policy: recordPolicy(repository), item: readItem(repository),
     taken: readTakenUp(repository),
     place: readPlace(repository, (commit) => milestonesSourceAt(repository, commit)),
