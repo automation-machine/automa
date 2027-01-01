@@ -1,7 +1,9 @@
 name: Integration check
 
 # Checks what was pushed to main with the Automa of the commit the push started from. It reports after the fact and
-# refuses nothing. The pushed commits are read as Git objects and are not checked out, installed or tested.
+# refuses nothing. The pushed commits are read as Git objects and are not tested. One of them is checked out and
+# installed only to check a later change that has it as its base, when its Automa differs from that of the start
+# and everything pushed up to it was found accepted.
 # docs/integration-check.md says what fails the job.
 on:
   push:
