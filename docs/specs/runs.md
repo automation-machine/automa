@@ -6,7 +6,7 @@ A person or a factory that has several runs in a repository needs to see which o
 
 ### RUNS-001: A review that a later run has decided is shown as superseded
 
-Given a PR review run that waits for a decision, and a PR review run started after it that covers its candidate and ended as approved or rejected through a recorded answer, when the runs are listed, then the earlier run is shown as superseded with the full identifier of the later run, and not as waiting for a decision. It does not matter whether a person, an agent or the policy gave the answer.
+Given a PR review run that waits for a decision, and a PR review run that was started after it or in the same millisecond, covers its candidate and ended as approved or rejected through a recorded answer, when the runs are listed, then the earlier run is shown as superseded with the full identifier of the later run, and not as waiting for a decision. It does not matter whether a person, an agent or the policy gave the answer.
 
 ### RUNS-002: A later run covers a candidate by its commits and not by its name
 

@@ -50,7 +50,7 @@ Given a placed group whose changes were all stopped, when it is the first in the
 
 ### MILESTONE-012: An item whose change was rejected waits until a judge places it again
 
-Given a placed group without a change that is integrated or under way, for which a judge rejected the plan or the result of a change after the group was last placed, when the next work is asked for, then the group is not named as the next work. It is shown as passed over with the run, the reason the judge gave and the command that proposes a place. After a judge has placed it again, also in the place it had, it has its turn like any other.
+Given a placed group without a change that is integrated or under way, for which a judge rejected the plan or the result of a change after the group was last placed, when the next work is asked for, then the group is not named as the next work. It is shown as passed over with the run, the reason the judge gave and the command that proposes a place. After a judge has placed it again, also in the place it had, it has its turn like any other. A rejection that the judge was shown when the group was last placed is before that place, whatever times the logs give. Any other rejection is after it when its time is the same or later.
 
 ### MILESTONE-013: Without a placed item that can be started, nothing is named
 

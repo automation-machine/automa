@@ -42,7 +42,7 @@ Given logs of which one cannot be read, when the inbox is listed, then that log 
 
 ### INBOX-010: Items that say the same are one group
 
-Given an item of any kind for which whoever made it named one or more earlier items as what it repeats, when the inbox is listed, then they are one group, listed once under the name of the earliest, with how often it was made. The items may be of different kinds, suggestions among them, and an item that repeats items of two groups joins the two. A name in a log that none of the logs at hand holds is passed over.
+Given an item of any kind for which whoever made it named one or more earlier items as what it repeats, when the inbox is listed, then they are one group, listed once under the name of the earliest, with how often it was made. An item comes after every item it repeats, also when the logs give it the same time or an earlier one. The items may be of different kinds, suggestions among them, and an item that repeats items of two groups joins the two. A name in a log that none of the logs at hand holds is passed over.
 
 ### INBOX-011: A review can say which items a finding repeats
 
@@ -70,7 +70,7 @@ Given a base whose commit has no policy of the inbox, or one that names no judge
 
 ### INBOX-017: An answer is recorded and counts for the whole group
 
-Given a judge who is asked about a group, when the answer is recorded, then the log holds the request the judge saw, the choice, who decided and the reason, and an answer without a reason is refused. A group that was taken up or dropped is no longer listed as open. A group that was put off is still listed as open, with who put it off last and why.
+Given a judge who is asked about a group, when the answer is recorded, then the log holds the request the judge saw, the choice, who decided and the reason, and an answer without a reason is refused. A group that was taken up or dropped is no longer listed as open. A group that was put off is still listed as open, with who put it off last and why. An answer that the judge of another answer was shown is the earlier of the two, also when the logs give it the same time or a later one.
 
 ### INBOX-018: Only an open group that waits for no judge can be decided
 
