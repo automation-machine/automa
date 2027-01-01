@@ -137,7 +137,7 @@ jobs:
 
 Four choices in it matter:
 
-- **`pull_request_target` does not take the workflow from the pull request.** With `pull_request`, the workflow file comes from the pull request, and a candidate could change the check that judges it. With `pull_request_target`, GitHub takes it from a branch of the repository: from the default branch, also for a pull request into another branch.
+- **`pull_request_target` does not take the workflow from the pull request.** With `pull_request`, the workflow file comes from the pull request, and a candidate could change the check that judges it. With `pull_request_target`, GitHub takes it from a branch of the repository: from the default branch, also for a pull request into another branch. Such a job is given the token of the repository and its secrets, also when the pull request comes from a fork, which is why nothing from the candidate is run in it. Since December 2, 2026 GitHub blocks `pull_request_target` by default in the public repositories it names as affected, until a policy of the repository allows the event. This was read in the documentation of GitHub on January 1, 2027.
 - **The base branch is checked out, by name.** The Automa that is installed, and every file and setting that `npm` reads in the directory, are those of the base. The version of Automa is the one the base uses, and `npx --no` does not fetch another.
 - **The head commit of the candidate is fetched and not checked out, with the full history.** The check reads the logs and the content from Git objects. The merge commit that GitHub builds has other content.
 - **Nothing from the candidate is run.** The job installs what the base names, and neither installs nor tests the candidate.
