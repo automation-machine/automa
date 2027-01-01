@@ -156,7 +156,7 @@ The request is not stored on its own. It is what the current state asks for, so 
 
 **A control point can require a verified person** with `person` set to `verified` in its policy; left out, it is `declared`. The control points are the plan and the acceptance of the change flow, the approval of the PR review flow, and the judges of the inbox and place flows. The runtime refuses a declared answer there when it is recorded and when a log is replayed. The requirement is about persons: an agent the policy names, and the policy in `auto` mode, decide as they would without it. A project that wants only verified people leaves `agent` out of `judges` and uses `ask`.
 
-**Until something can verify a person, nobody can answer as one where this is required.** The run waits, and the printed request says why. A project that requires it at the control points of the change flow cannot change its policy back through that flow, and has to edit the file directly on the branch it integrates into.
+**Until something can verify a person, nobody can answer as one where this is required.** A run that asks a person there waits, and the printed request says why. A project that requires it at either control point of the change flow, the plan or the acceptance, cannot change its policy back through that flow: such a change is one to the setup, which only a person may answer at that point. It has to edit the file directly on the branch it integrates into.
 
 **The policy answers only in `auto` mode, and only a request that lists no risk.** It takes the recommendation and is recorded like any other judge, as the kind `policy`. A request with a risk waits for a judge in either mode, and so does a request without a recommendation.
 

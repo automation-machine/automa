@@ -90,7 +90,7 @@ Options:
 Answer with: automa answer f6542f5c-79ed-4cfc-9740-d1d7179c61a0 --option <approve|reject> --reason "<why>"
 
 $ automa answer --option approve --reason "The change does what it says."
-Recorded the answer "approve" by Ada Lovelace.
+Recorded the answer "approve" by Ada Lovelace. The name is declared and not verified.
 The run ended as approved.
 Commit .automa/runs/f6542f5c-79ed-4cfc-9740-d1d7179c61a0.jsonl on the branch the work is integrated into, so the integration check can read it.
 
@@ -205,7 +205,7 @@ de891fd8:3.1  suggestion  Give the reviewer the full output of the checks
   Not decided. Ask a judge with: automa start inbox --item 7d0e41b2:1.1 --base <branch>
 ```
 
-A group that waits for a judge says so, with the run and the command that answers it. Every line of what another wrote has `>` in front of it. `automa inbox --decided` lists the groups that were taken up or dropped, with every item, how often each was made, who decided and why. Under a group that was taken up it shows each change run started for any of its items, oldest first, and whether it was integrated, ended without being integrated or has not ended. Without such a run it shows the command that starts one ([a change for an item](#a-change-for-an-item)).
+A group that waits for a judge says so, with the run and the command that answers it. Where a person who answers has to be verified, which `automa answer` cannot do, it says that and names the command that shows the request instead. Every line of what another wrote has `>` in front of it. `automa inbox --decided` lists the groups that were taken up or dropped, with every item, how often each was made, who decided and why. Under a group that was taken up it shows each change run started for any of its items, oldest first, and whether it was integrated, ended without being integrated or has not ended. Without such a run it shows the command that starts one ([a change for an item](#a-change-for-an-item)).
 
 An item is seen only when its log is in the working tree, so one whose log is on another branch is not listed.
 
@@ -228,12 +228,12 @@ de891fd8:3.1  suggestion, from the reviewer of a pr-review run, in the run de891
 Recommendation: none. The runtime has nothing to recommend from.
 ...
 $ automa answer 4c1f --option take-up --reason "A reviewer should see which tests ran."
-Recorded the answer "take-up" by Ada.
+Recorded the answer "take-up" by Ada. The name is declared and not verified.
 The run ended as taken-up.
 Commit .automa/runs/4c1f0a52-....jsonl so the decision is kept with the repository.
 ```
 
-- **The policy of the inbox says who may decide.** It is `.automa/policies/inbox.json`, read from the base that `--base` names, and described by [inbox-policy.schema.json](formats/inbox-policy.schema.json). Without a valid one there the run stops with a fault. A policy can name a person, an agent or both, and never decides by itself. `automa answer` records a person, and there is no command yet that records the answer of a judge agent. With `"person": "verified"` only a verified person can decide, which `automa answer` cannot be; the same holds for the policy of the place flow.
+- **The policy of the inbox says who may decide.** It is `.automa/policies/inbox.json`, read from the base that `--base` names, and described by [inbox-policy.schema.json](formats/inbox-policy.schema.json). Without a valid one there the run stops with a fault. A policy can name a person, an agent or both, and never decides by itself. `automa answer` records a person, and there is no command yet that records the answer of a judge agent. With `"person": "verified"` a person who decides has to be verified, and an answer of `automa answer` is refused. An agent the policy names still decides, so leave `agent` out of `judges` when only verified people shall decide. The same holds for the policy of the place flow.
 
   ```json
   { "format": 1, "judges": ["person"] }

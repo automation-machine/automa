@@ -143,7 +143,7 @@ The predecessor asked a person twice in every change: to approve the plan and to
 
 **Chosen:** a person approves the plan, and the policy accepts the result when the checks pass, the reviews report no fault and no risk is listed. The plan is short to read, and a wrong direction is cheapest to correct there. A project can set either point to `ask` or `auto`.
 
-A project can also set `person` to `verified` at either point. A declared name, which is all `automa answer` records, is then refused there ([a control point](kernel.md#a-control-point)). Nothing in Automa can verify a person yet, so a run waits at that point, and a project that sets it at both points has to edit its policy directly to take it out again. Automa's own policies do not set it.
+A project can also set `person` to `verified` at either point. A declared name, which is all `automa answer` records, is then refused there ([a control point](kernel.md#a-control-point)). Nothing in Automa can verify a person yet, so a run that asks a person there waits. An agent the policy names, and the policy in `auto` mode, decide as before. Setting it at either point is enough to lock the project out of changing it back through this flow: a change to the policy is a change to the setup, which only a person may answer at that point, and that person cannot be verified. The policy then has to be edited directly on the branch the work is integrated into. Automa's own policies do not set it.
 
 ### 2. What happens to small changes
 
