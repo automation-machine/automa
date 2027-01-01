@@ -12,6 +12,7 @@ These are roles. One person can hold several of them, and a text still says whic
 | User | Someone who installs and sets up Automa for a project of their own, alone or in a team. |
 | Judge | Whoever decides at a control point: a person, a judge agent or a policy. |
 | Worker | Whoever performs the task inside a step: a person, an AI agent in any harness, or a program. |
+| Maintainer | A person who may decide for a project, because its host says they have the right the policy asks for, such as write access to its repository on GitHub. A maintainer is a judge at the control points the policy gives to people. |
 | Automa maintainer | A person who develops Automa itself. An agent that works on Automa is a worker, not a maintainer. |
 
 Example: in a team of three, an agent implements a change (worker), a colleague accepts the result (judge), and the person who set the product's goals is its owner. A solo developer can be user, judge and owner of the same work.
@@ -51,7 +52,8 @@ Example: in a team of three, an agent implements a change (worker), a colleague 
 | Place | Where a group of items that was taken up stands in the order of the work: a milestone, and its turn within it. A judge decides it, and the latest answer counts. |
 | Next work | The first placed item without a change that no rejection holds back, going through the milestones in order. The runtime computes it. |
 | Adapter | The code that connects the runtime to one thing outside it: an agent harness, or a host. |
-| Host | Where a project's work is integrated and discussed, such as GitHub. A flow publishes a decision there. |
+| Host | Where a project's work is integrated and discussed, such as GitHub or the user's own computer. A flow publishes a decision there today. [DR-0033: GitHub is the first host that carries a whole flow](decisions/DR-0033-github-is-the-first-host-that-carries-a-whole-flow.md) proposes five tasks for a host: proposals come in, a maintainer's decision is given, the work is run, a candidate is shown, and what may be integrated is enforced. |
+| Proposal | What anyone may put to a project about its product: an issue, a pull request from outside, or a maintainer's own correction. It is an item of the inbox. Its text and its code are material for a worker, and only a maintainer's decision makes it work ([DR-0034: Only a run changes the code, and everyone else proposes or decides](decisions/DR-0034-only-a-run-changes-the-code.md), proposed). |
 
 ## Evidence
 

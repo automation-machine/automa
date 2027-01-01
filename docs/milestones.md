@@ -1,6 +1,6 @@
 # Milestones
 
-The steps on the way to Automa's goals, in the order they are to be reached. The owner stated them on December 31, 2026. The order is a plan and no promise: it is changed when the work teaches something. The first two are reached in what they name, and stand here so that what follows has something to come after.
+The steps on the way to Automa's goals, in the order they are to be reached. The owner stated them on December 31, 2026, and added `github-host` on January 1, 2027. The order is a plan and no promise: it is changed when the work teaches something. The first two are reached in what they name, and stand here so that what follows has something to come after.
 
 ## evidence-core: Evidence decides a change
 
@@ -13,6 +13,12 @@ Goal: [A reviewer can trace accepted behavior to intent and evidence](goals/acce
 Everything that waits for a decision is in one inbox, a judge takes it up, drops it or puts it off, a change is started for what was taken up, and the runtime says what comes next from an order a judge decided.
 
 Goal: [Product knowledge outlives the tools](goals/knowledge-outlives-the-tool.md)
+
+## github-host: A project on GitHub is run by Automa
+
+A proposal comes in as an issue or a pull request, a maintainer decides, the runtime makes the change on a runner and integrates it, and nothing reaches `main` another way.
+
+Goal: [No required step of a flow is skipped](goals/no-required-step-is-skipped.md)
 
 ## learnings: What a run teaches is kept and handed on
 
