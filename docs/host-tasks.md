@@ -130,7 +130,7 @@ Each line is a change of its own through [the change flow](change-flow.md), and 
 
 1. **Built.** An answer records how the person was recognized, and a policy can require that it was verified. Nothing verifies a person yet.
 2. **Built.** A check gets an environment of its own, and the policy names what it may see.
-3. **Built.** The log records the models the harness says it used. Claude Code reports them and OpenCode does not.
+3. **Built.** The log records the models the harness says it used. Claude Code reports them, which was tried with a real call. For OpenCode the log records that none was reported, and whether it reports one was not tried ([the harness adapters](adapters.md) say what is known).
 4. An item has a reference to where it came from.
 5. The host publishes a question, a candidate, an outcome and the answer to a proposal.
 6. A code owners file, when a project has one, says who may decide on a change.
