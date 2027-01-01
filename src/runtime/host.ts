@@ -1,5 +1,5 @@
 // Publishing to a host, such as a comment on a pull request: an approval, the
-// question a run asks about an item, and the answer to a proposal. Publishing
+// question a run asks a judge, and the answer to a proposal. Publishing
 // acts outside the repository, so it must not happen twice when a run is
 // interrupted and taken up again. The runtime therefore gives every publication
 // a key, and asks the host for that key before it publishes.
@@ -77,9 +77,13 @@ export const publishEffect = {
   publish: (_: unknown, _params: z.infer<typeof Params>): void => {},
 };
 
-/** The effects by which a state asks for a question and for the answers to proposals to be published. */
-export const inboxPublishEffects = {
+/** The effect by which a state asks for a question to be published. */
+export const questionEffect = {
   question: (_: unknown, _params: { host: string; request: DecisionRequest }): void => {},
+};
+
+/** The effect by which a state asks for the answers to proposals to be published. */
+export const answersEffect = {
   answers: (_: unknown, _params: z.infer<typeof AnswersParams>): void => {},
 };
 

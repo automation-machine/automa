@@ -1,7 +1,7 @@
 // The step runner: it performs what the current state asks for and returns
 // the result to the run as an event. A worker's result is data. It becomes
 // the event the task named only when it is valid by that event's definition.
-import { DECISION } from './decision.ts';
+import { asksJudge, DECISION } from './decision.ts';
 import { checkEvent, eventSchemas, readTask, TASK, TASK_FAILED } from './flow.ts';
 import type { ReportedModels, Task, TaskFailed, Usage, WorkerIdentity } from './flow.ts';
 import { limitAwake } from './limit.ts';
@@ -81,7 +81,8 @@ export async function runSteps(run: Run, options: RunnerOptions): Promise<'done'
     if (effects.length > 1) throw new RunnerError(`State ${state} asks for ${effects.length} effects, and a step has one`);
     if (effect.type === DECISION) {
       const request = pendingDecision(run);
-      if (request === null || request.mode !== 'auto' || request.risks.length > 0 || request.recommendation === null) return 'waiting';
+      // The recommendation is there when no judge is asked; naming it again tells the type checker.
+      if (request === null || asksJudge(request) || request.recommendation === null) return 'waiting';
       answerDecision(run, {
         option: request.recommendation.option,
         by: { kind: 'policy', name: 'auto' },

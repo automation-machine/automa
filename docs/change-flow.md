@@ -145,6 +145,8 @@ The predecessor asked a person twice in every change: to approve the plan and to
 
 A project can also set `person` to `verified` at either point. A declared name, which is all `automa answer` records, is then refused there ([a control point](kernel.md#a-control-point)). Nothing in Automa can verify a person yet, so a run that asks a person there waits. An agent the policy names, and the policy in `auto` mode, decide as before. Setting it at either point is enough to lock the project out of changing it back through this flow: a change to the policy is a change to the setup, which only a person may answer at that point, and that person cannot be verified. The policy then has to be edited directly on the branch the work is integrated into. Automa's own policies do not set it.
 
+A policy that names a `host` has both questions published there, the plan's and the acceptance's, each time a judge is about to be asked: a new plan after `revise` and a new result after `change` are new questions. In `auto` mode without a risk the policy answers and nothing is published. While a question cannot be published, the run stops and no judge is asked; taking it up publishes it without doing any work again ([publishing to a host](specs/publishing.md)). The only host is `local`. Adding the setting is a change to the policy, so change runs under way stop when they come to integrate after the base has it. Automa's own policies do not set it either.
+
 ### 2. What happens to small changes
 
 Both predecessors ended with two routes, because a full plan for a typo made people go around the process. One question separated them: does the change alter accepted behavior?

@@ -9,6 +9,7 @@ import { resumeRun, startRun } from '../../src/kernel/run.ts';
 import type { Run } from '../../src/kernel/run.ts';
 import { runSteps } from '../../src/kernel/runner.ts';
 import type { Worker, WorkerTask } from '../../src/kernel/runner.ts';
+import type { Host } from '../../src/runtime/host.ts';
 import { performers } from '../../src/runtime/performers.ts';
 import { newRunLog } from '../../src/runtime/runs.ts';
 import { readsCandidate } from '../../src/runtime/workspace.ts';
@@ -98,8 +99,9 @@ export type Workers = { planner?: unknown[]; implementer?: Edit[]; reviewer?: Re
  * `oneWorker` names the reviewing roles that the implementer's worker also takes; `true` is the role `reviewer`.
  * `reviewing` is a harness that makes every review as a real worker does, in place of the scripted turns.
  * `models` names what the harnesses of the implementer and the reviewer report; without it they report none.
+ * `hosts` gives the hosts the runtime can publish to, for the directory of the repository; without it there is none.
  */
-export function changeScene(options: { policy?: Record<string, unknown>; bare?: boolean; request?: string; oneWorker?: boolean | string[]; reviewing?: Harness; files?: Record<string, string>; models?: { implementer: string[]; reviewer: string[] } } = {}) {
+export function changeScene(options: { policy?: Record<string, unknown>; bare?: boolean; request?: string; oneWorker?: boolean | string[]; reviewing?: Harness; files?: Record<string, string>; models?: { implementer: string[]; reviewer: string[] }; hosts?: (directory: string) => Record<string, Host> } = {}) {
   const repository: Repository = newRepository(null);
   repository.write('.automa/policies/change.json', JSON.stringify({ ...changePolicy, ...options.policy }, null, 2));
   repository.write('.gitignore', '.automa/runs/\n');
@@ -197,7 +199,7 @@ export function changeScene(options: { policy?: Record<string, unknown>; bare?: 
       turns.implementer.push(...(script.implementer ?? []));
       turns.reviewer.push(...(script.reviewer ?? []));
       turns['code-reviewer'].push(...(script['code-reviewer'] ?? []));
-      return runSteps(run, { workers, performers: performers(repository.directory, {}) });
+      return runSteps(run, { workers, performers: performers(repository.directory, options.hosts?.(repository.directory) ?? {}) });
     },
     /** Takes the run up from its log, as a new process would. */
     restart() {

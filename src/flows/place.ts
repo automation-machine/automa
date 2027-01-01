@@ -11,6 +11,7 @@ import { defineFlow, effects, ownFields } from '../kernel/flow.ts';
 import type { EventOf } from '../kernel/flow.ts';
 import { quoted } from '../render.ts';
 import { policyEffect, policyRecorded } from '../runtime/candidate.ts';
+import { questionEffect, questionPublished } from '../runtime/host.ts';
 import { placeEffect, PLACE_VERSION, placeRead, placeUnavailable } from '../runtime/milestones.ts';
 import { shown } from './inbox.ts';
 
@@ -22,6 +23,11 @@ export const policy = z.strictObject({
   format: z.literal(1).describe('The version of this policy format.'),
   judges: z.array(z.enum(['person', 'agent'])).min(1).describe('Who may decide a place. A judge is always asked: the policy decides none itself.'),
   person: z.enum(['declared', 'verified']).describe('How a person who decides has to be recognized. Left out, it is "declared". With "verified", `automa answer` cannot answer.').optional(),
+  // No default: a run that follows a policy without it takes the steps it took before the setting.
+  host: z
+    .enum(['local'])
+    .describe('Where the question about a place is published. "local" keeps it on the computer that ran the flow. Left out, nothing is published.')
+    .optional(),
 });
 
 const input = z
@@ -41,10 +47,12 @@ const events = {
   'policy.recorded': policyRecorded(policy),
   'place.read': placeRead,
   'place.unavailable': placeUnavailable,
+  'question.published': questionPublished,
 };
 
 type Read = z.infer<typeof placeRead>;
-type Context = { input: z.infer<typeof input>; base: string; judges: z.infer<typeof policy>['judges']; person: z.infer<typeof policy>['person']; read: Read | null };
+type Policy = z.infer<typeof policy>;
+type Context = { input: z.infer<typeof input>; base: string; judges: Policy['judges']; person: Policy['person']; host: Policy['host']; read: Read | null };
 
 /** Where the item stands now, in words of the runtime. */
 function standsNow(now: Read['now']): string {
@@ -131,15 +139,17 @@ function request(context: Context): DecisionRequest {
 
 const machine = setup({
   types: {} as { context: Context; input: z.infer<typeof input>; events: EventOf<typeof events> },
-  actions: { ...effects, ...policyEffect, ...placeEffect },
+  actions: { ...effects, ...policyEffect, ...placeEffect, ...questionEffect },
   guards: {
+    // A judge is always asked about a place, so a host is all it takes to have a question to publish.
+    hasHost: ({ context }) => context.host !== undefined,
     placed: ({ event }) => event.type === 'decision.answered' && event.option === 'place',
   },
 }).createMachine({
   id: 'place',
   version: PLACE_VERSION,
   description: 'Lets a judge decide where an item that was taken up stands in the order of the work.',
-  context: ({ input }) => ({ input, base: '', judges: [], person: undefined, read: null }),
+  context: ({ input }) => ({ input, base: '', judges: [], person: undefined, host: undefined, read: null }),
   initial: 'recording',
   states: {
     recording: {
@@ -150,7 +160,7 @@ const machine = setup({
         'policy.recorded': {
           target: 'reading',
           description: 'recorded',
-          actions: assign(({ event }) => (event.type === 'policy.recorded' ? { base: event.base, judges: event.policy.judges, person: event.policy.person } : {})),
+          actions: assign(({ event }) => (event.type === 'policy.recorded' ? { base: event.base, judges: event.policy.judges, person: event.policy.person, host: event.policy.host } : {})),
         },
       },
     },
@@ -159,12 +169,28 @@ const machine = setup({
       meta: { label: 'reads the milestones and the item' },
       entry: { type: 'place', params: ({ context }) => ({ item: context.input.item, milestone: context.input.milestone ?? null, before: context.input.before ?? null, base: context.base }) },
       on: {
-        'place.read': {
-          target: 'deciding',
-          description: 'can be given',
-          actions: assign(({ event }) => (event.type === 'place.read' ? { read: ownFields(event) } : {})),
-        },
+        'place.read': [
+          {
+            guard: 'hasHost',
+            target: 'publishing',
+            description: 'can be given, and the policy names a host', meta: { label: 'given, to publish' },
+            actions: assign(({ event }) => (event.type === 'place.read' ? { read: ownFields(event) } : {})),
+          },
+          {
+            target: 'deciding',
+            description: 'can be given',
+            actions: assign(({ event }) => (event.type === 'place.read' ? { read: ownFields(event) } : {})),
+          },
+        ],
         'place.unavailable': { target: 'stopped', description: 'cannot be given' },
+      },
+    },
+    publishing: {
+      description: 'publishes the question to the host, once',
+      meta: { label: 'publishes the question' },
+      entry: { type: 'question', params: ({ context }) => ({ host: context.host ?? '', request: request(context) }) },
+      on: {
+        'question.published': { target: 'deciding', description: 'published' },
       },
     },
     deciding: {

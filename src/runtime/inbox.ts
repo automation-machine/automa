@@ -136,7 +136,7 @@ type Asked = { run: string; at: string; given: string[]; shown: string[]; answer
 const withHost = z.object({ host: z.string() });
 
 /** Whether a run has a question to publish and has not published it: its policy names a host, and its log holds no publication. */
-function hasToPublish(entries: readonly LogEntry[]): boolean {
+export function hasToPublish(entries: readonly LogEntry[]): boolean {
   const recorded = entries.find((entry) => entry.event.type === 'policy.recorded')?.event.policy;
   return withHost.safeParse(recorded).success && !entries.some((entry) => entry.event.type === 'question.published');
 }

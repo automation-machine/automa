@@ -73,6 +73,13 @@
       ],
       "description": "Where an approval is published. \"github\" writes a comment on the pull request of the candidate. \"local\" keeps it on the computer that ran the flow."
     },
+    "questionHost": {
+      "type": "string",
+      "enum": [
+        "local"
+      ],
+      "description": "Where the question to the judge is published. \"local\" keeps it on the computer that ran the flow. Left out, no question is published."
+    },
     "approval": {
       "type": "object",
       "properties": {

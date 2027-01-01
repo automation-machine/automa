@@ -9,7 +9,7 @@ import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { assign, setup } from 'xstate';
 import { z } from 'zod';
-import { personRequired } from '../kernel/decision.ts';
+import { asksJudge, personRequired } from '../kernel/decision.ts';
 import type { DecisionRequest } from '../kernel/decision.ts';
 import { defineFlow, effects, ownFields } from '../kernel/flow.ts';
 import type { EventOf, Task, WorkerIdentity } from '../kernel/flow.ts';
@@ -21,6 +21,7 @@ import type { ListedSpec } from '../runtime/change.ts';
 import { changesOf, droppedRisks } from '../runtime/changed-tests.ts';
 import type { NamingTests, TestRecord } from '../runtime/changed-tests.ts';
 import { environment } from '../runtime/environment.ts';
+import { questionEffect, questionPublished } from '../runtime/host.ts';
 import { CHANGE_VERSION, itemsRead, itemsUnavailable, takenEffect } from '../runtime/inbox.ts';
 import { checksEffect, checksFinished, fullOutputs, hasFailed, reportingCheck, withoutOutputs } from '../runtime/checks.ts';
 import { changedCriteria, faultsEffect, faultsFinished, faultsSetting, lineBelongs, REASONS } from '../runtime/mutation.ts';
@@ -92,6 +93,11 @@ export const policy = z.strictObject({
     .describe('The files of the setup beside the policies and the workers, such as the flows of the project, as glob patterns. A worker may change them only when the approved plan says so, and a person then accepts the result.'),
   planApproval: controlPoint.describe('The control point where the plan is approved.'),
   acceptance: controlPoint.describe('The control point where the result is accepted.'),
+  // No default: a run that follows a policy without it takes the steps it took before the setting.
+  host: z
+    .enum(['local'])
+    .describe('Where the question about the plan and about the result is published. "local" keeps them on the computer that ran the flow. Left out, nothing is published.')
+    .optional(),
 }).refine((chosen) => chosen.faults === undefined || chosen.checks.some(({ report }) => report !== undefined), {
   path: ['faults'],
   error: 'controlled faults need a check that names a test report',
@@ -223,6 +229,7 @@ const events = {
   'change.integrated': changeIntegrated,
   'base.moved': baseMoved,
   'work.discarded': workDiscarded,
+  'question.published': questionPublished,
 };
 
 type Policy = z.infer<typeof policy>;
@@ -859,9 +866,42 @@ function afterMove(context: Context, event: Event): Partial<Context> {
   };
 }
 
+/** What an event that holds a plan that was checked leaves in the context. */
+const checkedBy = (event: Event): Partial<Context> =>
+  event.type === 'plan.checked' ? { checked: { goal: event.goal, referred: event.referred }, baseTests: event.tests, feedback: [] } : {};
+
+/** What a review that is returned leaves in the context: the names of the items its findings repeat, and the review. */
+function namedBy(context: Context, event: Event): Partial<Context> {
+  if (event.type !== 'plan-review.returned' && event.type !== 'code-review.returned') return {};
+  return { named: { ...context.named, ...Object.fromEntries((event.repeated ?? []).map(({ name, kind, text }) => [name, { kind, text }])) } };
+}
+
+const reviewBy = (context: Context, event: Event): Partial<Context> => ({ reviews: returnedWith(context, event), reviewFeedback: [] });
+
+/** What changes when the reviews go to a judge. What they report for the first time was not given to the implementer. */
+function judgedBy(context: Context, event: Event): Partial<Context> {
+  // The last review was kept before this, and is counted once.
+  const { repeated } = parted(context, event);
+  return { given: repeated, changed: [], repeated, judgeReason: null };
+}
+
+/**
+ * Whether the reviews, with the one an event returns, go to a judge who is to be asked, under a policy that names a
+ * host for the question. The request is computed from the context as the transition will leave it.
+ */
+function publishesAcceptance(context: Context, event: Event): boolean {
+  if (context.policy.host === undefined) return false;
+  const sentBack = parted(context, event).fresh.length > 0 && context.faultRounds + 1 < context.policy.reviewRounds;
+  if (sentBack) return false;
+  const kept = { ...context, ...namedBy(context, event), ...reviewBy(context, event) };
+  return asksJudge(acceptanceRequest({ ...kept, ...judgedBy(kept, event) }));
+}
+
 /** What follows when a review is returned. Every review is made before anything goes back. */
 const afterReview = (name: string) => [
   { guard: 'moreReviews', target: 'reviewing', reenter: true, description: `${name}: another review follows`, meta: { label: 'next review' }, actions: ['keepNamed', 'keepReview'] } as const,
+  // Before the ways to a judge below, which are taken when no question is to be published.
+  { guard: 'publishesAcceptance', target: 'publishingAcceptance', description: `${name}, the last: a judge is to be asked, and the policy names a host`, meta: { label: 'to publish' }, actions: ['keepNamed', 'keepReview', 'judgeReviews'] } as const,
   { guard: 'noFaults', target: 'accepting', description: `${name}, the last: no faults`, meta: { label: 'no faults' }, actions: ['keepNamed', 'keepReview', 'judgeReviews'] } as const,
   { guard: 'allRepeated', target: 'accepting', description: `${name}, the last: only repeated faults`, meta: { label: 'repeated faults' }, actions: ['keepNamed', 'keepReview', 'judgeReviews'] } as const,
   { guard: 'faultRoundsLeft', target: 'implementing', description: `${name}, the last: new faults, rounds with faults left`, meta: { label: 'new faults, again' }, actions: ['keepNamed', 'sendFaults'] } as const,
@@ -872,7 +912,7 @@ const afterReview = (name: string) => [
 const machine = setup({
   types: {} as { context: Context; input: z.infer<typeof input>; events: Event },
   actions: {
-    ...effects, ...baseEffect, ...takenEffect, ...rolesEffect, ...planEffect, ...specEffect, ...verifyEffect, ...checksEffect, ...faultsEffect, ...carryEffect, ...integrateEffect, ...discardEffect,
+    ...effects, ...baseEffect, ...takenEffect, ...rolesEffect, ...planEffect, ...specEffect, ...verifyEffect, ...checksEffect, ...faultsEffect, ...carryEffect, ...integrateEffect, ...discardEffect, ...questionEffect,
     // A worker that failed its task still has to correct what it was asked to, so that is kept.
     nextFailedRound: assign(({ context, event }) => ({ failedRounds: context.failedRounds + 1, feedback: event.type === 'task.failed' ? [...context.feedback, ...feedbackOf(context, event)] : feedbackOf(context, event) })),
     // The last review sends the work back, with the faults of all of them that are not repeated. Every fault it
@@ -884,20 +924,12 @@ const machine = setup({
         previous: reviewedNow(context, returnedWith(context, event)), judgeReason: null,
       };
     }),
-    // The reviews go to a judge. What they report for the first time was not given to the implementer.
-    judgeReviews: assign(({ context, event }) => {
-      // The last review was kept before this, and is counted once.
-      const { repeated } = parted(context, event);
-      return { given: repeated, changed: [], repeated, judgeReason: null };
-    }),
+    judgeReviews: assign(({ context, event }) => judgedBy(context, event)),
     // Work that goes back keeps what became of the tests, for the implementer.
     keepRecord: assign(({ event }) => (event.type === 'work.verified' ? { record: event.tests } : {})),
-    keepReview: assign(({ context, event }) => ({ reviews: returnedWith(context, event), reviewFeedback: [] })),
+    keepReview: assign(({ context, event }) => reviewBy(context, event)),
     // What a finding names is kept while the run lasts, for a remark or a fault that counts for a later candidate.
-    keepNamed: assign(({ context, event }) => {
-      if (event.type !== 'plan-review.returned' && event.type !== 'code-review.returned') return {};
-      return { named: { ...context.named, ...Object.fromEntries((event.repeated ?? []).map(({ name, kind, text }) => [name, { kind, text }])) } };
-    }),
+    keepNamed: assign(({ context, event }) => namedBy(context, event)),
     keepBase: assign(({ event }) => {
       if (event.type !== 'base.recorded') return {};
       const { base, branch, policy, policyVersion, goals, vision, strategy, specs } = event;
@@ -912,6 +944,12 @@ const machine = setup({
     faultRoundsLeft: ({ context }) => context.faultRounds + 1 < context.policy.reviewRounds,
     allRepeated: ({ context, event }) => parted(context, event).fresh.length === 0,
     planHolds: ({ event }) => event.type === 'plan.checked' && event.problems.length === 0,
+    publishesPlan: ({ context, event }) =>
+      context.policy.host !== undefined &&
+      event.type === 'plan.checked' &&
+      event.problems.length === 0 &&
+      asksJudge(planRequest({ ...context, ...checkedBy(event) })),
+    publishesAcceptance: ({ context, event }) => publishesAcceptance(context, event),
     workHolds: ({ event }) => event.type === 'work.verified' && event.specProblems.length === 0 && event.linkProblems.length === 0,
     specsBroken: ({ event }) => event.type === 'work.verified' && event.specProblems.length > 0,
     rejectedByJudge: ({ context }) => context.outcome === 'rejected',
@@ -1059,10 +1097,16 @@ const machine = setup({
       on: {
         'plan.checked': [
           {
+            guard: 'publishesPlan',
+            target: 'publishingPlan',
+            description: 'in order, a judge is to be asked, and the policy names a host', meta: { label: 'to publish' },
+            actions: assign(({ event }) => checkedBy(event)),
+          },
+          {
             guard: 'planHolds',
             target: 'approving',
             description: 'in order',
-            actions: assign(({ event }) => (event.type === 'plan.checked' ? { checked: { goal: event.goal, referred: event.referred }, baseTests: event.tests, feedback: [] } : {})),
+            actions: assign(({ event }) => checkedBy(event)),
           },
           {
             guard: 'plansLeft',
@@ -1072,6 +1116,14 @@ const machine = setup({
           },
           { ...stop('The plan did not hold against the project within the attempts the policy allows.'), description: 'not in order, attempt limit reached', meta: { label: 'not in order, limit' } },
         ],
+      },
+    },
+    publishingPlan: {
+      description: 'publishes the question about the plan to the host, once',
+      meta: { label: 'publishes the question about the plan' },
+      entry: { type: 'question', params: ({ context }) => ({ host: context.policy.host ?? '', request: planRequest(context) }) },
+      on: {
+        'question.published': { target: 'approving', description: 'published' },
       },
     },
     approving: {
@@ -1323,6 +1375,14 @@ const machine = setup({
         ],
       },
     },
+    publishingAcceptance: {
+      description: 'publishes the question about the result to the host, once',
+      meta: { label: 'publishes the question' },
+      entry: { type: 'question', params: ({ context }) => ({ host: context.policy.host ?? '', request: acceptanceRequest(context) }) },
+      on: {
+        'question.published': { target: 'accepting', description: 'published' },
+      },
+    },
     accepting: {
       description: 'accepts the result, asks for a change, or rejects it',
       meta: { label: 'accepts the result' },
@@ -1406,9 +1466,9 @@ export const change = defineFlow({
   },
   parts: [
     { title: 'Start', label: 'finds the item and the workers', description: 'The runtime finds out what the change is about and who does the work.', steps: ['recording', 'taking', 'staffing'] },
-    { title: 'Plan', label: 'a plan is made and approved', description: 'A worker proposes a plan, the runtime checks it against the project, and a judge approves it.', steps: ['planning', 'checkingPlan', 'approving'] },
+    { title: 'Plan', label: 'a plan is made and approved', description: 'A worker proposes a plan, the runtime checks it against the project, and a judge approves it.', steps: ['planning', 'checkingPlan', 'publishingPlan', 'approving'] },
     { title: 'Build', label: 'the plan is implemented and checked', description: 'The runtime writes the plan into the specs, a worker implements it, and the runtime verifies and checks the result.', steps: ['specifying', 'implementing', 'verifying', 'testing', 'probing'] },
-    { title: 'Review', label: 'the result is reviewed and accepted', description: 'Workers review the result, and a judge accepts it.', steps: ['reviewing', 'accepting'] },
+    { title: 'Review', label: 'the result is reviewed and accepted', description: 'Workers review the result, and a judge accepts it.', steps: ['reviewing', 'publishingAcceptance', 'accepting'] },
     { title: 'Integrate', label: 'integrates the result, or ends the run', description: 'The runtime integrates the accepted result into the base, or removes the branch of a change that ended.', steps: ['carrying', 'integrating', 'discarding'] },
   ],
 });

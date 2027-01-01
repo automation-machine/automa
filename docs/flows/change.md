@@ -102,22 +102,25 @@ A worker proposes a plan, the runtime checks it against the project, and a judge
 flowchart TB
   planning["planning<br>Worker: proposes a plan with acceptance criteria"]
   checkingPlan["checkingPlan<br>Runtime: checks the plan against the project"]
+  publishingPlan["publishingPlan<br>Runtime: publishes the question about the plan"]
   approving{{"approving<br>Judge: approves the plan"}}
   discarding[["Integrate: discarding"]]
   specifying[["Build: specifying"]]
   planning -- "1: a plan" --> checkingPlan
   planning -- "2: no plan, again" --> planning
   planning -- "3: no plan, limit" --> discarding
-  checkingPlan -- "4: in order" --> approving
-  checkingPlan -- "5: not in order, again" --> planning
-  checkingPlan -- "6: not in order, limit" --> discarding
-  approving -- "7: approve" --> specifying
-  approving -- "8: revise" --> planning
-  approving -- "9: reject" --> discarding
+  checkingPlan -- "4: to publish" --> publishingPlan
+  checkingPlan -- "5: in order" --> approving
+  checkingPlan -- "6: not in order, again" --> planning
+  checkingPlan -- "7: not in order, limit" --> discarding
+  publishingPlan -- "8: published" --> approving
+  approving -- "9: approve" --> specifying
+  approving -- "10: revise" --> planning
+  approving -- "11: reject" --> discarding
   classDef runtime fill:#bfdbfe,color:#000
   classDef worker fill:#fde68a,color:#000
   classDef judge fill:#fecaca,color:#000
-  class checkingPlan runtime
+  class checkingPlan,publishingPlan runtime
   class planning worker
   class approving judge
   classDef elsewhere fill:#e5e7eb,color:#000
@@ -128,6 +131,7 @@ flowchart TB
 |---|---|---|
 | planning | Worker | reads the request and the documentation, and proposes a plan with acceptance criteria |
 | checkingPlan | Runtime | checks the goal, the criteria and what the plan refers to against the project, and writes out what a judge needs |
+| publishingPlan | Runtime | publishes the question about the plan to the host, once |
 | approving | Judge | approves the plan, asks for another, or rejects the change |
 
 | | From | When | To |
@@ -135,12 +139,14 @@ flowchart TB
 | 1 | planning | a plan in the form that was asked for | checkingPlan |
 | 2 | planning | no valid plan, attempts left | planning |
 | 3 | planning | no valid plan, attempt limit reached | Integrate: discarding |
-| 4 | checkingPlan | in order | approving |
-| 5 | checkingPlan | not in order, attempts left | planning |
-| 6 | checkingPlan | not in order, attempt limit reached | Integrate: discarding |
-| 7 | approving | approve | Build: specifying |
-| 8 | approving | revise | planning |
-| 9 | approving | reject | Integrate: discarding |
+| 4 | checkingPlan | in order, a judge is to be asked, and the policy names a host | publishingPlan |
+| 5 | checkingPlan | in order | approving |
+| 6 | checkingPlan | not in order, attempts left | planning |
+| 7 | checkingPlan | not in order, attempt limit reached | Integrate: discarding |
+| 8 | publishingPlan | published | approving |
+| 9 | approving | approve | Build: specifying |
+| 10 | approving | revise | planning |
+| 11 | approving | reject | Integrate: discarding |
 
 ## Build
 
@@ -211,20 +217,24 @@ Workers review the result, and a judge accepts it.
 ```mermaid
 flowchart TB
   reviewing["reviewing<br>Worker: makes the reviews the policy names"]
+  publishingAcceptance["publishingAcceptance<br>Runtime: publishes the question"]
   accepting{{"accepting<br>Judge: accepts the result"}}
   implementing[["Build: implementing"]]
   discarding[["Integrate: discarding"]]
   integrating[["Integrate: integrating"]]
   reviewing -- "1: next review<br>no review, again" --> reviewing
-  reviewing -- "2: no faults<br>repeated faults<br>new faults, limit" --> accepting
-  reviewing -- "3: new faults, again" --> implementing
-  reviewing -- "4: no review, limit" --> discarding
-  accepting -- "5: accept" --> integrating
-  accepting -- "6: change" --> implementing
-  accepting -- "7: reject" --> discarding
+  reviewing -- "2: to publish" --> publishingAcceptance
+  reviewing -- "3: no faults<br>repeated faults<br>new faults, limit" --> accepting
+  reviewing -- "4: new faults, again" --> implementing
+  reviewing -- "5: no review, limit" --> discarding
+  publishingAcceptance -- "6: published" --> accepting
+  accepting -- "7: accept" --> integrating
+  accepting -- "8: change" --> implementing
+  accepting -- "9: reject" --> discarding
   classDef runtime fill:#bfdbfe,color:#000
   classDef worker fill:#fde68a,color:#000
   classDef judge fill:#fecaca,color:#000
+  class publishingAcceptance runtime
   class reviewing worker
   class accepting judge
   classDef elsewhere fill:#e5e7eb,color:#000
@@ -234,17 +244,20 @@ flowchart TB
 | Step | Who | What it does |
 |---|---|---|
 | reviewing | Worker | makes the reviews the policy names of the result or of its correction, one after the other, read-only |
+| publishingAcceptance | Runtime | publishes the question about the result to the host, once |
 | accepting | Judge | accepts the result, asks for a change, or rejects it |
 
 | | From | When | To |
 |---|---|---|---|
 | 1 | reviewing | the plan review: another review follows<br>the code review: another review follows<br>no valid review, failed rounds left: it is asked for again | reviewing |
-| 2 | reviewing | the plan review, the last: no faults<br>the plan review, the last: only repeated faults<br>the plan review, the last: new faults, limit of rounds with faults reached<br>the code review, the last: no faults<br>the code review, the last: only repeated faults<br>the code review, the last: new faults, limit of rounds with faults reached | accepting |
-| 3 | reviewing | the plan review, the last: new faults, rounds with faults left<br>the code review, the last: new faults, rounds with faults left | Build: implementing |
-| 4 | reviewing | no valid review, limit of failed rounds reached | Integrate: discarding |
-| 5 | accepting | accept | Integrate: integrating |
-| 6 | accepting | change | Build: implementing |
-| 7 | accepting | reject | Integrate: discarding |
+| 2 | reviewing | the plan review, the last: a judge is to be asked, and the policy names a host<br>the code review, the last: a judge is to be asked, and the policy names a host | publishingAcceptance |
+| 3 | reviewing | the plan review, the last: no faults<br>the plan review, the last: only repeated faults<br>the plan review, the last: new faults, limit of rounds with faults reached<br>the code review, the last: no faults<br>the code review, the last: only repeated faults<br>the code review, the last: new faults, limit of rounds with faults reached | accepting |
+| 4 | reviewing | the plan review, the last: new faults, rounds with faults left<br>the code review, the last: new faults, rounds with faults left | Build: implementing |
+| 5 | reviewing | no valid review, limit of failed rounds reached | Integrate: discarding |
+| 6 | publishingAcceptance | published | accepting |
+| 7 | accepting | accept | Integrate: integrating |
+| 8 | accepting | change | Build: implementing |
+| 9 | accepting | reject | Integrate: discarding |
 
 ## Integrate
 
@@ -289,3 +302,5 @@ flowchart TB
 | 6 | discarding | the run could not go on | stopped |
 
 [The change flow](../change-flow.md) gives the design and the reasons, and [the spec](../specs/change-flow.md) states the behavior. A project sets the policy of this flow in `.automa/policies/change.json`. The run reads it from the base. [change-policy.schema.json](../formats/change-policy.schema.json) describes the file.
+
+A policy that names a host has the question about a plan and about a result published before a judge is asked. [Publishing to a host](../specs/publishing.md) states the behavior.

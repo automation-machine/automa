@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { DECISION_ANSWERED } from '../kernel/decision.ts';
 import type { Performer } from '../kernel/runner.ts';
 import { oneLine } from '../render.ts';
-import { described, groupsFrom, itemRead, logsIn, notTakenUp } from './inbox.ts';
+import { described, groupsFrom, hasToPublish, itemRead, logsIn, notTakenUp } from './inbox.ts';
 import type { Group, Logs, StartedChange } from './inbox.ts';
 import { inOrder } from './order.ts';
 
@@ -316,8 +316,17 @@ export function readPlace(repository: string, sourceAt: (commit: string) => Mile
     if (found === undefined) return unavailable('No log holds an item with this name.');
     if (found.decided?.choice !== 'take-up') return unavailable(notTakenUp(found));
     const asked = askedIn(logs);
-    const waiting = asked.find(({ waits, given }) => waits && given.some((each) => groupOf(each) === found.id));
-    if (waiting !== undefined) return unavailable(`The run ${waiting.run} already waits for a judge to decide its place.`);
+    const unpublished = (run: string) => hasToPublish(logs.logs.find((log) => log.run === run)?.entries ?? []);
+    const holding = asked.filter(({ waits, given }) => waits && given.some((each) => groupOf(each) === found.id));
+    // A run that a judge can answer comes before one that has still to publish its question.
+    const waiting = holding.find(({ run }) => !unpublished(run)) ?? holding[0];
+    if (waiting !== undefined) {
+      return unavailable(
+        unpublished(waiting.run)
+          ? `The run ${waiting.run} holds the decision about its place: it has still to publish its question.`
+          : `The run ${waiting.run} already waits for a judge to decide its place.`,
+      );
+    }
 
     const { lists, placed } = orderOf(groups, asked);
     const taken = new Set(groups.filter(takenUp).map(({ id }) => id));

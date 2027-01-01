@@ -288,6 +288,13 @@
       ],
       "additionalProperties": false,
       "description": "The control point where the result is accepted."
+    },
+    "host": {
+      "type": "string",
+      "enum": [
+        "local"
+      ],
+      "description": "Where the question about the plan and about the result is published. \"local\" keeps them on the computer that ran the flow. Left out, nothing is published."
     }
   },
   "required": [

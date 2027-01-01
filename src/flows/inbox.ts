@@ -14,7 +14,7 @@ import { defineFlow, effects, ownFields } from '../kernel/flow.ts';
 import type { EventOf } from '../kernel/flow.ts';
 import { quoted } from '../render.ts';
 import { policyEffect, policyRecorded } from '../runtime/candidate.ts';
-import { answersPublished, inboxPublishEffects, questionPublished } from '../runtime/host.ts';
+import { answersEffect, answersPublished, questionEffect, questionPublished } from '../runtime/host.ts';
 import { CHOSEN, INBOX_VERSION, itemEffect, itemRead, itemUnavailable } from '../runtime/inbox.ts';
 
 /** Where a project keeps the policy of this flow. */
@@ -159,7 +159,7 @@ function request(context: Context): DecisionRequest {
 
 const machine = setup({
   types: {} as { context: Context; input: z.infer<typeof input>; events: EventOf<typeof events> },
-  actions: { ...effects, ...policyEffect, ...itemEffect, ...inboxPublishEffects },
+  actions: { ...effects, ...policyEffect, ...itemEffect, ...questionEffect, ...answersEffect },
   guards: {
     takenUp: ({ event }) => event.type === 'decision.answered' && event.option === 'take-up',
     dropped: ({ event }) => event.type === 'decision.answered' && event.option === 'drop',

@@ -60,6 +60,14 @@ export function personRequired(setting: PersonSetting | undefined): { person?: '
   return setting === 'verified' ? { person: 'verified' } : {};
 }
 
+/**
+ * Whether a run waits for a judge, or the policy takes the recommendation itself. The runner answers by this rule,
+ * and a flow asks it before it publishes a question, so the two cannot disagree.
+ */
+export function asksJudge({ mode, risks, recommendation }: DecisionRequest): boolean {
+  return mode !== 'auto' || risks.length > 0 || recommendation === null;
+}
+
 /** A judge's answer. */
 export type Answer = {
   option: string;

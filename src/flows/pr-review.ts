@@ -4,14 +4,14 @@
 // a judge decides.
 import { assign, setup } from 'xstate';
 import { z } from 'zod';
-import { personRequired } from '../kernel/decision.ts';
+import { asksJudge, personRequired } from '../kernel/decision.ts';
 import type { DecisionRequest } from '../kernel/decision.ts';
 import { defineFlow, effects, ownFields } from '../kernel/flow.ts';
 import type { EventOf, Task } from '../kernel/flow.ts';
 import { candidateEffect, candidateRecorded } from '../runtime/candidate.ts';
 import { check, checksEffect, checksFinished, fullOutputs, withoutOutputs } from '../runtime/checks.ts';
 import { environment } from '../runtime/environment.ts';
-import { decisionPublished, publishEffect } from '../runtime/host.ts';
+import { decisionPublished, publishEffect, questionEffect, questionPublished } from '../runtime/host.ts';
 import { matchesPath } from '../runtime/runs.ts';
 import { suggestions } from '../runtime/suggestions.ts';
 
@@ -33,6 +33,12 @@ export const policy = z.strictObject({
   host: z
     .enum(['github', 'local'])
     .describe('Where an approval is published. "github" writes a comment on the pull request of the candidate. "local" keeps it on the computer that ran the flow.'),
+  // Apart from `host`, which is required and says where an approval goes. No default: a run that follows a policy
+  // without it takes the steps it took before the setting.
+  questionHost: z
+    .enum(['local'])
+    .describe('Where the question to the judge is published. "local" keeps it on the computer that ran the flow. Left out, no question is published.')
+    .optional(),
   approval: z
     .strictObject({
       mode: z.enum(['ask', 'auto']).describe('"ask" waits for a judge. "auto" takes the recommendation when no risk is listed, and asks otherwise.'),
@@ -74,6 +80,7 @@ const events = {
   'review.returned': review,
   'checks.finished': checksFinished,
   'decision.published': decisionPublished,
+  'question.published': questionPublished,
 };
 
 type Input = z.infer<typeof input>;
@@ -181,8 +188,13 @@ function approvalRequest(context: Context): DecisionRequest {
 
 const machine = setup({
   types: {} as { context: Context; input: Input; events: EventOf<typeof events> },
-  actions: { ...effects, ...candidateEffect, ...checksEffect, ...publishEffect },
+  actions: { ...effects, ...candidateEffect, ...checksEffect, ...publishEffect, ...questionEffect },
   guards: {
+    // The request is computed from the review that leads there, as the step that asks will compute it.
+    publishesQuestion: ({ context, event }) =>
+      event.type === 'review.returned' &&
+      context.policy.questionHost !== undefined &&
+      asksJudge(approvalRequest({ ...context, review: ownFields(event) })),
     attemptsLeft: ({ context }) => context.failed + 1 < context.policy.attempts,
     checksPassed: ({ context, event }) =>
       event.type === 'checks.finished' &&
@@ -259,13 +271,23 @@ const machine = setup({
         }),
       },
       on: {
-        'review.returned': {
-          target: 'deciding',
-          description: 'a valid review of the candidate', meta: { label: 'a valid review' },
-          actions: assign(({ event }) => {
-            return { review: ownFields(event) };
-          }),
-        },
+        'review.returned': [
+          {
+            guard: 'publishesQuestion',
+            target: 'publishingQuestion',
+            description: 'a valid review, a judge is to be asked, and the policy names a host for the question', meta: { label: 'to publish' },
+            actions: assign(({ event }) => {
+              return { review: ownFields(event) };
+            }),
+          },
+          {
+            target: 'deciding',
+            description: 'a valid review of the candidate', meta: { label: 'a valid review' },
+            actions: assign(({ event }) => {
+              return { review: ownFields(event) };
+            }),
+          },
+        ],
         'task.failed': [
           {
             guard: 'attemptsLeft',
@@ -276,6 +298,14 @@ const machine = setup({
           },
           { target: 'stopped', description: 'no valid review, attempt limit reached', meta: { label: 'no review, limit' } },
         ],
+      },
+    },
+    publishingQuestion: {
+      description: 'publishes the question to the host, once',
+      meta: { label: 'publishes the question' },
+      entry: { type: 'question', params: ({ context }) => ({ host: context.policy.questionHost ?? '', request: approvalRequest(context) }) },
+      on: {
+        'question.published': { target: 'deciding', description: 'published' },
       },
     },
     deciding: {

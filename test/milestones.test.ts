@@ -1,12 +1,12 @@
 // The milestones, the flow in which a judge places an item in the order of the
 // work, and the two commands that show the milestones and name what is next.
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 // Places, rejections and changes of these tests have a real order in time.
 import './helpers/clock.ts';
-import { answer, inbox, milestones, next, start } from '../src/commands.ts';
+import { answer, inbox, milestones, next, resume, start } from '../src/commands.ts';
 import { place as placeFlow } from '../src/flows/place.ts';
 import { openLog } from '../src/kernel/log.ts';
 import { answerDecision, pendingDecision, resumeRun } from '../src/kernel/run.ts';
@@ -278,6 +278,32 @@ test('MILESTONE-005: a place that cannot be given ends as stopped, says which ca
 
   const waiting = await propose(directory, { item: one, milestone: 'first' });
   await stopped({ item: also, milestone: 'second' }, new RegExp(`The run ${waiting.run} already waits for a judge`));
+});
+
+test('MILESTONE-005: a place that another run has still to publish its question about is not put to a judge, and is not said to wait for one', async () => {
+  const { directory } = project({ files: { [PLACE_POLICY]: JSON.stringify({ format: 1, judges: ['person'], host: 'local' }) } });
+  const item = await taken(directory, 'Export a year.');
+  // A file where the local host keeps its publications makes it fail.
+  const publications = join(directory, '.git', 'automa', 'publications');
+  mkdirSync(join(directory, '.git', 'automa'), { recursive: true });
+  writeFileSync(publications, '');
+  const first = await propose(directory, { item, milestone: 'first' });
+  assert.match(first.printed, /The run stopped with a fault in state "publishing"/);
+  const again = async () => {
+    const asked = await propose(directory, { item, milestone: 'second' });
+    assert.equal(asked.code, 1);
+    assert.match(asked.printed, /The run ended as stopped\./);
+    assert.doesNotMatch(asked.printed, /Decision needed/);
+    return asked.printed;
+  };
+
+  const unpublished = await again();
+  assert.match(unpublished, new RegExp(`The run ${first.run} holds the decision about its place: it has still to publish its question\\.`));
+  assert.doesNotMatch(unpublished, /waits for a judge/);
+
+  rmSync(publications);
+  assert.equal(await resume(commandsIn(directory).context, first.run), 0);
+  assert.match(await again(), new RegExp(`The run ${first.run} already waits for a judge to decide its place\\.`));
 });
 
 test('MILESTONE-006: the answers are applied from the earliest to the latest, and each is recorded with what the judge saw and needs a reason', async () => {

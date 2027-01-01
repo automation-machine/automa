@@ -48,7 +48,8 @@ A flow starts nothing itself. A statechart that uses XState's own actors, delays
 | `candidate` | The runtime | Records the commits that the names of the candidate and the base stand for, the files the candidate changes, and the policy of the base |
 | `checks` | The runtime | Runs the required checks on the candidate and records the evidence |
 | `publish` | The runtime | Publishes an approval to the host the policy names, once |
-| `question`, `answers` | The runtime | Publishes the question about an item of the inbox, and the answer to a proposal for each place the items came from, to the host the policy names, once ([publishing to a host](specs/publishing.md)) |
+| `question` | The runtime | Publishes the question a run is about to ask a judge to the host the policy names for it, once ([publishing to a host](specs/publishing.md)) |
+| `answers` | The runtime | Publishes the answer to a proposal for each place the items of the inbox came from, to the host the policy names, once |
 | `intake` | The runtime | Records an item that a person or a program puts into [the inbox](commands.md#the-inbox), after checking its kind, its text and the items it says it repeats, with the reference to where it came from when one is given, which is not looked up |
 | `policy` | The runtime | Records the policy of a flow that has a base and no candidate, as the base holds it |
 | `item` | The runtime | Reads an item of the inbox and those that say the same from the logs of the repository, for a judge to decide |
@@ -168,6 +169,8 @@ The request is not stored on its own. It is what the current state asks for, so 
 **Until something can verify a person, nobody can answer as one where this is required.** A run that asks a person there waits, and the printed request says why. A project that requires it at either control point of the change flow, the plan or the acceptance, cannot change its policy back through that flow: such a change is one to the setup, which only a person may answer at that point. It has to edit the file directly on the branch it integrates into.
 
 **The policy answers only in `auto` mode, and only a request that lists no risk.** It takes the recommendation and is recorded like any other judge, as the kind `policy`. A request with a risk waits for a judge in either mode, and so does a request without a recommendation.
+
+**A question is published when a judge is going to be asked,** under a policy that names a host for it: before the run waits, and not when the policy answers by itself. The runner and the flows use one rule for this. Each time a judge is to be asked, such as about a new plan or a new result, is a step of its own with a key of its own.
 
 **An approval is confirmed before it counts.** After an approval, the flow records the candidate again. If the content of the candidate or the policy is no longer what the judge approved, the approval does not apply: the run goes back to the checks and the review with the new candidate, and the log keeps the earlier answer with the request it was given for.
 
