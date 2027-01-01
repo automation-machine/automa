@@ -295,6 +295,20 @@
         "local"
       ],
       "description": "Where the question about the plan and about the result is published. \"local\" keeps them on the computer that ran the flow. Left out, nothing is published."
+    },
+    "candidateHost": {
+      "type": "string",
+      "enum": [
+        "local"
+      ],
+      "description": "Where a candidate is published when it goes on to be accepted. \"local\" keeps it on the computer that ran the flow. Left out, no candidate is published."
+    },
+    "outcomeHost": {
+      "type": "string",
+      "enum": [
+        "local"
+      ],
+      "description": "Where how a run ended is published. \"local\" keeps it on the computer that ran the flow. Left out, it is not published."
     }
   },
   "required": [

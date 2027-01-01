@@ -147,6 +147,8 @@ A project can also set `person` to `verified` at either point. A declared name, 
 
 A policy that names a `host` has both questions published there, the plan's and the acceptance's, each time a judge is about to be asked: a new plan after `revise` and a new result after `change` are new questions. In `auto` mode without a risk the policy answers and nothing is published. While a question cannot be published, the run stops and no judge is asked; taking it up publishes it without doing any work again ([publishing to a host](specs/publishing.md)). The only host is `local`. Adding the setting is a change to the policy, so change runs under way stop when they come to integrate after the base has it. Automa's own policies do not set it either.
 
+A policy can also name a `candidateHost` and an `outcomeHost`, each on its own. The candidate is published there once its reviews are done and it goes on to acceptance, before the question, also when the policy then accepts by itself; one that goes back between the workers is not, and neither is one whose reviews are carried over after the base moved. How the run ended is published as the last step, after the work was integrated or its branch removed. A run that cannot publish it has not ended until it is taken up. Automa's own policies set neither.
+
 ### 2. What happens to small changes
 
 Both predecessors ended with two routes, because a full plan for a typo made people go around the process. One question separated them: does the change alter accepted behavior?

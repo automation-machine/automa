@@ -91,7 +91,7 @@ An adapter also connects the runtime to a host. `src/adapters/github.ts` publish
 
 The comment starts with a hidden line, `<!-- automa:<key> -->`, followed by the title and the text of the approval: who approved and why, the commits, and the summary of the review.
 
-`github` can be chosen only for the approval of the PR review flow, under `host` in its policy. The other choice there is `local`, a file on the computer that ran the flow. A question takes only `local`: under `questionHost` in the policy of the PR review flow, and under `host` in the policies of the inbox, change and place flows.
+`github` can be chosen only for the approval of the PR review flow, under `host` in its policy. The other choice there is `local`, a file on the computer that ran the flow. A question takes only `local`: under `questionHost` in the policy of the PR review flow, and under `host` in the policies of the inbox, change and place flows. A candidate and how a run ended take only `local` too, under `candidateHost` and `outcomeHost` in the policies of the change and PR review flows. The adapter refuses every kind but an approval before it asks GitHub anything.
 
 ## What is not there yet
 

@@ -1,6 +1,6 @@
 # The five tasks of a host
 
-**Status: a design, of which steps 1 to 4 of [the order of the work](#order-of-the-work) are built, and step 5 in part.** An Automa maintainer agreed to it on January 1, 2027. [DR-0033: A project chooses who does each of the five tasks of a host](decisions/DR-0033-github-is-the-first-host-that-carries-a-whole-flow.md) gives the choice and its reasons. [Order of the work](#order-of-the-work) says what is built first.
+**Status: a design, of which steps 1 to 5 of [the order of the work](#order-of-the-work) are built.** An Automa maintainer agreed to it on January 1, 2027. [DR-0033: A project chooses who does each of the five tasks of a host](decisions/DR-0033-github-is-the-first-host-that-carries-a-whole-flow.md) gives the choice and its reasons. [Order of the work](#order-of-the-work) says what is built first.
 
 Automa runs today on the computer of the person who starts a run, and everything around a flow happens there: an item is put in with a command, a decision is typed into a terminal, and the result is integrated into a local branch. A project that keeps its tickets in Jira, its repository at GitLab and its builds at CircleCI cannot use that, and neither can a company that wants the work to run while nobody's computer is on.
 
@@ -31,7 +31,7 @@ flowchart TB
 | proposals | Somebody says what they want changed | `automa start intake` writes an item into a log, with a reference to where it came from when one is given |
 | decisions | A maintainer answers a question of a run, and it is known who answered | `automa answer` records the answer with a name that is declared and not verified, and says where the name came from |
 | work | The runtime and the workers take the steps of a run | In the process that ran the command. The log is a file in the working tree |
-| shown | A person sees what is asked, what was made and how it ended | The question is printed in the terminal. The change, PR review, inbox and place flows can also publish their questions, and the inbox flow the answer to a proposal, as files on this computer. One adapter can publish an approval to GitHub |
+| shown | A person sees what is asked, what was made and how it ended | The question is printed in the terminal. The change, PR review, inbox and place flows can also publish their questions, the change and PR review flows a candidate and how a run ended, and the inbox flow the answer to a proposal, as files on this computer. One adapter can publish an approval to GitHub |
 | enforced | Nothing is integrated that no run accepted | `automa check` is a command that somebody has to run |
 
 | | From | When | To |
@@ -52,7 +52,7 @@ The same flow, the same policy and the same events give the same next step, whoe
 | proposals | A place for the diff of a proposal, which is not designed yet. A pack calls the intake flow for each ticket, with its reference |
 | decisions | A way to verify a person and look up their right. The answer already says how the person was recognized, and the policy can require that it was verified |
 | work | A place to keep the log between two steps, and an environment for the checks without the keys of the runtime |
-| shown | Publishing of a candidate and an outcome, with the key each publication has today |
+| shown | An adapter that puts the publications where the maintainer reads them |
 | enforced | Nothing new. A provider runs `automa check` as a job that is required |
 
 ## Proposals come in
@@ -110,9 +110,13 @@ The runtime publishes through a host that is asked for a key before anything is 
 
 The question of a run is the decision request, unchanged. A pack shows it and brings the answer back. It does not shorten it or choose what a maintainer sees.
 
-**Built:** the questions of the change, PR review, inbox and place flows, and the answer to a proposal of the inbox flow ([publishing to a host](specs/publishing.md)). A policy that names a host for its questions has each question published, with the name of its run, each time a judge is about to be asked. When the policy answers by itself, nothing is published. The change, inbox and place policies name the host under `host`, and the PR review policy under `questionHost`, beside the `host` of its approvals. The answer to a proposal is published once for each different reference of the group, with only the items that came from there. The host `local` keeps them as files in the Git directory. The adapter for GitHub publishes approvals only, and no policy accepts it for a question. An item that joins a group after it was decided gets no answer, because no run decides it again. **Not built:** a candidate and how a run ended, and bringing an answer back from a provider.
+**Built:** the questions of the change, PR review, inbox and place flows, and the answer to a proposal of the inbox flow ([publishing to a host](specs/publishing.md)). A policy that names a host for its questions has each question published, with the name of its run, each time a judge is about to be asked. When the policy answers by itself, nothing is published. The change, inbox and place policies name the host under `host`, and the PR review policy under `questionHost`, beside the `host` of its approvals. The answer to a proposal is published once for each different reference of the group, with only the items that came from there. The host `local` keeps them as files in the Git directory. The adapter for GitHub publishes approvals only, and no policy accepts it for a question, a candidate or how a run ended. An item that joins a group after it was decided gets no answer, because no run decides it again.
 
-**When a candidate is shown.** Proposed, and built in a later change: a candidate of the change flow is shown once its reviews are done and it goes on to acceptance, before the question, and also when the policy then accepts by itself. A candidate that goes back between the workers is not shown. Until then the published acceptance question names the candidate, its commits and its files.
+**Built:** a candidate and how a run ended, of the change and PR review flows. Their policies name the host for each under `candidateHost` and `outcomeHost`, apart from the setting for questions, and each works without the others. **Not built:** bringing an answer back from a provider.
+
+**When a candidate is shown.** A candidate of the change flow is shown once its reviews are done and it goes on to acceptance, before the question, and also when the policy then accepts by itself. In the PR review flow it is shown when the checks have passed, a valid review was returned and the approval comes next. A candidate that goes back between the workers or fails a check is not shown, and one whose reviews are carried over after the base moved is not shown again, because nobody decides on it again. The publication names the run, its flow, a title, a summary, the candidate and the base with their commits, the list of commits and the changed and removed files. It holds no diff, because the commits identify it.
+
+**How a run ended** is published as the last step, after the work was integrated or its branch removed, when nothing can change the result. It holds the run, its flow, how it ended, the reason, who decided when a judge or the policy did, the candidate, and the candidate that was published last. If the publication fails, the work stays integrated and the inbox and the milestones count it. The run has not ended until it is taken up, so `automa check` does not accept its log until then.
 
 ## Integration is enforced
 
@@ -136,7 +140,7 @@ Each line is a change of its own through [the change flow](change-flow.md), and 
 2. **Built.** A check gets an environment of its own, and the policy names what it may see.
 3. **Built.** The log records the models the harness says it used. Claude Code reports them, which was tried with a real call. For OpenCode the log records that none was reported, and whether it reports one was not tried ([the harness adapters](adapters.md) say what is known).
 4. **Built.** An item has a reference to where it came from.
-5. **Built in part.** The host publishes a question, a candidate, an outcome and the answer to a proposal. The questions of the flows and the answer to a proposal are built. The candidate and the outcome are not ([a candidate is shown](#a-candidate-is-shown)).
+5. **Built.** The host publishes a question, a candidate, an outcome and the answer to a proposal ([a candidate is shown](#a-candidate-is-shown)).
 6. A code owners file, when a project has one, says who may decide on a change.
 7. Automa can be used as a library, with an interface for where a log is kept.
 

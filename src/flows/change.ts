@@ -21,7 +21,7 @@ import type { ListedSpec } from '../runtime/change.ts';
 import { changesOf, droppedRisks } from '../runtime/changed-tests.ts';
 import type { NamingTests, TestRecord } from '../runtime/changed-tests.ts';
 import { environment } from '../runtime/environment.ts';
-import { questionEffect, questionPublished } from '../runtime/host.ts';
+import { candidatePublicationEffect, candidatePublished, outcomePublicationEffect, outcomePublished, questionEffect, questionPublished } from '../runtime/host.ts';
 import { CHANGE_VERSION, itemsRead, itemsUnavailable, takenEffect } from '../runtime/inbox.ts';
 import { checksEffect, checksFinished, fullOutputs, hasFailed, reportingCheck, withoutOutputs } from '../runtime/checks.ts';
 import { changedCriteria, faultsEffect, faultsFinished, faultsSetting, lineBelongs, REASONS } from '../runtime/mutation.ts';
@@ -97,6 +97,14 @@ export const policy = z.strictObject({
   host: z
     .enum(['local'])
     .describe('Where the question about the plan and about the result is published. "local" keeps them on the computer that ran the flow. Left out, nothing is published.')
+    .optional(),
+  candidateHost: z
+    .enum(['local'])
+    .describe('Where a candidate is published when it goes on to be accepted. "local" keeps it on the computer that ran the flow. Left out, no candidate is published.')
+    .optional(),
+  outcomeHost: z
+    .enum(['local'])
+    .describe('Where how a run ended is published. "local" keeps it on the computer that ran the flow. Left out, it is not published.')
     .optional(),
 }).refine((chosen) => chosen.faults === undefined || chosen.checks.some(({ report }) => report !== undefined), {
   path: ['faults'],
@@ -230,6 +238,8 @@ const events = {
   'base.moved': baseMoved,
   'work.discarded': workDiscarded,
   'question.published': questionPublished,
+  'candidate.published': candidatePublished,
+  'outcome.published': outcomePublished,
 };
 
 type Policy = z.infer<typeof policy>;
@@ -319,9 +329,19 @@ type Context = {
   judgeReason: string | null;
   /** The faults of the candidate the judge is asked about that are repeated. */
   repeated: Fault[];
-  /** How the run ends when its work is given up, and why. */
-  outcome: 'rejected' | 'stopped';
+  /** How the run ends, and why the runtime ends it. */
+  outcome: 'integrated' | 'rejected' | 'stopped';
   reason: string;
+  /** The last answer that accepted or rejected something, which how the run ended is published with. */
+  judged: { by: Record<string, unknown>; reason: string } | null;
+  /** What a judge rejected. */
+  rejected: 'plan' | 'result' | null;
+  /** The commit that was integrated. */
+  integrated: string | null;
+  /** The candidate that was verified last, with its base. Unlike `verified`, a moved base does not clear it. */
+  lastVerified: { commit: string; base: string } | null;
+  /** The candidate that was published last, and how the host names it. */
+  shown: { commit: string; key: string; reference: string } | null;
 };
 
 type Event = EventOf<typeof events>;
@@ -885,14 +905,49 @@ function judgedBy(context: Context, event: Event): Partial<Context> {
   return { given: repeated, changed: [], repeated, judgeReason: null };
 }
 
+/** Whether the reviews, with the one an event returns, send the work back and not on to be decided. */
+const sentBack = (context: Context, event: Event) => parted(context, event).fresh.length > 0 && context.faultRounds + 1 < context.policy.reviewRounds;
+
+/** The candidate that goes on to be decided, as it is published. */
+function candidatePublication(context: Context) {
+  return {
+    host: context.policy.candidateHost ?? '',
+    flow: 'change' as const,
+    title: context.plan?.title ?? '',
+    summary: context.plan?.summary ?? '',
+    candidate: { name: context.branch, commit: context.verified?.candidate ?? '' },
+    base: { name: context.input.base, commit: context.base },
+    commits: context.verified?.commits ?? [],
+    files: context.verified?.files ?? [],
+  };
+}
+
+/** How the run ends, as it is published. A run that stopped names nobody who decided. */
+function outcomePublication(context: Context) {
+  const { outcome, judged, rejected, integrated } = context;
+  return {
+    host: context.policy.outcomeHost ?? '',
+    flow: 'change' as const,
+    outcome,
+    base: context.input.base,
+    ...(outcome === 'stopped' || judged === null ? { reason: context.reason } : { reason: judged.reason, by: judged.by }),
+    ...(outcome === 'rejected' && rejected !== null ? { rejected } : {}),
+    ...(outcome === 'integrated' && integrated !== null ? { integrated } : {}),
+    candidate: context.lastVerified,
+    published: context.shown,
+  };
+}
+
+/** What a judge's answer leaves for the publication of how the run ended. */
+const judgedAs = (event: Event): Partial<Context> => (event.type === 'decision.answered' ? { judged: { by: { ...event.by }, reason: event.reason } } : {});
+
 /**
  * Whether the reviews, with the one an event returns, go to a judge who is to be asked, under a policy that names a
  * host for the question. The request is computed from the context as the transition will leave it.
  */
 function publishesAcceptance(context: Context, event: Event): boolean {
   if (context.policy.host === undefined) return false;
-  const sentBack = parted(context, event).fresh.length > 0 && context.faultRounds + 1 < context.policy.reviewRounds;
-  if (sentBack) return false;
+  if (sentBack(context, event)) return false;
   const kept = { ...context, ...namedBy(context, event), ...reviewBy(context, event) };
   return asksJudge(acceptanceRequest({ ...kept, ...judgedBy(kept, event) }));
 }
@@ -900,7 +955,8 @@ function publishesAcceptance(context: Context, event: Event): boolean {
 /** What follows when a review is returned. Every review is made before anything goes back. */
 const afterReview = (name: string) => [
   { guard: 'moreReviews', target: 'reviewing', reenter: true, description: `${name}: another review follows`, meta: { label: 'next review' }, actions: ['keepNamed', 'keepReview'] } as const,
-  // Before the ways to a judge below, which are taken when no question is to be published.
+  // Before the ways to a judge below, which are taken when nothing is to be published. A candidate comes first.
+  { guard: 'publishesCandidate', target: 'publishingCandidate', description: `${name}, the last: the result is to be decided, and the policy names a host for candidates`, meta: { label: 'show candidate' }, actions: ['keepNamed', 'keepReview', 'judgeReviews'] } as const,
   { guard: 'publishesAcceptance', target: 'publishingAcceptance', description: `${name}, the last: a judge is to be asked, and the policy names a host`, meta: { label: 'to publish' }, actions: ['keepNamed', 'keepReview', 'judgeReviews'] } as const,
   { guard: 'noFaults', target: 'accepting', description: `${name}, the last: no faults`, meta: { label: 'no faults' }, actions: ['keepNamed', 'keepReview', 'judgeReviews'] } as const,
   { guard: 'allRepeated', target: 'accepting', description: `${name}, the last: only repeated faults`, meta: { label: 'repeated faults' }, actions: ['keepNamed', 'keepReview', 'judgeReviews'] } as const,
@@ -912,7 +968,7 @@ const afterReview = (name: string) => [
 const machine = setup({
   types: {} as { context: Context; input: z.infer<typeof input>; events: Event },
   actions: {
-    ...effects, ...baseEffect, ...takenEffect, ...rolesEffect, ...planEffect, ...specEffect, ...verifyEffect, ...checksEffect, ...faultsEffect, ...carryEffect, ...integrateEffect, ...discardEffect, ...questionEffect,
+    ...effects, ...baseEffect, ...takenEffect, ...rolesEffect, ...planEffect, ...specEffect, ...verifyEffect, ...checksEffect, ...faultsEffect, ...carryEffect, ...integrateEffect, ...discardEffect, ...questionEffect, ...candidatePublicationEffect, ...outcomePublicationEffect,
     // A worker that failed its task still has to correct what it was asked to, so that is kept.
     nextFailedRound: assign(({ context, event }) => ({ failedRounds: context.failedRounds + 1, feedback: event.type === 'task.failed' ? [...context.feedback, ...feedbackOf(context, event)] : feedbackOf(context, event) })),
     // The last review sends the work back, with the faults of all of them that are not repeated. Every fault it
@@ -936,6 +992,10 @@ const machine = setup({
       return { base, branch, policy, policyVersion, goals, vision, strategy, specs };
     }),
     stopWith: assign((_, reason: string) => ({ outcome: 'stopped' as const, reason })),
+    keepVerified: assign(({ event }) => (event.type === 'work.verified' ? { lastVerified: { commit: event.candidate, base: event.base } } : {})),
+    keepShown: assign(({ context, event }) =>
+      event.type === 'candidate.published' ? { shown: { commit: context.verified?.candidate ?? '', key: event.key, reference: event.reference } } : {},
+    ),
   },
   guards: {
     forItem: ({ context }) => context.input.item !== undefined,
@@ -950,6 +1010,11 @@ const machine = setup({
       event.problems.length === 0 &&
       asksJudge(planRequest({ ...context, ...checkedBy(event) })),
     publishesAcceptance: ({ context, event }) => publishesAcceptance(context, event),
+    publishesCandidate: ({ context, event }) => context.policy.candidateHost !== undefined && !sentBack(context, event),
+    // Once the candidate is published the context holds the reviews, as the step that asks will see them.
+    asksAboutResult: ({ context }) => context.policy.host !== undefined && asksJudge(acceptanceRequest(context)),
+    publishesOutcome: ({ context }) => context.policy.outcomeHost !== undefined,
+    wasIntegrated: ({ context }) => context.outcome === 'integrated',
     workHolds: ({ event }) => event.type === 'work.verified' && event.specProblems.length === 0 && event.linkProblems.length === 0,
     specsBroken: ({ event }) => event.type === 'work.verified' && event.specProblems.length > 0,
     rejectedByJudge: ({ context }) => context.outcome === 'rejected',
@@ -983,6 +1048,7 @@ const machine = setup({
   context: ({ input }) => ({
     input, request: input.request ?? '', items: null, named: {}, base: '', branch: '', policy: unread, policyVersion: '', goals: [], vision: null, strategy: null, specs: [], plan: null, checked: null, baseTests: [], record: null,
     carry: null, feedback: [], reasons: [], from: '', verified: null, checks: null, tried: null, reviews: {}, reviewFeedback: [], implementedBy: null, plans: 0, failedRounds: 0, faultRounds: 0, given: [], changed: [], previous: null, judgeReason: null, repeated: [], outcome: 'stopped', reason: '',
+    judged: null, rejected: null, integrated: null, lastVerified: null, shown: null,
   }),
   initial: 'recording',
   states: {
@@ -1011,7 +1077,15 @@ const machine = setup({
             return { items: { reason, members }, request: context.input.request ?? members.find(({ item }) => item === named)?.text ?? '' };
           }),
         },
-        'items.unavailable': { target: 'stopped', description: 'not found, or not taken up', meta: { label: 'not taken up' } },
+        'items.unavailable': [
+          {
+            guard: 'publishesOutcome',
+            target: 'publishingOutcome',
+            description: 'not found, or not taken up, and the policy names a host for how a run ended', meta: { label: 'not taken up' },
+            actions: assign(({ event }) => (event.type === 'items.unavailable' ? { reason: event.reason } : {})),
+          },
+          { target: 'stopped', description: 'not found, or not taken up', meta: { label: 'not taken up' } },
+        ],
       },
     },
     staffing: {
@@ -1140,7 +1214,7 @@ const machine = setup({
             // A judge who asks for another plan is not an attempt that failed, and the planner gets its attempts again.
             actions: assign(({ context, event }) => ({ plans: 0, feedback: [], reasons: event.type === 'decision.answered' ? [...context.reasons, event.reason] : context.reasons })),
           },
-          { target: 'discarding', description: 'reject', actions: assign({ outcome: 'rejected' as const, reason: 'A judge rejected the plan.' }) },
+          { target: 'discarding', description: 'reject', actions: assign(({ event }) => ({ ...judgedAs(event), outcome: 'rejected' as const, rejected: 'plan' as const, reason: 'A judge rejected the plan.' })) },
         ],
       },
     },
@@ -1241,17 +1315,22 @@ const machine = setup({
             description: 'in order',
             actions: assign(({ event }) => {
               if (event.type !== 'work.verified') return {};
-              return { verified: ownFields(event), record: event.tests, checks: null, reviews: {}, reviewFeedback: [] };
+              return { verified: ownFields(event), lastVerified: { commit: event.candidate, base: event.base }, record: event.tests, checks: null, reviews: {}, reviewFeedback: [] };
             }),
           },
-          { guard: 'specsBroken', ...stop('The specs of the candidate do not hold, and a worker may not change a spec.'), description: 'the specs do not hold', meta: { label: 'specs do not hold' } },
+          {
+            guard: 'specsBroken',
+            target: 'discarding',
+            actions: ['keepVerified', { type: 'stopWith', params: 'The specs of the candidate do not hold, and a worker may not change a spec.' }],
+            description: 'the specs do not hold', meta: { label: 'specs do not hold' },
+          },
           {
             guard: 'failedRoundsLeft',
             target: 'implementing',
-            actions: ['nextFailedRound', 'keepRecord'],
+            actions: ['nextFailedRound', 'keepRecord', 'keepVerified'],
             description: 'a criterion without a test, failed rounds left', meta: { label: 'no test, again' },
           },
-          { target: 'discarding', actions: { type: 'stopWith', params: ({ context, event }) => linkStop(context, event) }, description: 'a criterion without a test, limit of failed rounds reached', meta: { label: 'no test, limit' } },
+          { target: 'discarding', actions: ['keepVerified', { type: 'stopWith', params: ({ context, event }) => linkStop(context, event) }], description: 'a criterion without a test, limit of failed rounds reached', meta: { label: 'no test, limit' } },
         ],
       },
     },
@@ -1375,6 +1454,17 @@ const machine = setup({
         ],
       },
     },
+    publishingCandidate: {
+      description: 'publishes the candidate to the host, once',
+      meta: { label: 'publishes the candidate' },
+      entry: { type: 'candidatePublication', params: ({ context }) => candidatePublication(context) },
+      on: {
+        'candidate.published': [
+          { guard: 'asksAboutResult', target: 'publishingAcceptance', description: 'published, a judge is to be asked, and the policy names a host', meta: { label: 'to publish' }, actions: 'keepShown' },
+          { target: 'accepting', description: 'published', actions: 'keepShown' },
+        ],
+      },
+    },
     publishingAcceptance: {
       description: 'publishes the question about the result to the host, once',
       meta: { label: 'publishes the question' },
@@ -1389,7 +1479,7 @@ const machine = setup({
       entry: { type: 'decision', params: ({ context }) => acceptanceRequest(context) },
       on: {
         'decision.answered': [
-          { guard: { type: 'chose', params: 'accept' }, target: 'integrating', description: 'accept' },
+          { guard: { type: 'chose', params: 'accept' }, target: 'integrating', description: 'accept', actions: assign(({ event }) => judgedAs(event)) },
           {
             guard: { type: 'chose', params: 'change' },
             target: 'implementing',
@@ -1406,7 +1496,7 @@ const machine = setup({
               feedback: event.type === 'decision.answered' ? [`The judge asked for a change: ${event.reason}`, ...faultsIn(context).map(writtenFault), ...survivorsAlong(context)] : [],
             })),
           },
-          { target: 'discarding', description: 'reject', actions: assign({ outcome: 'rejected' as const, reason: 'A judge rejected the result.' }) },
+          { target: 'discarding', description: 'reject', actions: assign(({ event }) => ({ ...judgedAs(event), outcome: 'rejected' as const, rejected: 'result' as const, reason: 'A judge rejected the result.' })) },
         ],
       },
     },
@@ -1426,7 +1516,15 @@ const machine = setup({
         }),
       },
       on: {
-        'change.integrated': { target: 'integrated', description: 'integrated' },
+        'change.integrated': [
+          {
+            guard: 'publishesOutcome',
+            target: 'publishingOutcome',
+            description: 'integrated, and the policy names a host for how a run ended', meta: { label: 'to publish' },
+            actions: assign(({ event }) => (event.type === 'change.integrated' ? { outcome: 'integrated' as const, integrated: event.commit } : {})),
+          },
+          { target: 'integrated', description: 'integrated' },
+        ],
         'base.moved': [
           // The run follows the policy of the base it recorded. It does not go on, or integrate, under a policy the base no longer has.
           { guard: 'policyChanged', ...stop('The policy of this flow changed on the base while the change was under way, so the run cannot go on under the policy it recorded.'), description: 'the base moved, and its policy changed', meta: { label: 'policy changed' } },
@@ -1445,8 +1543,21 @@ const machine = setup({
       entry: { type: 'discard', params: ({ context }) => ({ branch: context.branch, reason: context.reason }) },
       on: {
         'work.discarded': [
+          { guard: 'publishesOutcome', target: 'publishingOutcome', description: 'the branch is removed, and the policy names a host for how a run ended', meta: { label: 'to publish' } },
           { guard: 'rejectedByJudge', target: 'rejected', description: 'a judge rejected it' },
           { target: 'stopped', description: 'the run could not go on', meta: { label: 'could not go on' } },
+        ],
+      },
+    },
+    publishingOutcome: {
+      description: 'publishes how the run ended to the host, once',
+      meta: { label: 'publishes how the run ended' },
+      entry: { type: 'outcomePublication', params: ({ context }) => outcomePublication(context) },
+      on: {
+        'outcome.published': [
+          { guard: 'wasIntegrated', target: 'integrated', description: 'published, integrated', meta: { label: 'integrated' } },
+          { guard: 'rejectedByJudge', target: 'rejected', description: 'published, rejected', meta: { label: 'rejected' } },
+          { target: 'stopped', description: 'published, stopped', meta: { label: 'stopped' } },
         ],
       },
     },
@@ -1468,7 +1579,7 @@ export const change = defineFlow({
     { title: 'Start', label: 'finds the item and the workers', description: 'The runtime finds out what the change is about and who does the work.', steps: ['recording', 'taking', 'staffing'] },
     { title: 'Plan', label: 'a plan is made and approved', description: 'A worker proposes a plan, the runtime checks it against the project, and a judge approves it.', steps: ['planning', 'checkingPlan', 'publishingPlan', 'approving'] },
     { title: 'Build', label: 'the plan is implemented and checked', description: 'The runtime writes the plan into the specs, a worker implements it, and the runtime verifies and checks the result.', steps: ['specifying', 'implementing', 'verifying', 'testing', 'probing'] },
-    { title: 'Review', label: 'the result is reviewed and accepted', description: 'Workers review the result, and a judge accepts it.', steps: ['reviewing', 'publishingAcceptance', 'accepting'] },
-    { title: 'Integrate', label: 'integrates the result, or ends the run', description: 'The runtime integrates the accepted result into the base, or removes the branch of a change that ended.', steps: ['carrying', 'integrating', 'discarding'] },
+    { title: 'Review', label: 'the result is reviewed and accepted', description: 'Workers review the result, and a judge accepts it.', steps: ['reviewing', 'publishingCandidate', 'publishingAcceptance', 'accepting'] },
+    { title: 'Integrate', label: 'integrates the result, or ends the run', description: 'The runtime integrates the accepted result into the base, or removes the branch of a change that ended.', steps: ['carrying', 'integrating', 'discarding', 'publishingOutcome'] },
   ],
 });

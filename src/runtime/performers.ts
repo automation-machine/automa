@@ -5,10 +5,11 @@ import { carryOver, checkPlan, discardWork, findWorkers, integrateChange, milest
 import { readPlace } from './milestones.ts';
 import { runChecks } from './checks.ts';
 import { git } from './git.ts';
-import { publishAnswers, publishDecision, publishQuestion } from './host.ts';
+import { publishAnswers, publishCandidate, publishDecision, publishOutcome, publishQuestion } from './host.ts';
 import type { Host } from './host.ts';
 import { readItem, readTakenUp, takeIn } from './inbox.ts';
 import { tryFaults } from './mutation.ts';
+import { removedFiles } from './runs.ts';
 
 /** The name Git has for the user of the repository, or nothing when it has none. */
 function userName(repository: string): string {
@@ -24,6 +25,8 @@ export function performers(repository: string, hosts: Record<string, Host>): Rec
   return {
     candidate: recordCandidate(repository), checks: runChecks(repository), publish: publishDecision(hosts),
     question: publishQuestion(hosts), answers: publishAnswers(hosts),
+    candidatePublication: publishCandidate(hosts, (base, candidate) => removedFiles(repository, base, candidate)),
+    outcomePublication: publishOutcome(hosts),
     policy: recordPolicy(repository), item: readItem(repository),
     taken: readTakenUp(repository),
     place: readPlace(repository, (commit) => milestonesSourceAt(repository, commit)),

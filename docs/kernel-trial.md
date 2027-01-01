@@ -27,7 +27,7 @@ The trial also settled four decisions. [DR-0007](decisions/DR-0007-a-judge-decid
 
 ## The flow
 
-The flow reviews a candidate against its base without changing it. [The PR review flow](flows/pr-review.md) shows it as a diagram that is generated from the flow file. Only an approval is published to the host; a rejection ends the run without a publication.
+The flow reviews a candidate against its base without changing it. [The PR review flow](flows/pr-review.md) shows it as a diagram that is generated from the flow file. The trial published only an approval. Since then a policy can also name a host for the question, the candidate and how the run ended, so that a rejection is published too ([publishing to a host](specs/publishing.md)).
 
 ## The cases
 
@@ -116,5 +116,5 @@ Each is settled when the work that needs it is done, and written down as a decis
 | How a project with many agents chooses among them for a role, for example by the kind of task, with a preferred order and a substitute when one fails | When a comparison of workers shows what they are good at | One worker for each role in `.automa/workers.json` |
 | How a decision request names the goals it concerns ([DR-0007](decisions/DR-0007-a-judge-decides-from-a-decision-request.md)) | With the change flow | A review of a candidate has no goal to name |
 | Whether the integration check runs the checks again instead of trusting the recorded result | After the trial | It trusts the log |
-| Whether a rejection is published to the host | Before the flow is used on real pull requests | Only an approval is published |
+| Whether a rejection is published to the host | Before the flow is used on real pull requests | Settled since: a policy that names an `outcomeHost` publishes how every run ended. GitHub still gets only an approval |
 | What a published approval says, given that it is posted under a person's name | Before the flow is used on real pull requests | The judge's reason, the commits and the reviewer's summary as the agent wrote it |

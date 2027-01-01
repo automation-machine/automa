@@ -80,6 +80,20 @@
       ],
       "description": "Where the question to the judge is published. \"local\" keeps it on the computer that ran the flow. Left out, no question is published."
     },
+    "candidateHost": {
+      "type": "string",
+      "enum": [
+        "local"
+      ],
+      "description": "Where a candidate is published when its review goes on to be approved. \"local\" keeps it on the computer that ran the flow. Left out, no candidate is published."
+    },
+    "outcomeHost": {
+      "type": "string",
+      "enum": [
+        "local"
+      ],
+      "description": "Where how a run ended is published. \"local\" keeps it on the computer that ran the flow. Left out, it is not published."
+    },
     "approval": {
       "type": "object",
       "properties": {

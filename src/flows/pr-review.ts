@@ -11,7 +11,9 @@ import type { EventOf, Task } from '../kernel/flow.ts';
 import { candidateEffect, candidateRecorded } from '../runtime/candidate.ts';
 import { check, checksEffect, checksFinished, fullOutputs, withoutOutputs } from '../runtime/checks.ts';
 import { environment } from '../runtime/environment.ts';
-import { decisionPublished, publishEffect, questionEffect, questionPublished } from '../runtime/host.ts';
+import {
+  candidatePublicationEffect, candidatePublished, decisionPublished, outcomePublicationEffect, outcomePublished, publishEffect, questionEffect, questionPublished,
+} from '../runtime/host.ts';
 import { matchesPath } from '../runtime/runs.ts';
 import { suggestions } from '../runtime/suggestions.ts';
 
@@ -38,6 +40,14 @@ export const policy = z.strictObject({
   questionHost: z
     .enum(['local'])
     .describe('Where the question to the judge is published. "local" keeps it on the computer that ran the flow. Left out, no question is published.')
+    .optional(),
+  candidateHost: z
+    .enum(['local'])
+    .describe('Where a candidate is published when its review goes on to be approved. "local" keeps it on the computer that ran the flow. Left out, no candidate is published.')
+    .optional(),
+  outcomeHost: z
+    .enum(['local'])
+    .describe('Where how a run ended is published. "local" keeps it on the computer that ran the flow. Left out, it is not published.')
     .optional(),
   approval: z
     .strictObject({
@@ -81,6 +91,8 @@ const events = {
   'checks.finished': checksFinished,
   'decision.published': decisionPublished,
   'question.published': questionPublished,
+  'candidate.published': candidatePublished,
+  'outcome.published': outcomePublished,
 };
 
 type Input = z.infer<typeof input>;
@@ -93,7 +105,14 @@ type Context = Recorded & {
   /** Who approved, and why. */
   approval: { by: string; reason: string } | null;
   failed: number;
+  /** How the run ends, as it is published. */
+  ending: Ending | null;
+  /** The candidate that was tested last, with its base. */
+  tested: { commit: string; base: string } | null;
+  /** The candidate that was published last, and how the host names it. */
+  shown: { commit: string; key: string; reference: string } | null;
 };
+type Ending = { outcome: 'approved' | 'rejected' | 'stopped'; reason: string; by?: Record<string, unknown>; rejected?: 'review'; check?: string };
 
 const unread: Policy = { format: 1, attempts: 1, reviewTimeoutMs: 1, checks: [], testBasis: [], host: 'local', approval: { mode: 'ask', judges: [] } };
 
@@ -186,15 +205,61 @@ function approvalRequest(context: Context): DecisionRequest {
   };
 }
 
+/** The candidate that goes on to be approved, as it is published. */
+function candidatePublication(context: Context) {
+  return {
+    host: context.policy.candidateHost ?? '',
+    flow: 'pr-review' as const,
+    title: `Review of ${context.input.candidate}`,
+    summary: context.review?.summary ?? '',
+    candidate: { name: context.input.candidate, commit: context.candidate },
+    base: { name: context.input.base, commit: context.base },
+    commits: context.commits,
+    files: context.files,
+  };
+}
+
+/** How the run ends, as it is published. */
+function outcomePublication(context: Context) {
+  return {
+    host: context.policy.outcomeHost ?? '',
+    flow: 'pr-review' as const,
+    ...(context.ending ?? { outcome: 'stopped' as const, reason: '' }),
+    base: context.input.base,
+    candidate: context.tested,
+    published: context.shown,
+  };
+}
+
+/** What a run that ends on a failed check is published with. */
+function checkFailed(event: EventOf<typeof events>): Ending {
+  const check = event.type === 'checks.finished' ? event.results.find((result) => result.exitCode !== 0)?.name : undefined;
+  return check === undefined
+    ? { outcome: 'rejected', reason: 'A required check failed.' }
+    : { outcome: 'rejected', reason: `The required check "${check}" failed.`, check };
+}
+
 const machine = setup({
   types: {} as { context: Context; input: Input; events: EventOf<typeof events> },
-  actions: { ...effects, ...candidateEffect, ...checksEffect, ...publishEffect, ...questionEffect },
+  actions: {
+    ...effects, ...candidateEffect, ...checksEffect, ...publishEffect, ...questionEffect, ...candidatePublicationEffect, ...outcomePublicationEffect,
+    keepTested: assign(({ context }) => ({ tested: { commit: context.candidate, base: context.base } })),
+    keepShown: assign(({ context, event }) =>
+      event.type === 'candidate.published' ? { shown: { commit: context.candidate, key: event.key, reference: event.reference } } : {},
+    ),
+  },
   guards: {
     // The request is computed from the review that leads there, as the step that asks will compute it.
     publishesQuestion: ({ context, event }) =>
       event.type === 'review.returned' &&
       context.policy.questionHost !== undefined &&
       asksJudge(approvalRequest({ ...context, review: ownFields(event) })),
+    publishesCandidate: ({ context }) => context.policy.candidateHost !== undefined,
+    // Once the candidate is published the context holds the review.
+    asksAboutReview: ({ context }) => context.policy.questionHost !== undefined && asksJudge(approvalRequest(context)),
+    publishesOutcome: ({ context }) => context.policy.outcomeHost !== undefined,
+    endedApproved: ({ context }) => context.ending?.outcome === 'approved',
+    endedRejected: ({ context }) => context.ending?.outcome === 'rejected',
     attemptsLeft: ({ context }) => context.failed + 1 < context.policy.attempts,
     checksPassed: ({ context, event }) =>
       event.type === 'checks.finished' &&
@@ -221,6 +286,9 @@ const machine = setup({
     checks: null,
     approval: null,
     failed: 0,
+    ending: null,
+    tested: null,
+    shown: null,
   }),
   initial: 'recording',
   states: {
@@ -245,9 +313,18 @@ const machine = setup({
             guard: 'checksPassed',
             target: 'reviewing',
             description: 'every check passed',
-            actions: assign(({ event }) => {
-              return { checks: ownFields(event) };
-            }),
+            actions: [
+              assign(({ event }) => {
+                return { checks: ownFields(event) };
+              }),
+              'keepTested',
+            ],
+          },
+          {
+            guard: 'publishesOutcome',
+            target: 'publishingOutcome',
+            description: 'a required check failed, and the policy names a host for how a run ended', meta: { label: 'check failed' },
+            actions: ['keepTested', assign(({ event }) => ({ ending: checkFailed(event) }))],
           },
           { target: 'rejected', description: 'a required check failed', meta: { label: 'check failed' } },
         ],
@@ -272,6 +349,15 @@ const machine = setup({
       },
       on: {
         'review.returned': [
+          // The candidate is published before the question about it.
+          {
+            guard: 'publishesCandidate',
+            target: 'publishingCandidate',
+            description: 'a valid review, and the policy names a host for candidates', meta: { label: 'show candidate' },
+            actions: assign(({ event }) => {
+              return { review: ownFields(event) };
+            }),
+          },
           {
             guard: 'publishesQuestion',
             target: 'publishingQuestion',
@@ -296,7 +382,24 @@ const machine = setup({
             description: 'no valid review, attempts left', meta: { label: 'no review, again' },
             actions: assign({ failed: ({ context }) => context.failed + 1 }),
           },
+          {
+            guard: 'publishesOutcome',
+            target: 'publishingOutcome',
+            description: 'no valid review, attempt limit reached, and the policy names a host for how a run ended', meta: { label: 'no review, limit' },
+            actions: assign({ ending: { outcome: 'stopped', reason: 'The review gave no valid result within the attempts the policy allows.' } }),
+          },
           { target: 'stopped', description: 'no valid review, attempt limit reached', meta: { label: 'no review, limit' } },
+        ],
+      },
+    },
+    publishingCandidate: {
+      description: 'publishes the candidate to the host, once',
+      meta: { label: 'publishes the candidate' },
+      entry: { type: 'candidatePublication', params: ({ context }) => candidatePublication(context) },
+      on: {
+        'candidate.published': [
+          { guard: 'asksAboutReview', target: 'publishingQuestion', description: 'published, a judge is to be asked, and the policy names a host for the question', meta: { label: 'to publish' }, actions: 'keepShown' },
+          { target: 'deciding', description: 'published', actions: 'keepShown' },
         ],
       },
     },
@@ -318,8 +421,19 @@ const machine = setup({
             guard: 'approved',
             target: 'confirming',
             description: 'approve',
+            // The ending is used only once the approval was published.
             actions: assign(({ event }) =>
-              event.type === 'decision.answered' ? { approval: { by: `${event.by.name} (${event.by.kind})`, reason: event.reason } } : {},
+              event.type === 'decision.answered'
+                ? { approval: { by: `${event.by.name} (${event.by.kind})`, reason: event.reason }, ending: { outcome: 'approved' as const, reason: event.reason, by: { ...event.by } } }
+                : {},
+            ),
+          },
+          {
+            guard: 'publishesOutcome',
+            target: 'publishingOutcome',
+            description: 'reject, and the policy names a host for how a run ended', meta: { label: 'reject' },
+            actions: assign(({ event }) =>
+              event.type === 'decision.answered' ? { ending: { outcome: 'rejected' as const, reason: event.reason, by: { ...event.by }, rejected: 'review' as const } } : {},
             ),
           },
           { target: 'rejected', description: 'reject' },
@@ -358,7 +472,22 @@ const machine = setup({
         }),
       },
       on: {
-        'decision.published': { target: 'approved', description: 'published' },
+        'decision.published': [
+          { guard: 'publishesOutcome', target: 'publishingOutcome', description: 'published, and the policy names a host for how a run ended', meta: { label: 'published' } },
+          { target: 'approved', description: 'published' },
+        ],
+      },
+    },
+    publishingOutcome: {
+      description: 'publishes how the run ended to the host, once',
+      meta: { label: 'publishes how the run ended' },
+      entry: { type: 'outcomePublication', params: ({ context }) => outcomePublication(context) },
+      on: {
+        'outcome.published': [
+          { guard: 'endedApproved', target: 'approved', description: 'published, approved', meta: { label: 'approved' } },
+          { guard: 'endedRejected', target: 'rejected', description: 'published, rejected', meta: { label: 'rejected' } },
+          { target: 'stopped', description: 'published, stopped', meta: { label: 'stopped' } },
+        ],
       },
     },
     approved: { type: 'final' },

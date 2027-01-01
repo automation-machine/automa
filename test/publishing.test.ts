@@ -15,7 +15,8 @@ import { inbox as inboxFlow } from '../src/flows/inbox.ts';
 import { place as placeFlow } from '../src/flows/place.ts';
 import { prReview } from '../src/flows/pr-review.ts';
 import type { DecisionRequest } from '../src/kernel/decision.ts';
-import { openLog } from '../src/kernel/log.ts';
+import { checkRun } from '../src/kernel/integration.ts';
+import { openLog, readLog } from '../src/kernel/log.ts';
 import { answerDecision, pendingDecision, resumeRun, startRun } from '../src/kernel/run.ts';
 import { runSteps } from '../src/kernel/runner.ts';
 import type { Host, Publication } from '../src/runtime/host.ts';
@@ -28,7 +29,7 @@ import type { SimulatedHost } from '../src/runtime/simulated-host.ts';
 import { ada, changeScene, faulty, fine, goodWork, plan } from './helpers/change-scene.ts';
 import { newRepository } from './helpers/repository.ts';
 import type { Repository } from './helpers/repository.ts';
-import { eventsIn, feature, honest, person, scene, typesIn } from './helpers/scene.ts';
+import { broken, eventsIn, feature, honest, person, scene, typesIn } from './helpers/scene.ts';
 import type { WorkerTask } from '../src/kernel/runner.ts';
 
 const WITH_HOST = { format: 1, judges: ['person'], host: 'local' };
@@ -354,7 +355,7 @@ test('PUBLISH-007: without a host nothing is published, and a log of that form r
   assert.equal(existsSync(publicationsIn(directory)), false);
 });
 
-test('PUBLISH-008: the GitHub host refuses a question and an answer to a proposal, and asks nothing of GitHub', async () => {
+test('PUBLISH-008: the GitHub host refuses every kind but an approval, and asks nothing of GitHub', async () => {
   const state = join(mkdtempSync(join(tmpdir(), 'automa-gh-')), 'state.json');
   const untouched = JSON.stringify({ pulls: {}, comments: {}, calls: [] });
   writeFileSync(state, untouched);
@@ -365,6 +366,8 @@ test('PUBLISH-008: the GitHub host refuses a question and an answer to a proposa
   const publications: Publication[] = [
     { kind: 'question', run: 'a-run', request },
     { kind: 'answer', reference: 'TICKET-1', items: ['abcdef12:1.1'], choice: 'drop', reason: 'No.', by: { kind: 'person', name: 'Ada' } },
+    { kind: 'candidate', run: 'a-run', flow: 'change', title: 'T', summary: 'S', candidate: { name: 'work', commit: 'a' }, base: { name: 'main', commit: 'b' }, commits: [], files: [], removed: [] },
+    { kind: 'outcome', run: 'a-run', flow: 'pr-review', outcome: 'stopped', base: 'main', reason: 'No.', candidate: null, published: null },
   ];
 
   try {
@@ -669,7 +672,7 @@ const plainly = (text: string) =>
     .replaceAll(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, '<run>')
     .replaceAll(/\d{4}-\d{2}-\d{2}(T[\d:.]+Z)?/g, '<time>')
     .replaceAll(/\b[0-9a-f]{7,64}\b/g, '<id>')
-    .replaceAll(/^ *(?:host|questionHost): local\n/gm, '');
+    .replaceAll(/^ *(?:host|questionHost|candidateHost|outcomeHost): local\n/gm, '');
 
 /** Shows the question of a waiting run and answers it, both through the commands. */
 async function shownAndAnswered(directory: string, run: string, option: string) {
@@ -796,4 +799,502 @@ test('PUBLISH-011: a review publishes its question to the local host only and it
 
   assert.deepEqual(here.publications.map(({ publication }) => publication.kind), ['question']);
   assert.deepEqual(gitHubHost.publications.map(({ publication }) => publication.kind), ['approval']);
+});
+
+// --- The candidate and how a run ended ---
+
+const kinds = (host: SimulatedHost) => host.publications.map(({ publication }) => publication.kind);
+
+const eventOf = (file: string, type: string) => eventsIn(file).findLast((event) => event.type === type);
+
+/** What was published last of a kind, as a file would hold it. */
+const lastOf = (host: SimulatedHost, kind: Publication['kind']) => asRecorded(host.publications.findLast(({ publication }) => publication.kind === kind)?.publication);
+
+/** A change that publishes to a simulated host under the given settings. */
+function publishingChange(policy: Record<string, unknown>, host: SimulatedHost = simulatedHost(), options: { files?: Record<string, string> } = {}, used: Host = host) {
+  return { host, made: changeScene({ policy: { acceptance: ASK, ...policy }, hosts: () => ({ local: used }), ...options }) };
+}
+
+/** Takes a change to the control point of its result. */
+async function toResult(made: ReturnType<typeof changeScene>) {
+  await made.steps({ planner: [plan()] });
+  answerDecision(made.run, ada('approve'));
+  return made.steps({ implementer: [goodWork], reviewer: [fine] });
+}
+
+/** A review of a scene that publishes to a host of the test. */
+function publishingReview(policy: Record<string, unknown>, change = feature, used?: Host) {
+  const made = scene(change, policy);
+  const host = used ?? made.host;
+  const taken = () => resumeRun(prReview, openLog(made.file));
+  const steps = (reviewer: (task: WorkerTask) => unknown = honest) =>
+    runSteps(taken(), { workers: { reviewer }, performers: performers(made.repository.directory, { local: host }) });
+  return { ...made, taken, steps };
+}
+
+const refusal = { option: 'reject', by: { kind: 'person' as const, name: 'Ada' }, through: 'test', reason: 'Not this way.' };
+
+/** The host, failing the first time each candidate and each ending is published. */
+function failingOnce(host: SimulatedHost, when: 'before' | 'after'): Host {
+  const failed = new Set<string>();
+  return {
+    find: host.find,
+    publish(key, publication) {
+      if ((publication.kind === 'candidate' || publication.kind === 'outcome') && !failed.has(publication.kind)) {
+        failed.add(publication.kind);
+        if (when === 'before') host.failBeforePublishing();
+        else host.failAfterPublishing();
+      }
+      return host.publish(key, publication);
+    },
+  };
+}
+
+test('PUBLISH-003: an interrupted candidate or ending of a change or a review is published once for its key', async () => {
+  for (const when of ['before', 'after'] as const) {
+    const found = (file: string) => ['candidate.published', 'outcome.published'].map((type) => eventOf(file, type)?.found);
+
+    const host = simulatedHost();
+    const { made } = publishingChange({ candidateHost: 'local', outcomeHost: 'local', acceptance: AUTO }, host, {}, failingOnce(host, when));
+    await assert.rejects(toResult(made));
+    made.restart();
+    await assert.rejects(made.steps());
+    made.restart();
+    assert.equal(await made.steps(), 'done');
+    assert.deepEqual(kinds(host), ['candidate', 'outcome'], when);
+    assert.deepEqual(found(made.file), [when === 'after', when === 'after'], when);
+
+    const held = simulatedHost();
+    const review = publishingReview({ candidateHost: 'local', outcomeHost: 'local', approval: AUTO }, feature, failingOnce(held, when));
+    await assert.rejects(review.steps());
+    await assert.rejects(review.steps());
+    assert.equal(await review.steps(), 'done');
+    assert.deepEqual(kinds(held), ['candidate', 'approval', 'outcome'], when);
+    assert.deepEqual(found(review.file), [when === 'after', when === 'after'], when);
+  }
+});
+
+test('PUBLISH-004: the local host keeps a candidate and how a run ended each in a file of its own beside the questions', async () => {
+  const made = changing({ candidateHost: 'local', outcomeHost: 'local' });
+  const { directory } = made.repository;
+  await toResult(made);
+  answerDecision(made.run, ada('accept'));
+  assert.equal(await made.steps(), 'done');
+
+  const held = kept(directory);
+  assert.deepEqual(held.map(({ publication }) => publication.kind).sort(), ['candidate', 'outcome', 'question', 'question']);
+  assert.equal(new Set(held.map(({ key }) => key)).size, 4);
+  for (const [type, kind] of [['candidate.published', 'candidate'], ['outcome.published', 'outcome']] as const) {
+    const recorded = eventOf(made.file, type);
+    const file = String(recorded?.reference).replace(/^local:/, '');
+    assert.equal(file.startsWith(publicationsIn(directory)), true, file);
+    const stored = JSON.parse(readFileSync(file, 'utf8')) as Kept;
+    assert.deepEqual([stored.key, stored.publication.kind], [recorded?.key, kind]);
+  }
+  assert.doesNotMatch(made.repository.git('status', '--porcelain', '--untracked-files=all'), /^\?\?/m);
+});
+
+test('PUBLISH-005: nothing is decided, by a judge or the policy, while the candidate cannot be published', async () => {
+  for (const mode of [AUTO, ASK]) {
+    const made = changing({ candidateHost: 'local', acceptance: mode });
+    const { directory } = made.repository;
+    await made.steps({ planner: [plan()] });
+    answerDecision(made.run, ada('approve'));
+    const restore = unreachable(directory);
+    await assert.rejects(made.steps({ implementer: [goodWork], reviewer: [fine] }), /publications/);
+
+    const first = commandsIn(directory);
+    assert.equal(await resume(first.context, made.id), 1);
+    assert.match(first.text(), new RegExp(`fault in state "publishingCandidate": .*publications[^]*automa resume ${made.id}`));
+    await assert.rejects(reply(directory, made.id, 'accept'), /waits on no decision/);
+    assert.equal(typesIn(made.file).at(-1), 'plan-review.returned');
+
+    restore();
+    const second = commandsIn(directory);
+    assert.equal(await resume(second.context, made.id), 0);
+    assert.match(second.text(), mode === AUTO ? /The run ended as integrated\./ : /Decision needed/);
+    for (const type of ['work.returned', 'checks.finished', 'plan-review.returned']) {
+      assert.equal(typesIn(made.file).filter((each) => each === type).length, 1, type);
+    }
+  }
+
+  const review = reviewingWith({ candidateHost: 'local', approval: AUTO }, localHost);
+  const restore = unreachable(review.directory);
+  await assert.rejects(review.steps(), /publications/);
+  assert.equal(typesIn(review.file).at(-1), 'review.returned');
+  restore();
+  assert.equal(await review.steps(), 'done');
+  assert.equal(review.reviews(), 1);
+});
+
+test('PUBLISH-007: each setting publishes its own kind, whichever of the others the policy has', async () => {
+  const changes: [Record<string, unknown>, string[]][] = [
+    [{}, []],
+    [{ host: 'local' }, ['question', 'question']],
+    [{ candidateHost: 'local' }, ['candidate']],
+    [{ outcomeHost: 'local' }, ['outcome']],
+    [{ candidateHost: 'local', outcomeHost: 'local' }, ['candidate', 'outcome']],
+  ];
+  for (const [policy, expected] of changes) {
+    const { made, host } = publishingChange(policy);
+    await toResult(made);
+    answerDecision(made.run, ada('accept'));
+    assert.equal(await made.steps(), 'done');
+    assert.deepEqual(kinds(host), expected);
+    assert.equal(typesIn(made.file).filter((type) => type.endsWith('.published')).length, expected.length);
+    assert.equal(eventsIn(made.file)[0]?.version, '21');
+  }
+
+  const reviews: [Record<string, unknown>, string[]][] = [
+    [{}, ['approval']],
+    [{ questionHost: 'local' }, ['question', 'approval']],
+    [{ candidateHost: 'local' }, ['candidate', 'approval']],
+    [{ outcomeHost: 'local' }, ['approval', 'outcome']],
+  ];
+  for (const [policy, expected] of reviews) {
+    const review = publishingReview(policy);
+    assert.equal(await review.steps(), 'waiting');
+    answerDecision(review.taken(), person);
+    assert.equal(await review.steps(), 'done');
+    assert.deepEqual(kinds(review.host), expected);
+    assert.equal(eventsIn(review.file)[0]?.version, '12');
+  }
+});
+
+test('PUBLISH-009: the commands print the same and end the same under any combination of the settings', async () => {
+  const combinations = (names: string[]) =>
+    names.reduce<string[][]>((made, name) => [...made, ...made.map((each) => [...each, name])], [[]]).map((chosen) => Object.fromEntries(chosen.map((name) => [name, 'local'])));
+
+  const accepted = async (settings: Record<string, string>) => {
+    const made = changeScene({ policy: { acceptance: ASK, ...settings }, hosts: local });
+    await toResult(made);
+    return shownAndAnswered(made.repository.directory, made.id, 'accept');
+  };
+  const rejected = async (settings: Record<string, string>) => {
+    const made = changeScene({ policy: settings, hosts: local });
+    await made.steps({ planner: [plan()] });
+    return shownAndAnswered(made.repository.directory, made.id, 'reject');
+  };
+  const notTakenUp = async (settings: Record<string, string>) => {
+    const made = changeScene({ policy: settings, hosts: local });
+    made.startFor({ item: 'abcdef12:1.1' });
+    const { context, text } = commandsIn(made.repository.directory);
+    return { code: await resume(context, made.id), printed: plainly(text()) };
+  };
+  const [none, ...others] = combinations(['host', 'candidateHost', 'outcomeHost']);
+  for (const scenario of [accepted, rejected, notTakenUp]) {
+    const expected = await scenario(none ?? {});
+    for (const settings of others) assert.deepEqual(await scenario(settings), expected, Object.keys(settings).join());
+  }
+
+  const decided = (option: string) => async (settings: Record<string, string>) => {
+    const made = reviewingWith(settings, localHost);
+    await made.steps();
+    return shownAndAnswered(made.directory, made.run.id, option);
+  };
+  const failedCheck = async (settings: Record<string, string>) => {
+    const made = scene(broken, settings);
+    const { context, text } = commandsIn(made.repository.directory);
+    return { code: await resume(context, made.run.id), printed: plainly(text()) };
+  };
+  const [without, ...withSome] = combinations(['questionHost', 'candidateHost', 'outcomeHost']);
+  for (const scenario of [decided('approve'), decided('reject'), failedCheck]) {
+    const expected = await scenario(without ?? {});
+    for (const settings of withSome) assert.deepEqual(await scenario(settings), expected, Object.keys(settings).join());
+  }
+});
+
+test('PUBLISH-011: a host that cannot publish a candidate or an ending is not valid for it, and neither setting moves an approval', async () => {
+  for (const setting of ['candidateHost', 'outcomeHost']) {
+    for (const name of ['github', 'elsewhere']) {
+      const made = changeScene({ policy: { [setting]: name }, hosts: local });
+      await assert.rejects(made.steps(), new RegExp(setting), name);
+      assert.deepEqual(typesIn(made.file), ['run.started'], name);
+
+      const review = publishingReview({ [setting]: name });
+      await assert.rejects(review.steps(), new RegExp(setting), name);
+      assert.deepEqual(typesIn(review.file), ['run.started'], name);
+    }
+  }
+
+  const made = scene(feature, { host: 'github', questionHost: 'local', candidateHost: 'local', outcomeHost: 'local' });
+  const here = simulatedHost();
+  const gitHubHost = simulatedHost();
+  const steps = () => runSteps(made.run, { workers: { reviewer: honest }, performers: performers(made.repository.directory, { local: here, github: gitHubHost }) });
+  assert.equal(await steps(), 'waiting');
+  answerDecision(made.run, person);
+  assert.equal(await steps(), 'done');
+  assert.deepEqual(kinds(here), ['candidate', 'question', 'outcome']);
+  assert.deepEqual(kinds(gitHubHost), ['approval']);
+});
+
+test('PUBLISH-012: a candidate of a change is held by the host before its question, and a later one has a key of its own', async () => {
+  const { made, host } = publishingChange({ host: 'local', candidateHost: 'local' }, simulatedHost(), { files: { 'notes.txt': 'Old.\n' } });
+  await made.steps({ planner: [plan()] });
+  answerDecision(made.run, ada('approve'));
+  await made.steps({
+    implementer: [(put) => {
+      put('export.mjs', 'export const lines = [];\n');
+      put('test/empty-month.test.mjs', '// EXPORT-002\n');
+      return ['notes.txt'];
+    }],
+    reviewer: [fine],
+  });
+
+  assert.deepEqual(kinds(host), ['question', 'candidate', 'question']);
+  assert.deepEqual(typesIn(made.file).slice(-3), ['plan-review.returned', 'candidate.published', 'question.published']);
+  const verified = eventOf(made.file, 'work.verified');
+  assert.deepEqual(lastOf(host, 'candidate'), {
+    kind: 'candidate', run: made.id, flow: 'change', title: plan().title, summary: plan().summary,
+    candidate: { name: made.branch, commit: verified?.candidate }, base: { name: 'main', commit: made.base },
+    commits: verified?.commits, files: verified?.files, removed: ['notes.txt'],
+  });
+  const first = host.publications[1];
+  assert.deepEqual(eventOf(made.file, 'candidate.published'), { type: 'candidate.published', host: 'local', key: first?.key, reference: first?.reference, found: false });
+
+  answerDecision(made.run, ada('change', 'Say why.'));
+  await made.steps({ implementer: [(put) => put('export.mjs', 'export const lines = [];\n// Why.\n')], reviewer: [fine] });
+  const candidates = host.publications.filter(({ publication }) => publication.kind === 'candidate');
+  assert.equal(new Set(candidates.map(({ key }) => key)).size, 2);
+});
+
+test('PUBLISH-012: a candidate is published when the policy decides by itself, and when faults are not sent back', async () => {
+  const alone = publishingChange({ candidateHost: 'local', acceptance: AUTO });
+  assert.equal(await toResult(alone.made), 'done');
+  assert.deepEqual(kinds(alone.host), ['candidate']);
+  assert.deepEqual(typesIn(alone.made.file).slice(-4), ['plan-review.returned', 'candidate.published', 'decision.answered', 'change.integrated']);
+
+  const faulted = publishingChange({ candidateHost: 'local', reviewRounds: 1, acceptance: AUTO });
+  await faulted.made.steps({ planner: [plan()] });
+  answerDecision(faulted.made.run, ada('approve'));
+  assert.equal(await faulted.made.steps({ implementer: [goodWork], reviewer: [faulty] }), 'waiting');
+  assert.deepEqual(kinds(faulted.host), ['candidate']);
+});
+
+test('PUBLISH-012: a candidate of a review is published before its question, and again when it changed after its approval', async () => {
+  const review = publishingReview({ candidateHost: 'local', questionHost: 'local' });
+  assert.equal(await review.steps(), 'waiting');
+  assert.deepEqual(kinds(review.host), ['candidate', 'question']);
+  assert.deepEqual(lastOf(review.host, 'candidate'), {
+    kind: 'candidate', run: review.run.id, flow: 'pr-review', title: 'Review of change', summary: 'Looks fine.',
+    candidate: { name: 'change', commit: review.candidate }, base: { name: 'main', commit: review.base },
+    commits: [{ commit: review.candidate, title: 'Change' }], files: ['src/feature.txt'], removed: [],
+  });
+
+  review.repository.write('src/feature.txt', 'newer\n');
+  review.repository.commit('Change again');
+  answerDecision(review.taken(), person);
+  assert.equal(await review.steps(), 'waiting');
+  assert.deepEqual(kinds(review.host), ['candidate', 'question', 'candidate', 'question']);
+  assert.equal(new Set(review.host.publications.map(({ key }) => key)).size, 4);
+});
+
+test('PUBLISH-013: a candidate that goes back, or whose run ends before it is decided, is not published', async () => {
+  const back = publishingChange({ candidateHost: 'local', acceptance: AUTO });
+  await back.made.steps({ planner: [plan()] });
+  answerDecision(back.made.run, ada('approve'));
+  await back.made.steps({ implementer: [goodWork, (put) => put('export.mjs', 'export const lines = [];\n// No header.\n')], reviewer: [faulty, fine] });
+  assert.equal(typesIn(back.made.file).filter((type) => type === 'work.verified').length, 2);
+  assert.equal(typesIn(back.made.file).filter((type) => type === 'candidate.published').length, 1);
+  assert.deepEqual(back.host.publications.map(({ publication }) => publication.kind === 'candidate' && publication.candidate.commit), [eventOf(back.made.file, 'work.verified')?.candidate]);
+
+  const failing = publishingChange({ candidateHost: 'local', checkRounds: 1 });
+  await failing.made.steps({ planner: [plan()] });
+  answerDecision(failing.made.run, ada('approve'));
+  await failing.made.steps({ implementer: [(put) => {
+    put('test/empty-month.test.mjs', '// EXPORT-002\n');
+    put('value.txt', 'broken\n');
+  }] });
+  assert.equal(failing.made.run.snapshot().value, 'stopped');
+  assert.deepEqual(failing.host.publications, []);
+  assert.ok(!typesIn(failing.made.file).includes('candidate.published'));
+
+  const review = publishingReview({ candidateHost: 'local' }, broken);
+  assert.equal(await review.steps(), 'done');
+  assert.deepEqual(review.host.publications, []);
+  assert.ok(!typesIn(review.file).includes('candidate.published'));
+});
+
+test('PUBLISH-013: a candidate whose reviews are carried over after the base moved is not published', async () => {
+  const { made, host } = publishingChange({ candidateHost: 'local' });
+  await toResult(made);
+  made.repository.write('unrelated.txt', 'Elsewhere.\n');
+  made.repository.commit('Another change');
+  answerDecision(made.run, ada('accept'));
+
+  assert.equal(await made.steps(), 'done');
+
+  assert.ok(typesIn(made.file).includes('acceptance.carried'));
+  assert.deepEqual(kinds(host), ['candidate']);
+});
+
+test('PUBLISH-014: how a change ended is published as its last step, for every way it can end', async () => {
+  const settings = { outcomeHost: 'local' };
+  const common = (run: string) => ({ kind: 'outcome', run, flow: 'change', base: 'main' });
+  const byJudge = (file: string) => asRecorded(eventOf(file, 'decision.answered')?.by);
+  const candidateIn = (file: string) => {
+    const verified = eventOf(file, 'work.verified');
+    return { commit: verified?.candidate, base: verified?.base };
+  };
+
+  const integrated = publishingChange({ ...settings, candidateHost: 'local' });
+  await toResult(integrated.made);
+  answerDecision(integrated.made.run, ada('accept', 'Ship it.'));
+  assert.equal(await integrated.made.steps(), 'done');
+  const shown = integrated.host.publications[0];
+  assert.deepEqual(typesIn(integrated.made.file).slice(-2), ['change.integrated', 'outcome.published']);
+  assert.deepEqual(lastOf(integrated.host, 'outcome'), {
+    ...common(integrated.made.id), outcome: 'integrated', reason: 'Ship it.', by: byJudge(integrated.made.file),
+    integrated: eventOf(integrated.made.file, 'change.integrated')?.commit, candidate: candidateIn(integrated.made.file),
+    published: { commit: eventOf(integrated.made.file, 'work.verified')?.candidate, key: shown?.key, reference: shown?.reference },
+  });
+  const ending = integrated.host.publications.at(-1);
+  assert.deepEqual(eventOf(integrated.made.file, 'outcome.published'), { type: 'outcome.published', host: 'local', key: ending?.key, reference: ending?.reference, found: false });
+  assert.equal(integrated.made.run.snapshot().value, 'integrated');
+
+  const planned = publishingChange(settings);
+  await planned.made.steps({ planner: [plan()] });
+  answerDecision(planned.made.run, ada('reject', 'Not wanted.'));
+  assert.equal(await planned.made.steps(), 'done');
+  assert.equal(planned.made.run.snapshot().value, 'rejected');
+  assert.deepEqual(lastOf(planned.host, 'outcome'), {
+    ...common(planned.made.id), outcome: 'rejected', reason: 'Not wanted.', by: byJudge(planned.made.file), rejected: 'plan', candidate: null, published: null,
+  });
+
+  const result = publishingChange(settings);
+  await toResult(result.made);
+  answerDecision(result.made.run, ada('reject', 'Wrong file.'));
+  assert.equal(await result.made.steps(), 'done');
+  assert.equal(result.made.run.snapshot().value, 'rejected');
+  assert.equal(result.made.has(result.made.branch), false);
+  assert.deepEqual(lastOf(result.host, 'outcome'), {
+    ...common(result.made.id), outcome: 'rejected', reason: 'Wrong file.', by: byJudge(result.made.file), rejected: 'result',
+    candidate: candidateIn(result.made.file), published: null,
+  });
+
+  const stopped = publishingChange({ ...settings, checkRounds: 1 });
+  await stopped.made.steps({ planner: [plan()] });
+  answerDecision(stopped.made.run, ada('approve'));
+  await stopped.made.steps({ implementer: [(put) => {
+    put('test/empty-month.test.mjs', '// EXPORT-002\n');
+    put('value.txt', 'broken\n');
+  }] });
+  assert.equal(stopped.made.run.snapshot().value, 'stopped');
+  assert.deepEqual(lastOf(stopped.host, 'outcome'), {
+    ...common(stopped.made.id), outcome: 'stopped', reason: eventOf(stopped.made.file, 'work.discarded')?.reason,
+    candidate: candidateIn(stopped.made.file), published: null,
+  });
+
+  const unknown = publishingChange(settings);
+  unknown.made.startFor({ item: 'abcdef12:1.1' });
+  assert.equal(await unknown.made.steps(), 'done');
+  assert.equal(unknown.made.run.snapshot().value, 'stopped');
+  assert.deepEqual(lastOf(unknown.host, 'outcome'), {
+    ...common(unknown.made.id), outcome: 'stopped', reason: eventOf(unknown.made.file, 'items.unavailable')?.reason, candidate: null, published: null,
+  });
+});
+
+test('PUBLISH-014: how a review ended is published as its last step, for every way it can end', async () => {
+  const settings = { outcomeHost: 'local' };
+  const ended = (review: ReturnType<typeof publishingReview>, state: string) => {
+    assert.equal(review.taken().snapshot().value, state);
+    assert.equal(typesIn(review.file).at(-1), 'outcome.published');
+    assert.equal(kinds(review.host).filter((kind) => kind === 'outcome').length, 1);
+    return lastOf(review.host, 'outcome');
+  };
+  const expected = (review: ReturnType<typeof publishingReview>) => ({
+    kind: 'outcome', run: review.run.id, flow: 'pr-review', base: 'main', candidate: { commit: review.candidate, base: review.base }, published: null,
+  });
+  const byJudge = (file: string) => asRecorded(eventOf(file, 'decision.answered')?.by);
+
+  const approved = publishingReview({ ...settings, candidateHost: 'local' });
+  await approved.steps();
+  answerDecision(approved.taken(), person);
+  await approved.steps();
+  const shown = approved.host.publications[0];
+  assert.deepEqual(ended(approved, 'approved'), {
+    ...expected(approved), outcome: 'approved', reason: person.reason, by: byJudge(approved.file),
+    published: { commit: approved.candidate, key: shown?.key, reference: shown?.reference },
+  });
+
+  const refused = publishingReview(settings);
+  await refused.steps();
+  answerDecision(refused.taken(), refusal);
+  await refused.steps();
+  assert.deepEqual(ended(refused, 'rejected'), { ...expected(refused), outcome: 'rejected', reason: refusal.reason, by: byJudge(refused.file), rejected: 'review' });
+
+  const failed = publishingReview(settings, broken);
+  await failed.steps();
+  assert.deepEqual(ended(failed, 'rejected'), { ...expected(failed), outcome: 'rejected', reason: 'The required check "value" failed.', check: 'value' });
+
+  const stopped = publishingReview(settings);
+  await stopped.steps(() => ({}));
+  assert.deepEqual(ended(stopped, 'stopped'), { ...expected(stopped), outcome: 'stopped', reason: 'The review gave no valid result within the attempts the policy allows.' });
+});
+
+test('PUBLISH-015: an integrated change stays integrated and is counted while its ending cannot be published', async () => {
+  const made = changeScene({ policy: { acceptance: ASK, outcomeHost: 'local' }, hosts: local, files: { '.automa/policies/inbox.json': JSON.stringify(WITHOUT_HOST) } });
+  const { directory } = made.repository;
+  const item = await put(directory, { text: 'Export an empty month.' });
+  const { context, text } = commandsIn(directory);
+  await start(context, 'inbox', { item, base: 'main' });
+  await reply(directory, /Started run ([0-9a-f-]{36})/.exec(text())?.[1] ?? '', 'take-up');
+  made.startFor({ item });
+  await toResult(made);
+  const restore = unreachable(directory);
+
+  const answered = await reply(directory, made.id, 'accept');
+
+  assert.equal(answered.code, 1);
+  assert.match(answered.printed, new RegExp(`fault in state "publishingOutcome": [^]*automa resume ${made.id}`));
+  const integrated = made.repository.git('rev-parse', 'main');
+  assert.equal(integrated, eventOf(made.file, 'change.integrated')?.commit);
+  const counted = () => inboxIn(directory).decided.flatMap(({ changes }) => changes.map(({ state, standing }) => [state, standing]));
+  assert.deepEqual(counted(), [['integrated', 'integrated']]);
+  assert.match(checkRun(changeFlow, readLog(made.file).entries, {}).problems.join(), /has not ended/);
+
+  restore();
+  assert.equal(await resume(context, made.id), 0);
+  assert.match(text(), /The run ended as integrated\./);
+  assert.deepEqual(counted(), [['integrated', 'integrated']]);
+  assert.equal(made.repository.git('rev-parse', 'main'), integrated);
+  assert.deepEqual(kept(directory).map(({ publication }) => publication.kind), ['outcome']);
+  for (const [type, count] of [['change.integrated', 1], ['decision.answered', 2], ['work.returned', 1], ['checks.finished', 1]] as const) {
+    assert.equal(typesIn(made.file).filter((each) => each === type).length, count, type);
+  }
+});
+
+test('PUBLISH-015: a rejected or stopped change and a review keep how they were settled until the ending is published', async () => {
+  const rejected = changing({ outcomeHost: 'local' });
+  await toResult(rejected);
+  const restore = unreachable(rejected.repository.directory);
+  assert.equal((await reply(rejected.repository.directory, rejected.id, 'reject')).code, 1);
+  restore();
+  const { context, text } = commandsIn(rejected.repository.directory);
+  assert.equal(await resume(context, rejected.id), 1);
+  assert.match(text(), /The run ended as rejected\./);
+
+  const stopped = publishingChange({ outcomeHost: 'local' });
+  stopped.made.startFor({ item: 'abcdef12:1.1' });
+  stopped.host.failBeforePublishing();
+  await assert.rejects(stopped.made.steps());
+  stopped.made.restart();
+  assert.equal(await stopped.made.steps(), 'done');
+  assert.equal(stopped.made.run.snapshot().value, 'stopped');
+
+  for (const [change, answer, state] of [[feature, person, 'approved'], [feature, refusal, 'rejected'], [broken, null, 'rejected'], [feature, 'invalid', 'stopped']] as const) {
+    const host = simulatedHost();
+    const review = publishingReview({ outcomeHost: 'local' }, change, failingAt(host, 'outcome', 1, 'before'));
+    const reviewer = answer === 'invalid' ? () => ({}) : honest;
+    if (typeof answer === 'object' && answer !== null) {
+      await review.steps(reviewer);
+      answerDecision(review.taken(), answer);
+    }
+    await assert.rejects(review.steps(reviewer), state);
+    assert.match(checkRun(prReview, readLog(review.file).entries, {}).problems.join(), /has not ended/, state);
+    const before = typesIn(review.file);
+    assert.equal(await review.steps(), 'done', state);
+    assert.equal(review.taken().snapshot().value, state);
+    assert.deepEqual(typesIn(review.file), [...before, 'outcome.published'], state);
+  }
 });

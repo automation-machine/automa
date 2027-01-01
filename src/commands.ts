@@ -383,7 +383,8 @@ async function advance(context: Context, run: Run): Promise<number> {
   const state = String(run.snapshot().value);
   context.print(`The run ended as ${state}.`);
   // What was published is passed over: the closing lines are those of the event that led there.
-  const last = readLog(join(repository, RUNS_DIRECTORY, `${run.id}.jsonl`)).entries.findLast((entry) => entry.event.type !== 'answers.published')?.event;
+  const publications = ['answers.published', 'candidate.published', 'outcome.published'];
+  const last = readLog(join(repository, RUNS_DIRECTORY, `${run.id}.jsonl`)).entries.findLast((entry) => !publications.includes(entry.event.type))?.event;
   // A run that could not do what it was started for says why in its last event.
   if (last?.type === 'task.failed' && Array.isArray(last.issues)) {
     // The reason of a failed task is a code. What went wrong is in its issues.

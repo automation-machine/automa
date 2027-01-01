@@ -50,6 +50,8 @@ A flow starts nothing itself. A statechart that uses XState's own actors, delays
 | `publish` | The runtime | Publishes an approval to the host the policy names, once |
 | `question` | The runtime | Publishes the question a run is about to ask a judge to the host the policy names for it, once ([publishing to a host](specs/publishing.md)) |
 | `answers` | The runtime | Publishes the answer to a proposal for each place the items of the inbox came from, to the host the policy names, once |
+| `candidatePublication` | The runtime | Publishes the candidate that goes on to be decided to the host the policy names for it, once |
+| `outcomePublication` | The runtime | Publishes how the run ended to the host the policy names for it, once |
 | `intake` | The runtime | Records an item that a person or a program puts into [the inbox](commands.md#the-inbox), after checking its kind, its text and the items it says it repeats, with the reference to where it came from when one is given, which is not looked up |
 | `policy` | The runtime | Records the policy of a flow that has a base and no candidate, as the base holds it |
 | `item` | The runtime | Reads an item of the inbox and those that say the same from the logs of the repository, for a judge to decide |
@@ -172,6 +174,8 @@ The request is not stored on its own. It is what the current state asks for, so 
 
 **A question is published when a judge is going to be asked,** under a policy that names a host for it: before the run waits, and not when the policy answers by itself. The runner and the flows use one rule for this. Each time a judge is to be asked, such as about a new plan or a new result, is a step of its own with a key of its own.
 
+**A candidate and how a run ended are published** by the change and PR review flows, under a policy that names a host for each. The candidate is published when it goes on to be decided, before the question, also when the policy answers by itself. The ending is the last step before the final state, after the work was integrated or its branch removed.
+
 **An approval is confirmed before it counts.** After an approval, the flow records the candidate again. If the content of the candidate or the policy is no longer what the judge approved, the approval does not apply: the run goes back to the checks and the review with the new candidate, and the log keeps the earlier answer with the request it was given for.
 
 ## A run
@@ -186,7 +190,7 @@ A run can stop at any moment. It is taken up by replaying its log, and the runti
 - **A worker that writes goes on from its unfinished work.** It is given the task again, with the files the interrupted attempt left, in a new directory ([unfinished work](change-flow.md#unfinished-work)).
 - **A control point still waits.** The decision request is rebuilt from the log and is the same as before.
 - **An action at the host is not repeated.** Every step of every run has a key, made from the identifier of the run and the place of the step in its log. A step that publishes several answers makes a key for each from the key of the step. Before the runtime publishes, it asks the host for that key. If the host already holds the publication, from an attempt that stopped before it was recorded, the runtime records it as found and publishes nothing ([DR-0016: An action outside the repository has a key the host is asked for](decisions/DR-0016-an-action-outside-the-repository-has-a-key-the-host-is-asked-for.md)).
-- **A failure of the host is a fault.** The run stops with the error and stays in its state, and it publishes when it is taken up. While a question is not published no judge is asked. An answer that could not be published is recorded already, so the decision counts.
+- **A failure of the host is a fault.** The run stops with the error and stays in its state, and it publishes when it is taken up. While a question is not published no judge is asked, and while a candidate is not published nothing is decided. An answer that could not be published is recorded already, so the decision counts. A run whose ending could not be published has not ended, although work it integrated stays integrated.
 
 A log has one writer. A writer appends only when the file is as it left it, so a second process that writes to the same run is stopped with an error and records nothing.
 
@@ -249,7 +253,7 @@ A simulated worker returns what a script says, turn by turn. The tests use it to
 | `src/runtime/order.ts` | Ordering names and times the same way on every computer |
 | `src/runtime/checks.ts` | Running the checks |
 | `src/runtime/environment.ts` | The environment a command on a candidate is given |
-| `src/runtime/host.ts` | Publishing to the host, once for a key: an approval, the question of a run and the answer to a proposal |
+| `src/runtime/host.ts` | Publishing to the host, once for a key: an approval, the question of a run, the answer to a proposal, a candidate and how a run ended |
 | `src/runtime/workspace.ts` | A worker that reads a candidate through an agent harness |
 | `src/runtime/suggestions.ts` | The suggestions a worker gives with a result, and finding them in a log |
 | `src/runtime/inbox.ts` | The items of the inbox and what was decided about them, computed from the logs, recording one that is put in, reading one for a judge, and reading the items a change is started for |

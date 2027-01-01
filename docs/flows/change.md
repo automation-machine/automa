@@ -18,17 +18,18 @@ flowchart TB
   rejected(["rejected"])
   stopped(["stopped"])
   part1 -- "1: workers found" --> part2
-  part2 -- "2: approve" --> part3
-  part2 -- "3: no plan, limit<br>not in order, limit<br>reject" --> part5
-  part3 -- "4: every check passed<br>no test survived<br>survived, limit" --> part4
-  part3 -- "5: no result, limit<br>specs do not hold<br>no test, limit<br>passed, carried over<br>failed, limit" --> part5
-  part4 -- "6: no review, limit<br>accept<br>reject" --> part5
-  part4 -- "7: new faults, again<br>change" --> part3
-  part5 -- "8: base moved" --> part3
-  part1 -- "9: not taken up" --> stopped
-  part5 -- "10: integrated" --> integrated
-  part5 -- "11: a judge rejected it" --> rejected
-  part5 -- "12: could not go on" --> stopped
+  part1 -- "2: not taken up" --> part5
+  part2 -- "3: approve" --> part3
+  part2 -- "4: no plan, limit<br>not in order, limit<br>reject" --> part5
+  part3 -- "5: every check passed<br>no test survived<br>survived, limit" --> part4
+  part3 -- "6: no result, limit<br>specs do not hold<br>no test, limit<br>passed, carried over<br>failed, limit" --> part5
+  part4 -- "7: no review, limit<br>accept<br>reject" --> part5
+  part4 -- "8: new faults, again<br>change" --> part3
+  part5 -- "9: base moved" --> part3
+  part1 -- "10: not taken up" --> stopped
+  part5 -- "11: integrated" --> integrated
+  part5 -- "12: a judge rejected it<br>rejected" --> rejected
+  part5 -- "13: could not go on<br>stopped" --> stopped
   classDef elsewhere fill:#e5e7eb,color:#000
   class part1,part2,part3,part4,part5 elsewhere
 ```
@@ -44,17 +45,18 @@ flowchart TB
 | | From | When | To |
 |---|---|---|---|
 | 1 | Start | every role has a worker | Plan |
-| 2 | Plan | approve | Build |
-| 3 | Plan | no valid plan, attempt limit reached<br>not in order, attempt limit reached<br>reject | Integrate |
-| 4 | Build | every check passed<br>no test survived<br>a test survived a fault in the code it is about, limit of failed rounds reached | Review |
-| 5 | Build | no valid result, limit of failed rounds reached<br>the specs do not hold<br>a criterion without a test, limit of failed rounds reached<br>every check passed, and the reviews are carried over<br>a check failed, limit of failed rounds reached | Integrate |
-| 6 | Review | no valid review, limit of failed rounds reached<br>accept<br>reject | Integrate |
-| 7 | Review | the plan review, the last: new faults, rounds with faults left<br>the code review, the last: new faults, rounds with faults left<br>change | Build |
-| 8 | Integrate | the base moved: the change is brought up to date, and is verified and checked again | Build |
-| 9 | Start | not found, or not taken up | stopped |
-| 10 | Integrate | integrated | integrated |
-| 11 | Integrate | a judge rejected it | rejected |
-| 12 | Integrate | the run could not go on | stopped |
+| 2 | Start | not found, or not taken up, and the policy names a host for how a run ended | Integrate |
+| 3 | Plan | approve | Build |
+| 4 | Plan | no valid plan, attempt limit reached<br>not in order, attempt limit reached<br>reject | Integrate |
+| 5 | Build | every check passed<br>no test survived<br>a test survived a fault in the code it is about, limit of failed rounds reached | Review |
+| 6 | Build | no valid result, limit of failed rounds reached<br>the specs do not hold<br>a criterion without a test, limit of failed rounds reached<br>every check passed, and the reviews are carried over<br>a check failed, limit of failed rounds reached | Integrate |
+| 7 | Review | no valid review, limit of failed rounds reached<br>accept<br>reject | Integrate |
+| 8 | Review | the plan review, the last: new faults, rounds with faults left<br>the code review, the last: new faults, rounds with faults left<br>change | Build |
+| 9 | Integrate | the base moved: the change is brought up to date, and is verified and checked again | Build |
+| 10 | Start | not found, or not taken up | stopped |
+| 11 | Integrate | integrated<br>published, integrated | integrated |
+| 12 | Integrate | a judge rejected it<br>published, rejected | rejected |
+| 13 | Integrate | the run could not go on<br>published, stopped | stopped |
 
 ## Start
 
@@ -65,19 +67,21 @@ flowchart TB
   recording["recording<br>Runtime: records the base and the project"]
   taking["taking<br>Runtime: reads the item the change is for"]
   staffing["staffing<br>Runtime: checks that every role has a worker"]
+  publishingOutcome[["Integrate: publishingOutcome"]]
   stopped(["stopped"])
   planning[["Plan: planning"]]
   recording -- "1: for an item" --> taking
   recording -- "2: recorded" --> staffing
   taking -- "3: taken up" --> staffing
-  taking -- "4: not taken up" --> stopped
-  staffing -- "5: workers found" --> planning
+  taking -- "4: not taken up" --> publishingOutcome
+  taking -- "5: not taken up" --> stopped
+  staffing -- "6: workers found" --> planning
   classDef runtime fill:#bfdbfe,color:#000
   classDef worker fill:#fde68a,color:#000
   classDef judge fill:#fecaca,color:#000
   class recording,taking,staffing runtime
   classDef elsewhere fill:#e5e7eb,color:#000
-  class planning elsewhere
+  class publishingOutcome,planning elsewhere
 ```
 
 | Step | Who | What it does |
@@ -91,8 +95,9 @@ flowchart TB
 | 1 | recording | recorded, and the change is for an item | taking |
 | 2 | recording | recorded | staffing |
 | 3 | taking | taken up | staffing |
-| 4 | taking | not found, or not taken up | stopped |
-| 5 | staffing | every role has a worker | Plan: planning |
+| 4 | taking | not found, or not taken up, and the policy names a host for how a run ended | Integrate: publishingOutcome |
+| 5 | taking | not found, or not taken up | stopped |
+| 6 | staffing | every role has a worker | Plan: planning |
 
 ## Plan
 
@@ -217,24 +222,28 @@ Workers review the result, and a judge accepts it.
 ```mermaid
 flowchart TB
   reviewing["reviewing<br>Worker: makes the reviews the policy names"]
+  publishingCandidate["publishingCandidate<br>Runtime: publishes the candidate"]
   publishingAcceptance["publishingAcceptance<br>Runtime: publishes the question"]
   accepting{{"accepting<br>Judge: accepts the result"}}
   implementing[["Build: implementing"]]
   discarding[["Integrate: discarding"]]
   integrating[["Integrate: integrating"]]
   reviewing -- "1: next review<br>no review, again" --> reviewing
-  reviewing -- "2: to publish" --> publishingAcceptance
-  reviewing -- "3: no faults<br>repeated faults<br>new faults, limit" --> accepting
-  reviewing -- "4: new faults, again" --> implementing
-  reviewing -- "5: no review, limit" --> discarding
-  publishingAcceptance -- "6: published" --> accepting
-  accepting -- "7: accept" --> integrating
-  accepting -- "8: change" --> implementing
-  accepting -- "9: reject" --> discarding
+  reviewing -- "2: show candidate" --> publishingCandidate
+  reviewing -- "3: to publish" --> publishingAcceptance
+  reviewing -- "4: no faults<br>repeated faults<br>new faults, limit" --> accepting
+  reviewing -- "5: new faults, again" --> implementing
+  reviewing -- "6: no review, limit" --> discarding
+  publishingCandidate -- "7: to publish" --> publishingAcceptance
+  publishingCandidate -- "8: published" --> accepting
+  publishingAcceptance -- "9: published" --> accepting
+  accepting -- "10: accept" --> integrating
+  accepting -- "11: change" --> implementing
+  accepting -- "12: reject" --> discarding
   classDef runtime fill:#bfdbfe,color:#000
   classDef worker fill:#fde68a,color:#000
   classDef judge fill:#fecaca,color:#000
-  class publishingAcceptance runtime
+  class publishingCandidate,publishingAcceptance runtime
   class reviewing worker
   class accepting judge
   classDef elsewhere fill:#e5e7eb,color:#000
@@ -244,20 +253,24 @@ flowchart TB
 | Step | Who | What it does |
 |---|---|---|
 | reviewing | Worker | makes the reviews the policy names of the result or of its correction, one after the other, read-only |
+| publishingCandidate | Runtime | publishes the candidate to the host, once |
 | publishingAcceptance | Runtime | publishes the question about the result to the host, once |
 | accepting | Judge | accepts the result, asks for a change, or rejects it |
 
 | | From | When | To |
 |---|---|---|---|
 | 1 | reviewing | the plan review: another review follows<br>the code review: another review follows<br>no valid review, failed rounds left: it is asked for again | reviewing |
-| 2 | reviewing | the plan review, the last: a judge is to be asked, and the policy names a host<br>the code review, the last: a judge is to be asked, and the policy names a host | publishingAcceptance |
-| 3 | reviewing | the plan review, the last: no faults<br>the plan review, the last: only repeated faults<br>the plan review, the last: new faults, limit of rounds with faults reached<br>the code review, the last: no faults<br>the code review, the last: only repeated faults<br>the code review, the last: new faults, limit of rounds with faults reached | accepting |
-| 4 | reviewing | the plan review, the last: new faults, rounds with faults left<br>the code review, the last: new faults, rounds with faults left | Build: implementing |
-| 5 | reviewing | no valid review, limit of failed rounds reached | Integrate: discarding |
-| 6 | publishingAcceptance | published | accepting |
-| 7 | accepting | accept | Integrate: integrating |
-| 8 | accepting | change | Build: implementing |
-| 9 | accepting | reject | Integrate: discarding |
+| 2 | reviewing | the plan review, the last: the result is to be decided, and the policy names a host for candidates<br>the code review, the last: the result is to be decided, and the policy names a host for candidates | publishingCandidate |
+| 3 | reviewing | the plan review, the last: a judge is to be asked, and the policy names a host<br>the code review, the last: a judge is to be asked, and the policy names a host | publishingAcceptance |
+| 4 | reviewing | the plan review, the last: no faults<br>the plan review, the last: only repeated faults<br>the plan review, the last: new faults, limit of rounds with faults reached<br>the code review, the last: no faults<br>the code review, the last: only repeated faults<br>the code review, the last: new faults, limit of rounds with faults reached | accepting |
+| 5 | reviewing | the plan review, the last: new faults, rounds with faults left<br>the code review, the last: new faults, rounds with faults left | Build: implementing |
+| 6 | reviewing | no valid review, limit of failed rounds reached | Integrate: discarding |
+| 7 | publishingCandidate | published, a judge is to be asked, and the policy names a host | publishingAcceptance |
+| 8 | publishingCandidate | published | accepting |
+| 9 | publishingAcceptance | published | accepting |
+| 10 | accepting | accept | Integrate: integrating |
+| 11 | accepting | change | Build: implementing |
+| 12 | accepting | reject | Integrate: discarding |
 
 ## Integrate
 
@@ -268,20 +281,26 @@ flowchart TB
   carrying["carrying<br>Runtime: carries the reviews over"]
   integrating["integrating<br>Runtime: integrates the accepted candidate"]
   discarding["discarding<br>Runtime: removes the branch of the change"]
+  publishingOutcome["publishingOutcome<br>Runtime: publishes how the run ended"]
   integrated(["integrated"])
   verifying[["Build: verifying"]]
   rejected(["rejected"])
   stopped(["stopped"])
   carrying -- "1: carried over" --> integrating
-  integrating -- "2: integrated" --> integrated
-  integrating -- "3: policy changed<br>cannot be joined" --> discarding
-  integrating -- "4: base moved" --> verifying
-  discarding -- "5: a judge rejected it" --> rejected
-  discarding -- "6: could not go on" --> stopped
+  integrating -- "2: to publish" --> publishingOutcome
+  integrating -- "3: integrated" --> integrated
+  integrating -- "4: policy changed<br>cannot be joined" --> discarding
+  integrating -- "5: base moved" --> verifying
+  discarding -- "6: to publish" --> publishingOutcome
+  discarding -- "7: a judge rejected it" --> rejected
+  discarding -- "8: could not go on" --> stopped
+  publishingOutcome -- "9: integrated" --> integrated
+  publishingOutcome -- "10: rejected" --> rejected
+  publishingOutcome -- "11: stopped" --> stopped
   classDef runtime fill:#bfdbfe,color:#000
   classDef worker fill:#fde68a,color:#000
   classDef judge fill:#fecaca,color:#000
-  class carrying,integrating,discarding runtime
+  class carrying,integrating,discarding,publishingOutcome runtime
   classDef elsewhere fill:#e5e7eb,color:#000
   class verifying elsewhere
 ```
@@ -291,16 +310,22 @@ flowchart TB
 | carrying | Runtime | carries the earlier reviews and acceptance over to the updated candidate, and records why |
 | integrating | Runtime | integrates the candidate that was accepted into the base, and removes the branch of the change |
 | discarding | Runtime | removes the branch of the change |
+| publishingOutcome | Runtime | publishes how the run ended to the host, once |
 
 | | From | When | To |
 |---|---|---|---|
 | 1 | carrying | carried over | integrating |
-| 2 | integrating | integrated | integrated |
-| 3 | integrating | the base moved, and its policy changed<br>the base moved, and the two cannot be brought together | discarding |
-| 4 | integrating | the base moved: the change is brought up to date, and is verified and checked again | Build: verifying |
-| 5 | discarding | a judge rejected it | rejected |
-| 6 | discarding | the run could not go on | stopped |
+| 2 | integrating | integrated, and the policy names a host for how a run ended | publishingOutcome |
+| 3 | integrating | integrated | integrated |
+| 4 | integrating | the base moved, and its policy changed<br>the base moved, and the two cannot be brought together | discarding |
+| 5 | integrating | the base moved: the change is brought up to date, and is verified and checked again | Build: verifying |
+| 6 | discarding | the branch is removed, and the policy names a host for how a run ended | publishingOutcome |
+| 7 | discarding | a judge rejected it | rejected |
+| 8 | discarding | the run could not go on | stopped |
+| 9 | publishingOutcome | published, integrated | integrated |
+| 10 | publishingOutcome | published, rejected | rejected |
+| 11 | publishingOutcome | published, stopped | stopped |
 
 [The change flow](../change-flow.md) gives the design and the reasons, and [the spec](../specs/change-flow.md) states the behavior. A project sets the policy of this flow in `.automa/policies/change.json`. The run reads it from the base. [change-policy.schema.json](../formats/change-policy.schema.json) describes the file.
 
-A policy that names a host has the question about a plan and about a result published before a judge is asked. [Publishing to a host](../specs/publishing.md) states the behavior.
+A policy that names a host under `host` has the question about a plan and about a result published before a judge is asked, one under `candidateHost` the candidate before it is decided, and one under `outcomeHost` how the run ended as the last step. [Publishing to a host](../specs/publishing.md) states the behavior.
