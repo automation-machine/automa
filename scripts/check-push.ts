@@ -1,6 +1,6 @@
 // The integration check of a push, for Automa's own CI. It is run from a checkout of the commit the push started
-// from. The push is split into its changes, one for each log that stands for pushed content, and `automa check` is run
-// once for each, with the Automa of the base that the change had. The pushed commits are only read as Git objects,
+// from. The push is split into its changes, one for each version of a log that stands for pushed content, and
+// `automa check` is run once for each, with the Automa of the base that the change had. The pushed commits are only read as Git objects,
 // except for an Automa that a run accepted. docs/integration-check.md says what fails and what does not.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -11,6 +11,7 @@ import { parseArgs } from 'node:util';
 import { flows } from '../src/flows/index.ts';
 import { parseLog } from '../src/kernel/log.ts';
 import type { LogEntry } from '../src/kernel/log.ts';
+import { printable } from '../src/render.ts';
 import { COMMIT_HASH, git, resolveCommit } from '../src/runtime/git.ts';
 import { contentOf, RUNS_DIRECTORY } from '../src/runtime/runs.ts';
 
@@ -141,15 +142,17 @@ export function checkPush(options: PushOptions): PushReport {
   const changes: Change[] = [];
   for (const [path, versions] of logs) {
     const beside = versions.filter(({ commit, claim }) => content(commit) === claim.content);
-    const last = beside.at(-1);
-    if (last === undefined) {
+    if (beside.length === 0) {
       const reason = `no pushed commit holds ${path} beside the content its run recorded; a log has to be committed before the next change`;
       say(`Not checked: ${reason}`);
       explain(versions.at(-1)!.claim, reason);
       continue;
     }
-    const first = beside.find(({ blob }) => blob === last.blob)!;
-    changes.push({ ...first, path, checkedBase: position.has(first.claim.base) ? first.claim.base : before });
+    // A later version of a log does not take the place of an earlier one: each is checked, in the first commit that
+    // holds it so.
+    const first = new Map<string, Held>();
+    for (const held of beside) if (!first.has(held.blob)) first.set(held.blob, held);
+    for (const held of first.values()) changes.push({ ...held, path, checkedBase: position.has(held.claim.base) ? held.claim.base : before });
   }
   changes.sort((one, other) => position.get(one.commit)! - position.get(other.commit)!);
 
@@ -175,13 +178,15 @@ export function checkPush(options: PushOptions): PushReport {
       fail(`Not checked: the check of ${path} did not run to its end. ${result.stderr ?? ''} ${result.error?.message ?? ''}`);
       return;
     }
-    const problems = output.filter((line) => line.startsWith(`${path}: `)).map((line) => line.slice(path.length + 2));
+    // The command writes some characters of a line as codes, and a path can hold them.
+    const shown = printable(path);
+    const problems = output.filter((line) => line.startsWith(`${shown}: `)).map((line) => line.slice(shown.length + 2));
     // A log can put lines of its own into the output, but not after the line that says that nothing was accepted.
     const none = output.includes(`No run in ${RUNS_DIRECTORY}/ of ${commit} was accepted for this candidate`);
     const named = output.findLast((line) => /^Accepted by run .*, recorded in .*\.$/.test(line));
     // The check names one accepted run. A log of a flow that accepts, of which it says nothing, holds as well.
     const accepts = Object.hasOwn(flows, change.flow) && flows[change.flow]!.policy !== null;
-    if (!none && problems.length === 0 && named !== undefined && (named.endsWith(`, recorded in ${path}.`) || accepts)) {
+    if (!none && problems.length === 0 && named !== undefined && (named.endsWith(`, recorded in ${shown}.`) || accepts)) {
       for (const each of between(claim)) covered.add(each);
       say(`Accepted: run ${change.run}, recorded in ${path}, with base ${checkedBase} and candidate ${commit}`);
       return;

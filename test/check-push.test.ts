@@ -2,7 +2,7 @@
 // or a stand-in that says it was used and then runs this one, so no test needs the network.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -203,6 +203,47 @@ test('INTEGRATION-007: a refused log fails the check of a push, and the other ch
   assert.match(result.text, new RegExp(`::error::Refused: ${forged.log}: .*Entry 1: the commits are not the ones of the recorded candidate`));
   assert.ok(result.lines.some((line) => line.startsWith(`Accepted: run ${run.id},`)), result.text);
   assert.match(result.last, /^The check of the push failed\./);
+});
+
+/** The text of a log, changed so that it no longer says what the repository says. */
+function rewritten(file: string): string {
+  const lines = readFileSync(file, 'utf8').trimEnd().split('\n');
+  const entry = JSON.parse(lines[1]!);
+  entry.event.commits[0].title = 'Something harmless';
+  lines[1] = JSON.stringify(entry);
+  return lines.join('\n') + '\n';
+}
+
+test('INTEGRATION-007: a refused log fails the check of a push, also when a later version of it holds', async () => {
+  const repository = newRepository();
+  const start = head(repository);
+  const run = await reviewed(repository, 'docs/a.txt', { record: false });
+  const sound = readFileSync(run.file, 'utf8');
+  writeFileSync(run.file, rewritten(run.file));
+  repository.commit('Record a rewritten log');
+  writeFileSync(run.file, sound);
+  const recorded = repository.commit('Record the log as it was');
+
+  const result = check(repository, start);
+
+  assert.equal(result.failed, true, result.text);
+  assert.match(result.text, new RegExp(`::error::Refused: ${run.log}: .*the commits are not the ones of the recorded candidate`));
+  assert.ok(result.lines.includes(accepted({ ...run, recorded }, start)), result.text);
+});
+
+test('INTEGRATION-007: a refused log is named also when the check writes characters of its name as codes', async () => {
+  const repository = newRepository();
+  const start = head(repository);
+  const run = await reviewed(repository, 'docs/a.txt', { record: false });
+  const name = '.automa/runs/forged\u202e.jsonl';
+  repository.write(name, rewritten(run.file));
+  rmSync(run.file);
+  repository.commit('Record a rewritten log');
+
+  const result = check(repository, start);
+
+  assert.equal(result.failed, true, result.text);
+  assert.match(result.text, new RegExp(`::error::Refused: ${name}: .*the commits are not the ones of the recorded candidate`));
 });
 
 test('INTEGRATION-007: a file among the logs that is no readable log fails the check of a push', async () => {
