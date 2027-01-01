@@ -14,6 +14,7 @@ import { answerDecision, startRun } from '../src/kernel/run.ts';
 import { runSteps } from '../src/kernel/runner.ts';
 import type { Worker, WorkerTask } from '../src/kernel/runner.ts';
 import { performers } from '../src/runtime/performers.ts';
+import { inOrder } from '../src/runtime/order.ts';
 import { newRunLog } from '../src/runtime/runs.ts';
 import { simulatedHost } from '../src/runtime/simulated-host.ts';
 import { BOTH_ORDERS, HIGH, LOW, renamed, timed } from './helpers/logs.ts';
@@ -263,7 +264,7 @@ for (const first of ['first', 'last'] as const) {
     const { review, listed } = project();
     const old = await review('change', faulty);
     // The logs are read in the order of their names.
-    const later = [await review(), await review()].sort((one, other) => one.id.localeCompare(other.id));
+    const later = [await review(), await review()].sort((one, other) => inOrder(one.id, other.id));
     if (first === 'last') later.reverse();
     const [decidedFirst, decidedSecond] = later;
     assert.ok(decidedFirst && decidedSecond);
