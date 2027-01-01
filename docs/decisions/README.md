@@ -54,3 +54,4 @@ Records DR-0001 to DR-0006 were agreed when this repository was started. Records
 | [DR-0032: A judge decides the order of the work and the runtime computes what comes next](DR-0032-a-judge-decides-the-order-of-the-work.md) | accepted |
 | [DR-0033: A project chooses who does each of the five tasks of a host](DR-0033-github-is-the-first-host-that-carries-a-whole-flow.md) | proposed |
 | [DR-0034: Only a run changes the code, and everyone else proposes or decides](DR-0034-only-a-run-changes-the-code.md) | proposed |
+| [DR-0035: A policy names what a check may see](DR-0035-a-policy-names-what-a-check-may-see.md) | proposed |

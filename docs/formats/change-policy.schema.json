@@ -125,6 +125,14 @@
       },
       "description": "The checks that must pass on the result, in the order they are run."
     },
+    "environment": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[^=\\u0000]+$"
+      },
+      "description": "The names of the environment variables a command on a candidate is given beside the common ones, such as PATH and HOME. Names and never values. The candidate can read what is named, and what a check prints is kept in the log."
+    },
     "faults": {
       "type": "object",
       "properties": {

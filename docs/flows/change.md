@@ -1,7 +1,7 @@
 <!-- Generated from src/flows/change.ts by `npm run docs`. Do not edit. -->
 # The change flow
 
-Takes a change from a request to an integrated result. Flow `change`, version 20.
+Takes a change from a request to an integrated result. Flow `change`, version 21.
 
 A diagram holds little text. A step has its name and a few words, and a line has a number and a few words. The tables under a diagram say in full what each step does and when a run takes each line.
 

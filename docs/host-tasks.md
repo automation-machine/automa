@@ -91,7 +91,7 @@ This task has two parts that a project replaces one at a time: where the work ru
 
 **Where.** A run that waits for a person is nothing but its log and its branch. On the user's computer both stay where they are. A computer that a provider lends for one job is thrown away afterwards, so the log has to be kept somewhere between two steps. A pack keeps it with the branch of the run at the provider, which is where [DR-0017: A run's log is kept on the branch it is about](decisions/DR-0017-a-runs-log-is-kept-on-the-branch-it-is-about.md) already puts it. Automa gets an interface for where a log is read and written. The file in the working tree is what the user's computer does with it.
 
-**The environment of the checks.** A check runs today with the whole environment of the runtime, so the tests of a candidate can read the key of the model and the token of the provider. A check gets an environment of its own. The policy names what a check may see beside the few variables every program needs, such as `PATH`. What is not named is not there.
+**The environment of the checks.** Built. With the whole environment of the runtime, the tests of a candidate could read the key of the model and the token of the provider. A check therefore gets an environment of its own. The policy names what a check may see beside the few variables every program needs, such as `PATH`. What is not named is not there ([DR-0035: A policy names what a check may see](decisions/DR-0035-a-policy-names-what-a-check-may-see.md)). This does not isolate a check, which runs as the same user as the runtime and can reach a key in other ways. Where a stranger's code is checked beside a key, a pack also needs another user, a container, or a job without the keys.
 
 **Who.** A harness and a model are replaced without touching a flow ([DR-0010: Agents are replaceable workers](decisions/DR-0010-agents-are-replaceable-workers.md)), and `.automa/workers.json` names them for each role. A vendor also changes the model behind a name, also for a person who keeps the same subscription. The log records today the model the file names. It also has to record the model the harness says it used, so that a change at the vendor can be seen in the logs.
 
@@ -129,7 +129,7 @@ A project that uses three providers needs a small program that puts three packs 
 Each line is a change of its own through [the change flow](change-flow.md), and each is useful on the user's computer too.
 
 1. **Built.** An answer records how the person was recognized, and a policy can require that it was verified. Nothing verifies a person yet.
-2. A check gets an environment of its own, and the policy names what it may see.
+2. **Built.** A check gets an environment of its own, and the policy names what it may see.
 3. The log records the model the harness says it used.
 4. An item has a reference to where it came from.
 5. The host publishes a question, a candidate, an outcome and the answer to a proposal.

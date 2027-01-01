@@ -10,6 +10,7 @@ import { defineFlow, effects, ownFields } from '../kernel/flow.ts';
 import type { EventOf, Task } from '../kernel/flow.ts';
 import { candidateEffect, candidateRecorded } from '../runtime/candidate.ts';
 import { check, checksEffect, checksFinished, fullOutputs, withoutOutputs } from '../runtime/checks.ts';
+import { environment } from '../runtime/environment.ts';
 import { decisionPublished, publishEffect } from '../runtime/host.ts';
 import { matchesPath } from '../runtime/runs.ts';
 import { suggestions } from '../runtime/suggestions.ts';
@@ -25,6 +26,7 @@ export const policy = z.strictObject({
   checks: z
     .array(check)
     .describe('The checks that must pass, in the order they are run. Each is a command line and the time it may run. A check after one that failed is not run.'),
+  environment,
   testBasis: z
     .array(z.string())
     .describe('The files that decide what the checks prove, as glob patterns. A candidate that changes one is a risk the judge sees.'),
@@ -192,7 +194,7 @@ const machine = setup({
   },
 }).createMachine({
   id: 'pr-review',
-  version: '11',
+  version: '12',
   description: 'Reviews a candidate against its base without changing it.',
   context: ({ input }) => ({
     input,
@@ -223,7 +225,7 @@ const machine = setup({
       meta: { label: 'runs the required checks' },
       entry: {
         type: 'checks',
-        params: ({ context }) => ({ candidate: context.candidate, checks: context.policy.checks }),
+        params: ({ context }) => ({ candidate: context.candidate, checks: context.policy.checks, environment: context.policy.environment }),
       },
       on: {
         'checks.finished': [

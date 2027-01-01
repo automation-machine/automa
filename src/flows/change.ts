@@ -20,6 +20,7 @@ import {
 import type { ListedSpec } from '../runtime/change.ts';
 import { changesOf, droppedRisks } from '../runtime/changed-tests.ts';
 import type { NamingTests, TestRecord } from '../runtime/changed-tests.ts';
+import { environment } from '../runtime/environment.ts';
 import { CHANGE_VERSION, itemsRead, itemsUnavailable, takenEffect } from '../runtime/inbox.ts';
 import { checksEffect, checksFinished, fullOutputs, hasFailed, reportingCheck, withoutOutputs } from '../runtime/checks.ts';
 import { changedCriteria, faultsEffect, faultsFinished, faultsSetting, lineBelongs, REASONS } from '../runtime/mutation.ts';
@@ -76,6 +77,7 @@ export const policy = z.strictObject({
     .array(reportingCheck)
     .refine((checks) => checks.filter(({ report }) => report !== undefined).length <= 1, 'at most one check names a test report')
     .describe('The checks that must pass on the result, in the order they are run.'),
+  environment,
   faults: faultsSetting
     .describe('Turns controlled faults on: each test the change creates or alters is run against small faults in the code the change touched. A check has to name a test report.')
     .optional(),
@@ -1204,7 +1206,7 @@ const machine = setup({
     testing: {
       description: 'runs the required checks on the candidate and records the evidence',
       meta: { label: 'runs the required checks' },
-      entry: { type: 'checks', params: ({ context }) => ({ candidate: context.verified?.candidate ?? '', checks: context.policy.checks, criteria: promisedBy(context.plan) }) },
+      entry: { type: 'checks', params: ({ context }) => ({ candidate: context.verified?.candidate ?? '', checks: context.policy.checks, criteria: promisedBy(context.plan), environment: context.policy.environment }) },
       on: {
         'checks.finished': [
           {
@@ -1252,6 +1254,7 @@ const machine = setup({
           changed: changedCriteria(context.plan),
           setting: context.policy.faults!,
           report: context.policy.checks.find(({ report }) => report !== undefined)!.report!,
+          environment: context.policy.environment,
         }),
       },
       on: {

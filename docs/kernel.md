@@ -106,6 +106,14 @@ The runtime runs the required checks itself ([DR-0021: A check is a command line
 
 The checks run in the order the policy gives, so a project installs its dependencies with the first one. A check after one that failed is not run. The time limit of a check counts only while the computer is awake, like that of a worker.
 
+**A check is not given the environment of the runtime**, which can hold the key of a model or the token of a provider. It is given the common variables, and those the policy of the flow names under `environment`, each with the value the runtime has ([the environment of the checks](specs/check-environment.md), [DR-0035: A policy names what a check may see](decisions/DR-0035-a-policy-names-what-a-check-may-see.md)). The common variables are `PATH`, `HOME`, `USER`, `LOGNAME`, `SHELL`, `TZ`, `LANG`, `LANGUAGE`, every name that begins with `LC_`, `TMPDIR`, `TEMP`, `TMP`, and those Windows needs, such as `SYSTEMROOT` and `APPDATA`; the spec lists them all. On Windows a name matches whatever its case is. A named variable that the runtime does not have is left out. The commands that prepare the checkout and run a test for the controlled faults are given the same, and the variables the runtime sets for them, which win.
+
+```json
+"environment": ["CI", "DATABASE_URL"]
+```
+
+The setting holds names and never values, because a policy is committed and recorded in the log. It does not isolate a check: the check runs as the same user as the runtime. On Linux, hostile code can read the environment of the runtime's process through `/proc`, and on every system it can read login files below the home directory.
+
 In the PR review flow, the checks run before the review. The reviewer gets their results, and no agent is asked about a candidate that fails them.
 
 The evidence is the event the checks return. It names the commit, and for each check the command line, the exit code as the command returned it, whether it ran out of time, and the end of its output: the last 4000 characters. Beside these results it holds, under `outputs`, everything each check wrote to its standard output and its standard error. The list follows the results in their order, one output for each result, so the third output belongs to the third result also when two checks have the same name; an event where the two lists differ in length is refused. Of an output above 1,000,000 characters the beginning and the end are kept, together that many, with a line between them that says how many characters were left out ([the output of the checks](specs/checks.md)).
@@ -234,6 +242,7 @@ A simulated worker returns what a script says, turn by turn. The tests use it to
 | `src/runtime/candidate.ts` | Recording the candidate |
 | `src/runtime/order.ts` | Ordering names and times the same way on every computer |
 | `src/runtime/checks.ts` | Running the checks |
+| `src/runtime/environment.ts` | The environment a command on a candidate is given |
 | `src/runtime/host.ts` | Publishing a decision to the host |
 | `src/runtime/workspace.ts` | A worker that reads a candidate through an agent harness |
 | `src/runtime/suggestions.ts` | The suggestions a worker gives with a result, and finding them in a log |

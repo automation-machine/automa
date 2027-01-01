@@ -3,6 +3,7 @@
 // says something about the candidate and nothing about the files a worker
 // left in the working tree. The result is recorded as the command returned it.
 // A check can name a report of its tests, which the runtime reads as well.
+// Each command is given the environment `environmentFor` computes.
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -10,6 +11,7 @@ import { dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { z } from 'zod';
 import { limitAwake } from '../kernel/limit.ts';
 import type { Performer } from '../kernel/runner.ts';
+import { environmentFor } from './environment.ts';
 import { git } from './git.ts';
 import { evidence, READERS, report, shows, testsNaming } from './report.ts';
 import type { ReadTest, Report } from './report.ts';
@@ -41,6 +43,8 @@ const Params = z.strictObject({
   checks: z.array(reportingCheck),
   /** The acceptance criteria a report has to show. */
   criteria: z.array(z.string()).optional(),
+  /** The names of the variables the policy gives the checks beside the common ones. */
+  environment: z.array(z.string()).optional(),
 });
 
 /** The fields of the event this effect returns: the evidence, with what it was produced from. */
@@ -102,7 +106,8 @@ export const checksEffect = {
 
 export function runChecks(repository: string): Performer {
   return async (params) => {
-    const { candidate, checks, criteria = [] } = Params.parse(params);
+    const { candidate, checks, criteria = [], environment } = Params.parse(params);
+    const env = environmentFor(process.env, environment);
     const root = mkdtempSync(join(tmpdir(), 'automa-checks-'));
     const directory = join(root, 'candidate');
     try {
@@ -118,9 +123,9 @@ export function runChecks(repository: string): Performer {
         let ran: Ran;
         // A check after one that failed proves nothing, so it is not run and does not pass.
         if (failed !== null) ran = { exitCode: null, timedOut: false, output: `Not run, because the check "${failed}" failed.` };
-        else if (report === undefined) ran = await runCommand(run, directory, timeoutMs);
+        else if (report === undefined) ran = await runCommand(run, directory, timeoutMs, { env });
         else {
-          const { tests, problem, ...command } = await runTests(run, directory, timeoutMs, report);
+          const { tests, problem, ...command } = await runTests(run, directory, timeoutMs, report, { env });
           ran = command;
           shown = { check: index, problem, criteria: problem === null ? testsNaming(tests, criteria) : [] };
         }
@@ -148,7 +153,7 @@ type Ran = Pick<Result, 'exitCode' | 'timedOut' | 'output'>;
  * Runs a command in a directory and reads the report of the tests it writes. `problem` says why the report cannot
  * be read, and there are then no tests. A file that was at the path before the command does not count.
  */
-export async function runTests(run: string, directory: string, timeoutMs: number, { form, path }: Report, options: RunOptions = {}): Promise<Ran & { tests: ReadTest[]; problem: string | null }> {
+export async function runTests(run: string, directory: string, timeoutMs: number, { form, path }: Report, options: RunOptions):Promise<Ran & { tests: ReadTest[]; problem: string | null }> {
   const left = removeOld(directory, path);
   const ran = await runCommand(run, directory, timeoutMs, options);
   try {
@@ -199,14 +204,19 @@ function fromRoot(directory: string, file: string): string {
   return root === undefined ? file : relative(root, file).split(sep).join('/');
 }
 
-/** What a command is run with beside its time limit: another environment, and a signal that stops it. */
-export type RunOptions = { env?: NodeJS.ProcessEnv; signal?: AbortSignal };
+/**
+ * What a command is run with beside its time limit: its environment, and a signal that stops it. The environment has
+ * no default, so that no caller hands the runtime's own to a command by not choosing one.
+ */
+export type RunOptions = { env: NodeJS.ProcessEnv; signal?: AbortSignal };
 
-export function runCommand(run: string, directory: string, timeoutMs: number, { env = process.env, signal }: RunOptions = {}): Promise<Ran> {
+export function runCommand(run: string, directory: string, timeoutMs: number, { env, signal }: RunOptions): Promise<Ran> {
   return new Promise((resolve) => {
     if (signal?.aborted === true) return resolve({ exitCode: null, timedOut: true, output: '' });
     // On POSIX the shell leads a process group of its own, so everything it started can be stopped with it.
-    const child = spawn(run, { cwd: directory, env, shell: true, windowsHide: true, detached: process.platform !== 'win32', stdio: ['ignore', 'pipe', 'pipe'] });
+    // Node hands its own NODE_V8_COVERAGE to a child whose environment does not mention it. Mentioned without a
+    // value, it is not set.
+    const child = spawn(run, { cwd: directory, env: { NODE_V8_COVERAGE: undefined, ...env }, shell: true, windowsHide: true, detached: process.platform !== 'win32', stdio: ['ignore', 'pipe', 'pipe'] });
     const output = collector();
     let timedOut = false;
     const collect = (chunk: string) => output.add(chunk);

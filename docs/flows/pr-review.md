@@ -1,7 +1,7 @@
 <!-- Generated from src/flows/pr-review.ts by `npm run docs`. Do not edit. -->
 # The PR review flow
 
-Reviews a candidate against its base without changing it. Flow `pr-review`, version 11.
+Reviews a candidate against its base without changing it. Flow `pr-review`, version 12.
 
 A diagram holds little text. A step has its name and a few words, and a line has a number and a few words. The tables under a diagram say in full what each step does and when a run takes each line.
 

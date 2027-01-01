@@ -169,7 +169,7 @@ describe('EXPORT-006 group skipped', { skip: true }, () => { test('never runs', 
   // A runner that a test starts would otherwise report to the runner of these tests and write no report of its own.
   // The variable is removed here and not when the file is loaded, where it would take these tests out of the report too.
   delete process.env.NODE_TEST_CONTEXT;
-  const ran = await runTests('node --test --test-reporter=junit --test-reporter-destination=report.xml cases.test.mjs', directory, 60_000, { form: 'junit', path: 'report.xml' });
+  const ran = await runTests('node --test --test-reporter=junit --test-reporter-destination=report.xml cases.test.mjs', directory, 60_000, { form: 'junit', path: 'report.xml' }, { env: process.env });
 
   assert.equal(ran.problem, null);
   assert.equal(ran.exitCode, 1);

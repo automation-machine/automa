@@ -38,6 +38,8 @@ Two files, both committed:
 
 The harness is `claude-code` or `opencode` ([the harness adapters](adapters.md)), and it must be installed where the run is started.
 
+The checks, and the commands of the controlled faults, are not given the whole environment of the shell that starts the run. They get common variables such as `PATH` and `HOME`, and those the policy of the flow names under `environment` ([checks and evidence](kernel.md#checks-and-evidence)).
+
 To decide an item of the inbox, the base needs `.automa/policies/inbox.json` ([deciding an item](#deciding-an-item)). To place an item in the order of the work, it needs `.automa/policies/place.json` and `docs/milestones.md` ([the order of the work](#the-order-of-the-work)).
 
 For the change flow the policy is `.automa/policies/change.json` ([the change flow](flows/change.md)). It must list the reviews of a result under `reviews`, each with its `kind`, `plan` or `code`, and the role that does it ([the reviews](change-flow.md#the-reviews)). A policy without the list is not valid, so an existing policy has to get one before the next run. It must also give three limits, each a whole number of at least one: `attempts` for plans, `checkRounds` for failed rounds and `reviewRounds` for rounds in which the reviews report a fault ([rounds and their limits](change-flow.md#rounds-and-their-limits)). A policy without them is not valid either. `.automa/workers.json` has to name a worker for `planner`, for `implementer` and for each of those roles. The run checks this before the planning starts, and stops with a fault that names every role that is missing. A run recorded under an earlier version of the flow cannot be taken up or replayed.

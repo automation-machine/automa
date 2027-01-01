@@ -231,6 +231,7 @@ A test that ran and passed can still assert nothing. When the policy has the set
 
 - `run` runs one test and writes the test report that a check of the policy names, so a check has to name one. `AUTOMA_TEST_FILE` holds the file of the test, and `AUTOMA_TEST_NAME` its name with the names of the groups around it before it, with a space between them. Neither is put into the command line. With the runner of Node, a script passes the name to `--test-name-pattern`, with the characters of a pattern escaped, as `scripts/test.ts` of Automa does.
 - `prepare`, which may be left out, prepares the checkout, such as by installing the dependencies.
+- Both commands, like the checks, are given the common variables and those the policy names under `environment`, and not the rest of the runtime's environment ([checks and evidence](kernel.md#checks-and-evidence)). The variables the runtime sets for them, such as its temporary directory and `AUTOMA_TEST_FILE`, win over the policy.
 - `files` names the files that may be given faults. Tests and the test basis never are.
 - `except`, which may be left out, names files that are never given faults. It wins over `files`, so a file that both match is left out. A new file that `files` matches is given faults at once, and a run follows the policy of its base: a new file in which a fault could do harm has to be excepted before the change that adds it.
 - The three numbers limit one run, the whole step and the faults tried on one test.
@@ -487,7 +488,7 @@ The agent runs no commands, so it cannot run the tests. The runtime runs the che
 
 ### What this does not cover
 
-The harness is what keeps an agent to its file tools. The runtime verifies the directory afterwards and does not see what an agent did elsewhere on the machine if its harness let it. The checks also run code that the agent wrote, without isolation. Running the worker and the checks in a container closes both, and Automa recommends it as an added safeguard when it can do so. A container is not required, because not every machine has one. An agent may run commands only inside one.
+The harness is what keeps an agent to its file tools. The runtime verifies the directory afterwards and does not see what an agent did elsewhere on the machine if its harness let it. The checks also run code that the agent wrote, without isolation. They are [not given the runtime's environment](kernel.md#checks-and-evidence) beyond the common variables and those the policy names, but they run as the same user as the runtime and can still reach its keys in other ways. Running the worker and the checks in a container closes both, and Automa recommends it as an added safeguard when it can do so. A container is not required, because not every machine has one. An agent may run commands only inside one.
 
 ## A change to the setup
 

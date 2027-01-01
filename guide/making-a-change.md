@@ -129,6 +129,22 @@ A policy that runs two checks, asks you about every plan and accepts a result by
 }
 ```
 
+### When your checks need more of the environment
+
+Your checks do not see the whole environment of your shell. They get common variables such as `PATH`, `HOME`, `LANG` and the temporary directory ([the full list](../docs/specs/check-environment.md)), so that a key you hold is not handed to the code of a change. When a check needs another variable, name it in the policy:
+
+```json
+"environment": ["CI", "DATABASE_URL"]
+```
+
+Typical ones are `CI`, the proxy variables, `NODE_EXTRA_CA_CERTS`, `JAVA_HOME`, the address of a database and the token of a package registry. The commands of the controlled faults get the same.
+
+- Write names only, never values. The value is the one your shell has when the run takes the step.
+- A run follows the policy of its base. A change that adds the names can therefore fail on the checks it is meant to repair, so commit the names directly on the branch you integrate into.
+- The code of a change can read what you name. If a check prints it, it is committed with the log.
+- An older Automa refuses a policy with this setting, so update Automa first. A run that has not ended when you update cannot be taken up.
+- This does not isolate your checks. They run as you, and hostile code can still reach your keys, such as through your login files. Check a stranger's code only as another user, in a container, or where there are no keys.
+
 The policy has three limits:
 
 - `attempts`: how often a plan is asked for.

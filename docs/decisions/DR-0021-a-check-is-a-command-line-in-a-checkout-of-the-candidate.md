@@ -33,4 +33,5 @@ The runtime runs the required checks on the candidate as it is committed ([DR-00
 - The same command line can behave differently under `sh` and under `cmd`. A project developed on both has to use what both understand, as in its `package.json` scripts.
 - The command line comes from the policy of the base, which is trusted. Nothing from a worker or a candidate is put into it.
 - A check can reach the repository through its checkout, since the two share their Git objects. The checks are still not isolated, and the evidence says so.
+- A check is not given the whole environment of the runtime, only the common variables and those the policy names ([DR-0035: A policy names what a check may see](DR-0035-a-policy-names-what-a-check-may-see.md)).
 - Dependencies are installed again for every run, which takes time.

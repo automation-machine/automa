@@ -15,6 +15,7 @@ import { z } from 'zod';
 import { limitAwake } from '../kernel/limit.ts';
 import type { Performer } from '../kernel/runner.ts';
 import { runCommand, runTests, within } from './checks.ts';
+import { environmentFor } from './environment.ts';
 import { COMMIT_HASH, git } from './git.ts';
 import { report } from './report.ts';
 import type { ReadTest } from './report.ts';
@@ -102,6 +103,8 @@ const Params = z.strictObject({
   changed: z.array(z.string()),
   setting: faultsSetting,
   report,
+  /** The names of the variables the policy gives the commands beside the common ones. */
+  environment: z.array(z.string()).optional(),
 });
 
 export const faultsEffect = { faults: (_: unknown, _params: z.infer<typeof Params>): void => {} };
@@ -416,7 +419,7 @@ function putBack(directory: string, file: string, content: Buffer): boolean {
 
 export function tryFaults(repository: string): Performer {
   return async (params) => {
-    const { base, candidate, tests, testBasis, changed, setting, report: form } = Params.parse(params);
+    const { base, candidate, tests, testBasis, changed, setting, report: form, environment } = Params.parse(params);
     const created = createdTests(repository, base, candidate, tests);
     const criteriaNamed = criteriaNamedIn(repository, candidate);
     const record = (test: CreatedTest, outcome: TriedTest['outcome'], reason?: Reason, faults: TriedTest['faults'] = []): TriedTest => ({
@@ -447,7 +450,7 @@ export function tryFaults(repository: string): Performer {
       mkdirSync(temporary);
       // A runner that is started from within another one would report to that one, and coverage of the runtime's own
       // process is not asked for.
-      const { NODE_TEST_CONTEXT: _, NODE_V8_COVERAGE: __, ...own } = process.env;
+      const { NODE_TEST_CONTEXT: _, NODE_V8_COVERAGE: __, ...own } = environmentFor(process.env, environment);
       const env = { ...own, TMPDIR: temporary, TEMP: temporary, TMP: temporary };
 
       let prepared = true;
